@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QQlock — L'horloge de vos tournois de poker</title>
+<link rel="icon" href="logo.svg" type="image/svg+xml" id="favicon">
+<script>/* Applique le thème choisi avant l'affichage (évite un flash de couleur) */
+try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.documentElement.dataset.theme = 'emerald'; } catch (e) {}</script>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="top-left">
+    <a class="brand" href="#" id="brandLink" title="Mes tournois">
+      <img src="logo.svg" alt="" class="brand-logo">
+      <span class="wordmark"><span class="qq">QQ</span>lock</span>
+    </a>
+  </div>
+  <nav class="tabs">
+    <button data-tab="tournoi" class="active"><span class="ico">◷</span>Horloge</button>
+    <button data-tab="structure"><span class="ico">≡</span>Structure</button>
+    <button data-tab="joueurs"><span class="ico">♣</span>Joueurs &amp; tables</button>
+    <button data-tab="payouts"><span class="ico">♦</span>Gains</button>
+  </nav>
+  <div class="top-actions">
+    <button class="btn ghost icon-btn" id="btnUndo" title="Annuler (Ctrl+Z)" disabled>↶</button>
+    <button class="btn ghost icon-btn" id="btnRedo" title="Rétablir (Ctrl+Y)" disabled>↷</button>
+    <button class="btn ghost icon-btn" id="btnSettings" title="Réglages : sons, voix, thème, mode expert">⚙</button>
+    <button class="btn ghost" id="btnSeason" title="Classement de saison">🏆<span class="lbl"> Saison</span></button>
+    <button class="btn ghost" id="btnLobby" title="Retrouver, ouvrir ou dupliquer vos tournois">📁<span class="lbl"> Mes tournois</span></button>
+    <button class="btn ghost" id="btnNew" title="Crée un nouveau tournoi avec la même structure et les mêmes réglages">＋<span class="lbl"> Nouveau</span></button>
+  </div>
+</header>
+<div class="subbar">
+  <span class="subbar-side"></span>
+  <input id="tournamentName" class="tname" data-bind="name" data-type="text" spellcheck="false" title="Cliquez pour renommer le tournoi">
+  <span class="subbar-side right">
+    <button class="btn small-btn tpl-save" id="btnTplSave" title="Enregistre tout le tournoi sauf les joueurs : format, niveaux, tables et répartition des gains">💾<span class="lbl"> Enregistrer comme modèle</span></button>
+  </span>
+</div>
+
+<main>
+  <!-- ============ MES TOURNOIS ============ -->
+  <section id="tab-lobby" class="tab">
+    <div class="lobby">
+      <div class="lobby-head">
+        <div>
+          <h2>Mes tournois</h2>
+          <p class="muted">Chaque tournoi est enregistré automatiquement dans ce navigateur. Ouvrez-le pour reprendre là où vous en étiez.</p>
+        </div>
+        <div class="lobby-actions">
+          <input id="lobbySearch" class="search" placeholder="Rechercher un tournoi…">
+          <button class="btn" id="btnImport" title="Charger un fichier .json exporté depuis QQlock">⬆ Importer</button>
+          <button class="btn" id="btnExportAll" title="Sauvegarder tous les tournois dans un fichier">⬇ Tout exporter</button>
+          <button class="btn primary" id="btnLobbyNew">＋ Nouveau tournoi</button>
+          <input type="file" id="importFile" accept=".json,application/json" hidden>
+        </div>
+      </div>
+      <div class="lobby-section">
+        <h3 class="lobby-sub">📋 Mes modèles <span class="pill" id="tplCount"></span></h3>
+        <div id="tplList" class="tpl-list"></div>
+      </div>
+      <h3 class="lobby-sub">♠ Mes tournois</h3>
+      <div id="lobbyList" class="lobby-list"></div>
+    </div>
+  </section>
+
+  <!-- ============ TOURNOI ============ -->
+  <section id="tab-tournoi" class="tab active">
+    <div class="board" id="board">
+      <!-- Bandeau : identité + temps -->
+      <div class="b-head">
+        <div class="plate">
+          <img src="logo.svg" alt="" class="plate-logo">
+          <div>
+            <div class="plate-brand"><span class="qq">QQ</span>lock</div>
+            <div class="plate-name" id="infoName"></div>
+          </div>
+        </div>
+        <div class="b-times">
+          <div class="time-tag" title="Temps total écoulé"><span>Écoulé</span><b id="elapsed">0:00:00</b></div>
+          <div class="time-tag" title="Temps avant la prochaine pause"><span>Prochaine pause</span><b id="nextBreak">--:--</b></div>
+        </div>
+      </div>
+
+      <!-- Colonne gauche : jetons + gains -->
+      <div class="b-left">
+        <div class="chips">
+          <div class="chip"><div class="chip-in"><span class="chip-k">Joueurs</span><b id="infoPlayers">0/0</b></div></div>
+          <div class="chip chip-b"><div class="chip-in"><span class="chip-k">Tapis moyen</span><b id="infoAvg">—</b><small id="infoAvgBB"></small></div></div>
+          <div class="chip chip-c"><div class="chip-in"><span class="chip-k">Prizepool</span><b id="infoPool">0 €</b><small id="infoExtra"></small></div></div>
+        </div>
+        <div class="card-panel grow"><h3>Gains</h3><div id="boardPayouts" class="scroll"></div></div>
+      </div>
+
+      <!-- Centre : la table -->
+      <div class="b-center">
+        <div class="table-zone">
+          <div class="rail" id="clockPanel">
+            <div class="felt-main">
+              <img src="logo.svg" alt="" class="felt-watermark">
+              <div class="felt-content">
+                <div class="level-label" id="levelLabel">Niveau 1</div>
+                <div class="clock" id="clock">15:00</div>
+                <div class="progress" id="progress" title="Progression du niveau (cliquez pour avancer)"><div id="progressBar"></div></div>
+                <div class="pot" id="blindsPanel">
+                  <div class="pot-val"><span id="curSB">—</span><span class="slash">/</span><span id="curBB">—</span></div>
+                  <div class="ante" id="curAnte"></div>
+                </div>
+                <div class="next" id="nextLevel"></div>
+              </div>
+            </div>
+            <div id="boardSeats"></div>
+          </div>
+        </div>
+        <div class="controls">
+          <div class="ctl-side">
+            <button class="ctl" id="btnSound" title="Sons on/off">🔔</button>
+            <button class="ctl" id="btnVoice" title="Annonce vocale on/off">🗣</button>
+          </div>
+          <div class="ctl-group">
+            <button class="ctl" id="btnPrev" title="Niveau précédent (←)">⏮</button>
+            <button class="ctl small" id="btnMinus" title="Retirer 1 minute">−1′</button>
+            <button class="ctl play" id="btnPlay" title="Lecture / pause (Espace)">▶</button>
+            <button class="ctl small" id="btnPlus" title="Ajouter 1 minute">+1′</button>
+            <button class="ctl" id="btnNext" title="Niveau suivant (→)">⏭</button>
+          </div>
+          <div class="ctl-side">
+            <button class="ctl" id="btnTv" title="Ouvrir l'écran TV (fenêtre séparée pour les joueurs)">📺</button>
+            <button class="ctl" id="btnFull" title="Plein écran (F)">⛶</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Colonne droite : niveaux + classement -->
+      <div class="b-right">
+        <div class="card-panel half"><h3>Niveaux</h3><div id="boardStruct" class="scroll"></div></div>
+        <div class="card-panel half"><h3>Classement</h3><div id="boardRank" class="scroll"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ STRUCTURE (format + niveaux) ============ -->
+  <section id="tab-structure" class="tab">
+    <div class="split">
+      <aside class="side">
+        <h2>Structure<small>Format du tournoi et niveaux de blindes</small></h2>
+
+        <h3>Format</h3>
+        <div class="fmt-compact">
+          <div class="fmt-row">
+            <span class="fmt-ico">♠</span>
+            <div class="fmt-name"><b>Entrée</b></div>
+            <div class="fmt-fields">
+              <label>Buy-in<span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.buyin"><i>€</i></span></label>
+              <label>Tapis de départ<input type="number" min="0" step="500" data-bind="settings.startStack"></label>
+            </div>
+          </div>
+
+          <div class="fmt-row rebuy-row">
+            <label class="fmt-switch"><input type="checkbox" data-bind="settings.rebuysOn"><span></span></label>
+            <div class="fmt-name"><b>Recaves</b></div>
+            <div class="fmt-fields rebuy-only">
+              <label>Prix<span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.rebuyCost"><i>€</i></span></label>
+              <label>Jetons<input type="number" min="0" step="500" data-bind="settings.rebuyChips"></label>
+            </div>
+          </div>
+
+          <div class="fmt-row addon-row">
+            <label class="fmt-switch"><input type="checkbox" data-bind="settings.addonsOn"><span></span></label>
+            <div class="fmt-name"><b>Addon</b></div>
+            <div class="fmt-fields addon-only">
+              <label>Prix<span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.addonCost"><i>€</i></span></label>
+              <label>Jetons<input type="number" min="0" step="500" data-bind="settings.addonChips"></label>
+            </div>
+          </div>
+
+          <div class="fmt-row">
+            <span class="fmt-ico">🎯</span>
+            <div class="fmt-name"><b>Bounty</b></div>
+            <div class="fmt-fields">
+              <label>Type
+                <select data-bind="payout.bountyMode" data-type="text">
+                  <option value="none">Aucun</option>
+                  <option value="ko">Classique (KO)</option>
+                  <option value="pko">Progressif (PKO)</option>
+                </select>
+              </label>
+              <label class="bounty-only">Prime<span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.bounty"><i>€</i></span></label>
+            </div>
+          </div>
+          <p class="help bounty-only">Inclus dans le buy-in et chaque recave (retiré du prizepool). <b>KO</b> : l'éliminateur empoche la prime. <b>PKO</b> : la moitié, l'autre moitié s'ajoute à sa tête. QQlock demande qui a éliminé qui.</p>
+
+          <div class="fmt-row">
+            <label class="fmt-switch"><input type="checkbox" data-bind="settings.antes"><span></span></label>
+            <div class="fmt-name"><b>Antes</b><small>Montant par niveau dans le tableau</small></div>
+          </div>
+
+          <div class="fmt-row">
+            <span class="fmt-ico">€</span>
+            <div class="fmt-name"><b>Frais et dotation</b></div>
+            <div class="fmt-fields">
+              <label>Frais / entrée<span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.fee"><i>€</i></span></label>
+              <label>Prix ajouté<span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.added"><i>€</i></span></label>
+            </div>
+          </div>
+          <div class="fmt-summary" id="fmtSummary"></div>
+        </div>
+
+        <details class="gen-box" id="genBox">
+          <summary>Générateur automatique <span class="muted">— créer une structure en un clic</span></summary>
+          <div class="form">
+            <label>Petite blinde initiale<input type="number" min="1" data-bind="settings.gen.sbStart"></label>
+            <label>Durée d'un niveau (min)<input type="number" min="1" data-bind="settings.gen.minutes"></label>
+            <label>Nombre de niveaux<input type="number" min="1" max="60" data-bind="settings.gen.levels"></label>
+            <label>Pause tous les … niveaux<input type="number" min="0" data-bind="settings.gen.breakEvery"></label>
+            <label>Durée d'une pause (min)<input type="number" min="1" data-bind="settings.gen.breakMin"></label>
+          </div>
+          <button class="btn primary wide" id="btnGenerate">Générer la structure</button>
+          <p class="help">Le générateur remplace le tableau. Vous pouvez ensuite modifier, supprimer ou insérer chaque ligne à la main.</p>
+        </details>
+      </aside>
+      <div class="main-col">
+        <div class="toolbar">
+          <span id="structSummary" class="muted"></span>
+          <div class="spacer"></div>
+          <button class="btn" id="btnAddLevel">＋ Ajouter un niveau</button>
+          <button class="btn" id="btnAddPause">☕ Ajouter une pause</button>
+        </div>
+        <div class="table-wrap">
+          <table class="grid struct-table" id="structTable">
+            <thead><tr>
+              <th>Niv.</th><th>Durée (min)</th><th>Petite blinde</th><th>Grosse blinde</th>
+              <th class="col-ante">Ante</th><th>Début</th><th class="right">Actions</th>
+            </tr></thead>
+            <tbody id="structBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ JOUEURS ============ -->
+  <section id="tab-joueurs" class="tab">
+    <div class="split">
+      <aside class="side">
+        <h2>Joueurs &amp; tables<small>Inscriptions et placement</small></h2>
+        <div class="form">
+          <label>Max joueurs<input type="number" min="2" data-bind="table.maxPlayers"></label>
+          <label>Joueurs par table<input type="number" min="2" max="12" data-bind="table.perTable"></label>
+          <label>Joueurs à la table finale<input type="number" min="2" max="12" data-bind="table.finalTable"></label>
+        </div>
+
+        <h3>Inscrire un joueur</h3>
+        <form id="regForm" class="reg">
+          <input id="regName" list="dbDatalist" placeholder="Nom du joueur…" autocomplete="off">
+          <button class="btn primary" type="submit">Inscrire</button>
+        </form>
+        <datalist id="dbDatalist"></datalist>
+
+        <h3>Joueurs enregistrés <span id="dbCount" class="pill"></span></h3>
+        <input id="dbSearch" class="search" placeholder="Rechercher…">
+        <ul id="dbList" class="dblist"></ul>
+        <p class="help">Chaque nouveau joueur est mémorisé pour les prochains tournois. Cliquez sur ＋ pour l'inscrire.</p>
+      </aside>
+
+      <div class="main-col">
+        <div class="toolbar"><h3 class="inline">Inscrits</h3><span id="entrantsSummary" class="muted"></span></div>
+        <div id="entrantsWrap"></div>
+
+        <div class="toolbar section-gap">
+          <h3 class="inline">Placement</h3>
+          <div class="spacer"></div>
+          <button class="btn primary" id="btnSeat">🎲 Tirage au sort des places</button>
+          <button class="btn" id="btnBalance">⚖ Rééquilibrer les tables</button>
+        </div>
+        <div id="seatHint"></div>
+        <div id="moves"></div>
+        <div id="tables" class="tables"></div>
+        <div id="announce"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ PAYOUTS ============ -->
+  <section id="tab-payouts" class="tab">
+    <div class="split">
+      <aside class="side">
+        <h2>Gains<small>Répartition du prizepool</small></h2>
+        <div class="form">
+          <label>Places payées<input type="number" id="placesInput" min="1" max="50"></label>
+        </div>
+        <p class="help">Buy-in, recaves, addon, bounty et frais se règlent dans l'onglet <b>Structure</b>.</p>
+
+        <h3 class="expert-only">Mode expert</h3>
+        <div class="form expert-only">
+          <label>Prizepool forcé (€)<input type="text" inputmode="decimal" placeholder="auto" data-bind="payout.override" data-type="text"></label>
+        </div>
+        <p class="help expert-only">« Prizepool forcé » remplace le calcul automatique (utile pour simuler, ex. 200). Laissez vide pour revenir au calcul normal. Le mode expert s'active dans ⚙ Réglages.</p>
+      </aside>
+
+      <div class="main-col">
+        <div class="stats" id="payoutStats"></div>
+        <div class="toolbar">
+          <button class="btn" id="btnPreset" title="Remet les pourcentages standards pour ce nombre de places">Répartition standard</button>
+          <div class="spacer"></div>
+          <label class="inline-label">Arrondir au multiple de
+            <select id="roundStep"><option>1</option><option>5</option><option>10</option><option>20</option><option>50</option></select> €
+          </label>
+          <button class="btn primary" id="btnRound">Arrondir</button>
+        </div>
+        <div id="payoutWarn"></div>
+        <div class="table-wrap">
+          <table class="grid payout-table" id="payoutTable">
+            <thead><tr><th>Place</th><th>Pourcentage</th><th class="right">Gain exact</th><th class="right col-round">Gain arrondi</th></tr></thead>
+            <tbody id="payoutBody"></tbody>
+            <tfoot id="payoutFoot"></tfoot>
+          </table>
+        </div>
+
+        <div id="bountyWrap" class="bounty-only"></div>
+
+        <div class="toolbar section-gap" id="icmCard">
+          <h3 class="inline">Deal ICM</h3>
+          <span class="muted" id="icmInfo"></span>
+          <div class="spacer"></div>
+          <button class="btn small-btn" id="btnIcmReset" title="Remet le tapis moyen pour tout le monde">Réinitialiser les tapis</button>
+        </div>
+        <p class="help" style="margin:-4px 0 12px">L'ICM répartit les gains restants selon la valeur réelle des tapis (un gros tapis ne vaut pas proportionnellement plus d'argent). Le « chip chop » partage au prorata des jetons, pour comparer.</p>
+        <div class="table-wrap">
+          <table class="grid payout-table">
+            <thead><tr><th>Joueur</th><th>Tapis</th><th class="right">Part ICM</th><th class="right">Chip chop</th></tr></thead>
+            <tbody id="icmBody"></tbody>
+            <tfoot id="icmFoot"></tfoot>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ SAISON ============ -->
+  <section id="tab-saison" class="tab">
+    <div class="split">
+      <aside class="side">
+        <h2>Saison<small>Classement sur plusieurs tournois</small></h2>
+        <div class="season-pick">
+          <select id="seasonSelect"></select>
+          <button class="btn primary small-btn" id="btnSeasonNew">＋ Nouvelle</button>
+        </div>
+        <div id="seasonSettings">
+          <div class="season-actions">
+            <button class="btn small-btn" id="btnSeasonRename">Renommer</button>
+            <button class="btn small-btn" id="btnSeasonDel">Supprimer</button>
+          </div>
+          <h3>Barème de points</h3>
+          <div class="form">
+            <label>Points de place
+              <select id="scMode">
+                <option value="linear">Nb joueurs − place + 1</option>
+                <option value="f1">Barème F1 (25, 18, 15…)</option>
+                <option value="custom">Personnalisé</option>
+              </select>
+            </label>
+            <label id="scCustomRow">Points (1er, 2e…)<input type="text" id="scCustom" placeholder="30, 20, 15, 10"></label>
+            <label>Bonus participation<input type="number" id="scPart" min="0"></label>
+            <label>Points par KO<input type="number" id="scKo" min="0"></label>
+            <label>Bonus places payées<input type="number" id="scItm" min="0"></label>
+          </div>
+          <p class="help" id="scHelp"></p>
+          <p class="help">Les KO ne sont comptés que dans les tournois en mode bounty (c'est là que QQlock note qui élimine qui).</p>
+          <h3>Tournois de la saison</h3>
+          <div id="seasonTournaments" class="st-list"></div>
+        </div>
+      </aside>
+      <div class="main-col">
+        <div id="seasonEmpty" class="lobby-empty">
+          <b>Aucune saison pour l'instant.</b><br>Créez une saison (« ＋ Nouvelle »), puis cochez les tournois qui en font partie.<br>Le classement se calcule tout seul à chaque tournoi terminé.
+        </div>
+        <div id="seasonMain">
+          <div class="season-head"><h2 id="seasonTitle"></h2><span class="muted" id="seasonSummary"></span></div>
+          <div class="table-wrap">
+            <table class="grid standings">
+              <thead><tr><th>#</th><th>Joueur</th><th class="right">Points</th><th class="right">Tournois</th><th class="right">Victoires</th>
+                <th class="right">Payé</th><th class="right">Gains</th><th class="right">KO</th><th class="right">Meilleure / moy.</th></tr></thead>
+              <tbody id="standingsBody"></tbody>
+            </table>
+          </div>
+          <p class="help">Cliquez sur un joueur pour voir son historique de la saison.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- ============ RÉGLAGES (de l'appli, pas du tournoi) ============ -->
+<div class="settings-ov" id="settingsOv" hidden>
+  <div class="settings-panel" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="settings-head"><h3 id="settingsTitle">⚙ Réglages</h3><button class="ibtn" id="btnSettingsClose" title="Fermer">✕</button></div>
+
+    <section class="set-block">
+      <h4>Thème</h4>
+      <div class="theme-pick">
+        <button class="theme-opt" data-theme-set="purple"><span class="sw sw-purple"></span>Pourpre &amp; or</button>
+        <button class="theme-opt" data-theme-set="emerald"><span class="sw sw-emerald"></span>Émeraude &amp; or</button>
+      </div>
+    </section>
+
+    <section class="set-block">
+      <h4>Sons</h4>
+      <p class="help">Le bouton 🔔 sous la table coupe ou remet les sons pendant le tournoi.</p>
+      <div class="sound-tests">
+        <button class="btn small-btn" data-sfx="oneMinute">1 minute</button>
+        <button class="btn small-btn" data-sfx="countdown">5…1</button>
+        <button class="btn small-btn" data-sfx="newLevel">Nouveau niveau</button>
+        <button class="btn small-btn" data-sfx="pause">Pause</button>
+      </div>
+    </section>
+
+    <section class="set-block">
+      <h4>Annonce vocale</h4>
+      <label class="set-line"><span class="fmt-switch"><input type="checkbox" id="voiceToggle"><span></span></span> Annoncer les niveaux et les pauses à voix haute</label>
+      <div class="voice-row">
+        <select id="voiceSelect"></select>
+        <button class="btn small-btn" id="btnVoiceTest">▶ Tester</button>
+      </div>
+      <p class="help" id="voiceHint"></p>
+    </section>
+
+    <section class="set-block">
+      <h4>Mode expert</h4>
+      <label class="set-line"><span class="fmt-switch"><input type="checkbox" id="expertToggle"><span></span></span> Afficher les réglages avancés (prizepool forcé…)</label>
+    </section>
+  </div>
+</div>
+
+<button class="tv-full" id="tvFull" title="Plein écran">⛶ Plein écran</button>
+<div class="fs-hint">Bougez la souris pour afficher le menu · Échap pour quitter le plein écran</div>
+<div id="toast" class="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>

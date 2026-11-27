@@ -1,0 +1,2059 @@
+'use strict';
+/* QQlock — gestion de tournoi de poker.
+   (Les clés de stockage gardent le préfixe historique « chipclock. » pour ne perdre aucune donnée.)
+   100 % local : tout est sauvegardé dans le navigateur (localStorage). */
+
+/* =========================================================
+   Utilitaires
+   ========================================================= */
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const uid = () => Math.random().toString(36).slice(2, 10);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const num = (v, d = 0) => { const n = parseFloat(String(v).replace(',', '.')); return isFinite(n) ? n : d; };
+const pad = n => String(n).padStart(2, '0');
+const sum = a => a.reduce((x, y) => x + y, 0);
+const initials = name => name.trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
+
+const fmtChips = n => Math.round(n).toLocaleString('fr-FR');
+function fmtBlind(n) {
+  if (n >= 1e6 && n % 1e5 === 0) return (n / 1e6).toLocaleString('fr-FR') + 'M';
+  if (n >= 10000 && n % 1000 === 0) return n / 1000 + 'K';
+  return fmtChips(n);
+}
+function fmtMoney(cents) {
+  const v = cents / 100;
+  const dec = Math.round(cents) % 100 !== 0;
+  return v.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR', minimumFractionDigits: dec ? 2 : 0, maximumFractionDigits: 2 });
+}
+function fmtTime(ms) {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
+  return h ? `${h}:${pad(m)}:${pad(x)}` : `${pad(m)}:${pad(x)}`;
+}
+function fmtElapsed(ms) {
+  const s = Math.floor(ms / 1000);
+  return `${Math.floor(s / 3600)}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
+}
+const fmtHM = min => `${Math.floor(min / 60)}h${pad(Math.round(min % 60))}`;
+
+function shuffle(a) {
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+let toastTimer;
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+}
+
+/* =========================================================
+   Données de référence
+   ========================================================= */
+const BASE_LEVELS = [[25, 50], [50, 100], [75, 150], [100, 200], [150, 300], [200, 400], [250, 500], [300, 600], [400, 800], [500, 1000],
+  [600, 1200], [800, 1600], [1000, 2000], [1200, 2400], [1500, 3000], [2000, 4000], [2500, 5000], [3000, 6000], [4000, 8000], [5000, 10000],
+  [6000, 12000], [8000, 16000], [10000, 20000], [12000, 24000], [15000, 30000], [20000, 40000], [25000, 50000], [30000, 60000]];
+const NICE = [5, 10, 15, 20, 25, 30, 40, 50, 60, 75, 100, 125, 150, 200, 250, 300, 400, 500, 600, 700, 800, 1000, 1200, 1500, 2000, 2500,
+  3000, 4000, 5000, 6000, 8000, 10000, 12000, 15000, 20000, 25000, 30000, 40000, 50000, 60000, 80000, 100000];
+const PRESETS = {
+  1: [100], 2: [65, 35], 3: [50, 30, 20], 4: [40, 30, 20, 10], 5: [38, 25, 17, 12, 8], 6: [35, 23, 16, 11, 8, 7],
+  7: [32, 21, 15, 11, 8, 7, 6], 8: [30, 20, 14, 10, 8, 7, 6, 5], 9: [29, 19, 13, 10, 8, 7, 5.5, 4.5, 4],
+  10: [28, 18, 13, 9.5, 7.5, 6.5, 5.5, 4.5, 4, 3.5],
+};
+function presetPercents(n) {
+  if (PRESETS[n]) return [...PRESETS[n]];
+  const w = Array.from({ length: n }, (_, i) => 1 / Math.pow(i + 1, 0.85));
+  const tot = sum(w);
+  const p = w.map(x => Math.round((x / tot) * 1000) / 10);
+  p[0] = Math.round((p[0] + 100 - sum(p)) * 10) / 10;
+  return p;
+}
+function niceRound(x) { const mag = Math.pow(10, Math.floor(Math.log10(x)) - 1); return Math.round(x / mag) * mag; }
+function nextBlind(sb) { return NICE.find(v => v > sb) || niceRound(sb * 1.25); }
+
+function generateStructure(g, antes) {
+  const factor = g.sbStart / 25, out = [];
+  let prev = 0;
+  for (let i = 0; i < g.levels; i++) {
+    let sb, bb;
+    if (i < BASE_LEVELS.length) { sb = Math.max(1, Math.round(BASE_LEVELS[i][0] * factor)); bb = Math.max(2, Math.round(BASE_LEVELS[i][1] * factor)); }
+    else { sb = niceRound(prev * 1.25); bb = sb * 2; }
+    prev = sb;
+    out.push({ id: uid(), type: 'level', min: g.minutes, sb, bb, ante: antes ? bb : 0 });
+    if (g.breakEvery > 0 && (i + 1) % g.breakEvery === 0 && i < g.levels - 1) out.push({ id: uid(), type: 'pause', min: g.breakMin });
+  }
+  return out;
+}
+
+/* =========================================================
+   État & persistance
+   ========================================================= */
+const KEY_STATE = 'chipclock.tournament.v1';
+const KEY_DB = 'chipclock.players.v1';
+
+function defaultState() {
+  const gen = { sbStart: 25, minutes: 15, levels: 20, breakEvery: 4, breakMin: 10 };
+  const structure = generateStructure(gen, false);
+  return {
+    id: uid(),
+    createdAt: Date.now(),
+    name: `Tournoi du ${new Date().toLocaleDateString('fr-FR')}`,
+    settings: { startStack: 10000, rebuyChips: 10000, addonChips: 10000, antes: false, gen, rebuysOn: true, addonsOn: true },
+    structure,
+    table: { maxPlayers: 9, perTable: 9, finalTable: 9 },
+    entrants: [],
+    elimSeq: 0,
+    payout: { places: 3, buyin: 10, rebuyCost: 10, addonCost: 10, added: 0, fee: 0, override: '', percents: [50, 30, 20], roundStep: 5, rounded: false,
+      bountyMode: 'none', bounty: 5 },
+    clock: { index: 0, remaining: structure[0].min * 60000, running: false, elapsed: 0, savedAt: Date.now() },
+    sound: true,
+    lastMoves: [],
+    kos: [],          // journal des éliminations (bounty) : { victim, by, type: 'elim' | 'rebuy', at }
+    seasonId: '',     // saison à laquelle le tournoi compte
+    templateId: '',   // modèle dont il est issu
+  };
+}
+/* Complète un tournoi enregistré avec les champs par défaut (compatibilité entre versions) */
+function normalize(s) {
+  const d = defaultState();
+  const r = {
+    ...d, ...s,
+    settings: { ...d.settings, ...s.settings, gen: { ...d.settings.gen, ...(s.settings && s.settings.gen) } },
+    table: { ...d.table, ...s.table }, payout: { ...d.payout, ...s.payout }, clock: { ...d.clock, ...s.clock },
+  };
+  if (!Array.isArray(r.structure)) r.structure = d.structure;
+  if (!Array.isArray(r.entrants)) r.entrants = [];
+  if (!Array.isArray(r.kos)) r.kos = [];
+  return r;
+}
+
+/* Plusieurs tournois : un index (résumés) + une entrée par tournoi */
+const KEY_INDEX = 'chipclock.index.v2';
+const KEY_CURRENT = 'chipclock.current.v2';
+const tKey = id => 'chipclock.t.' + id;
+const clone = o => JSON.parse(JSON.stringify(o));
+
+function readIndex() { try { return JSON.parse(localStorage.getItem(KEY_INDEX)) || []; } catch (e) { return []; } }
+function writeIndex(ix) { try { localStorage.setItem(KEY_INDEX, JSON.stringify(ix)); } catch (e) { } }
+function readTournament(id) {
+  try { const raw = localStorage.getItem(tKey(id)); return raw ? normalize(JSON.parse(raw)) : null; } catch (e) { return null; }
+}
+function metaOf(s) {
+  const act = s.entrants.filter(e => !e.eliminated);
+  const winner = act.length === 1 && s.entrants.length > 1 ? act[0].name : null;
+  let level = 0, onBreak = false;
+  s.structure.forEach((it, i) => { if (i <= s.clock.index && it.type === 'level') level++; if (i === s.clock.index) onBreak = it.type === 'pause'; });
+  const started = s.clock.elapsed > 0 || s.entrants.some(e => e.eliminated);
+  return {
+    id: s.id, name: s.name, createdAt: s.createdAt, updatedAt: Date.now(),
+    entries: s.entrants.length, active: act.length, winner, level, onBreak, running: !!s.clock.running,
+    status: winner ? 'done' : started ? 'live' : 'new',
+    pool: stats(s).pool,
+    seasonId: s.seasonId || '',
+  };
+}
+function writeTournament(s) {
+  try {
+    localStorage.setItem(tKey(s.id), JSON.stringify(s));
+    writeIndex([metaOf(s), ...readIndex().filter(m => m.id !== s.id)]);
+  } catch (e) { toast('Stockage du navigateur plein : exportez puis supprimez d\'anciens tournois'); }
+}
+
+function load() {
+  let s = null;
+  const id = localStorage.getItem(KEY_CURRENT);
+  if (id) s = readTournament(id);
+  if (!s) {
+    // Migration depuis la première version (un seul tournoi)
+    try { const old = localStorage.getItem(KEY_STATE); if (old) { s = normalize(JSON.parse(old)); localStorage.removeItem(KEY_STATE); } } catch (e) { }
+  }
+  if (!s) { const ix = readIndex().sort((a, b) => b.updatedAt - a.updatedAt); if (ix.length) s = readTournament(ix[0].id); }
+  return s || defaultState();
+}
+let S = load();
+let DB = (() => { try { return JSON.parse(localStorage.getItem(KEY_DB)) || []; } catch (e) { return []; } })();
+let lastSave = 0;
+function save() {
+  if (DISPLAY) return; // la fenêtre TV ne fait que lire
+  S.clock.savedAt = Date.now();
+  writeTournament(S);
+  try { localStorage.setItem(KEY_CURRENT, S.id); } catch (e) { }
+  lastSave = Date.now();
+}
+function saveDB() { if (DISPLAY) return; try { localStorage.setItem(KEY_DB, JSON.stringify(DB)); } catch (e) { } }
+
+/* =========================================================
+   Calculs
+   ========================================================= */
+/* Toutes ces fonctions travaillent sur le tournoi courant par défaut, ou sur un autre (classement de saison) */
+const active = (s = S) => s.entrants.filter(e => !e.eliminated);
+const seatingExists = () => S.entrants.some(e => !e.eliminated && e.table);
+
+function levelNumbers() { let n = 0; return S.structure.map(it => (it.type === 'level' ? ++n : null)); }
+
+function placesMap(s = S) {
+  const N = s.entrants.length, res = {};
+  s.entrants.filter(e => e.eliminated).sort((a, b) => a.elimOrder - b.elimOrder).forEach((e, k) => { res[e.id] = N - k; });
+  const act = active(s);
+  if (act.length === 1 && N > 1) res[act[0].id] = 1;
+  return res;
+}
+const isFinished = (s = S) => active(s).length === 1 && s.entrants.length > 1;
+const bountyOn = (s = S) => s.payout.bountyMode === 'ko' || s.payout.bountyMode === 'pko';
+
+function stats(s = S) {
+  const e = s.entrants, p = s.payout, st = s.settings;
+  const entries = e.length, rebuys = sum(e.map(x => x.rebuys)), addons = sum(e.map(x => x.addons));
+  const gross = entries * p.buyin + rebuys * p.rebuyCost + addons * p.addonCost;
+  const fees = entries * p.fee;
+  const bounties = bountyOn(s) ? (entries + rebuys) * p.bounty : 0;
+  let pool = gross - fees - bounties + p.added, forced = false;
+  if (String(p.override).trim() !== '' && isFinite(num(p.override, NaN))) { pool = num(p.override); forced = true; }
+  const chips = entries * st.startStack + rebuys * st.rebuyChips + addons * st.addonChips;
+  return { entries, rebuys, addons, active: active(s).length, pool: Math.max(0, pool), fees, bounties, forced, chips };
+}
+
+/* Bounties : on rejoue le journal des éliminations (S.kos) pour connaître les primes de chacun.
+   KO classique : l'éliminateur gagne la prime fixe. PKO : il gagne la moitié de la tête, l'autre moitié s'ajoute à sa propre tête. */
+function bountyState(s = S) {
+  const B = s.payout.bounty, pko = s.payout.bountyMode === 'pko';
+  const head = {}, cash = {}, kos = {};
+  s.entrants.forEach(e => { head[e.id] = B; cash[e.id] = 0; kos[e.id] = 0; });
+  let unassigned = 0;
+  (s.kos || []).forEach(ev => {
+    const h = head[ev.victim] != null ? head[ev.victim] : B;
+    const won = pko ? h / 2 : B;
+    if (ev.by && cash[ev.by] != null) { cash[ev.by] += won; kos[ev.by]++; if (pko) head[ev.by] += h / 2; }
+    else unassigned += pko ? h : B;
+    head[ev.victim] = ev.type === 'rebuy' ? B : 0;
+  });
+  // Le vainqueur récupère sa propre tête
+  if (isFinished(s)) { const w = active(s)[0]; cash[w.id] += head[w.id]; head[w.id] = 0; }
+  return { head, cash, kos, unassigned };
+}
+
+/* Arrondi des gains : chaque gain au multiple de `step`, la somme reste EXACTEMENT égale au prizepool.
+   Les centimes/euros non divisibles par le pas vont au 1er. Tout en centimes. */
+function roundAmounts(raw, P, step) {
+  const r = raw.map(x => Math.round(x / step) * step);
+  let diff = P - sum(r), guard = 2000;
+  while (diff >= step && guard--) {               // il manque de l'argent : on ajoute là où on a le plus arrondi vers le bas
+    let best = 0, bv = -Infinity;
+    raw.forEach((x, i) => { const v = x - r[i]; if (v > bv + 1e-9) { bv = v; best = i; } });
+    r[best] += step; diff -= step;
+  }
+  while (diff <= -step && guard--) {              // trop distribué : on retire là où on a le plus arrondi vers le haut (places basses en priorité)
+    let best = -1, bv = Infinity;
+    raw.forEach((x, i) => { if (r[i] - step < 0) return; const v = x - r[i]; if (v <= bv + 1e-9) { bv = v; best = i; } });
+    if (best < 0) break;
+    r[best] -= step; diff += step;
+  }
+  const desc = raw.every((x, i) => i === 0 || x <= raw[i - 1] + 1e-9);
+  if (desc) r.sort((a, b) => b - a);
+  r[0] += diff;
+  return { amounts: r, remainder: diff };
+}
+
+function payoutCalc(s = S) {
+  const st = stats(s);
+  const P = Math.round(st.pool * 100);
+  const pct = s.payout.percents;
+  const sumPct = Math.round(sum(pct) * 1000) / 1000;
+  const raw = pct.map(x => (P * x) / 100);
+  let exact = raw.map(x => Math.round(x));
+  if (sumPct === 100 && exact.length) exact[0] += P - sum(exact);
+  let rounded = null, remainder = 0;
+  if (s.payout.rounded && sumPct === 100 && P > 0) ({ amounts: rounded, remainder } = roundAmounts(raw, P, Math.round(s.payout.roundStep * 100)));
+  return { st, P, pct, sumPct, raw, exact, rounded, remainder, final: rounded || exact };
+}
+
+/* =========================================================
+   Horloge
+   ========================================================= */
+/* Fenêtre « Écran TV » : même page avec ?tv — affichage seul, synchronisé, sans son ni sauvegarde */
+const DISPLAY = new URLSearchParams(location.search).has('tv');
+
+let silent = DISPLAY, lastTick = Date.now(), renderedIndex = -1;
+const cur = () => S.structure[S.clock.index];
+const itemMs = it => (it ? it.min * 60000 : 0);
+
+/* Les sons sont programmés à l'avance (voir scheduleClockSounds) : ils tombent pile même si l'onglet est
+   en arrière-plan. Ici on ne gère que l'avancement du temps et l'annonce vocale. */
+function advanceBy(dt) {
+  if (!S.structure.length) return;
+  const before = S.clock.remaining;
+  S.clock.elapsed += dt;
+  S.clock.remaining -= dt;
+  if (!silent && before > 60000 && S.clock.remaining <= 60000 && S.clock.remaining > 0 && cur().type === 'level') {
+    setTimeout(() => speak('Il reste une minute'), 1900);   // « Plus qu'une minute » : certaines voix disent [plys]
+  }
+  while (S.clock.remaining <= 0) {
+    if (S.clock.index >= S.structure.length - 1) { S.clock.remaining = 0; S.clock.running = false; if (!silent) { speak('Fin de la structure des blindes'); save(); updateWakeLock(); } break; }
+    const carry = S.clock.remaining;
+    S.clock.index++;
+    S.clock.remaining = itemMs(cur()) + carry;
+    if (!silent) { announceLevel(); save(); }
+  }
+}
+/* Nombres en toutes lettres pour la voix.
+   Beaucoup de voix lisent « 500 » comme « cinq cents » en prononçant le mot anglais « cents ».
+   On écrit donc « cent » avec une orthographe phonétique (« sans », qui se prononce pareil) :
+   ce texte n'est jamais affiché, il est seulement lu à voix haute. */
+const FR_UNITS = ['zéro', 'un', 'deux', 'trois', 'quatre', 'cinq', 'six', 'sept', 'huit', 'neuf', 'dix', 'onze', 'douze', 'treize', 'quatorze', 'quinze', 'seize'];
+const FR_TENS = ['', 'dix', 'vingt', 'trente', 'quarante', 'cinquante', 'soixante', 'soixante', 'quatre-vingt', 'quatre-vingt'];
+function frBelow100(n) {
+  if (n < 17) return FR_UNITS[n];
+  if (n < 20) return 'dix-' + FR_UNITS[n - 10];
+  const t = Math.floor(n / 10), u = n % 10;
+  if (t === 7 || t === 9) {                       // 70-79 et 90-99 : soixante-dix…, quatre-vingt-dix…
+    if (t === 7 && u === 1) return 'soixante et onze';
+    return FR_TENS[t] + '-' + frBelow100(10 + u);
+  }
+  if (u === 0) return FR_TENS[t];
+  if (u === 1 && t < 8) return FR_TENS[t] + ' et un';
+  return FR_TENS[t] + '-' + FR_UNITS[u];
+}
+function frBelow1000(n) {
+  const h = Math.floor(n / 100), r = n % 100;
+  const hs = h === 0 ? '' : h === 1 ? 'sans' : FR_UNITS[h] + ' sans';
+  return [hs, r ? frBelow100(r) : ''].filter(Boolean).join(' ');
+}
+function sayNumber(n) {
+  n = Math.round(Math.abs(n));
+  if (n === 0) return 'zéro';
+  const parts = [];
+  const mil = Math.floor(n / 1e6), th = Math.floor((n % 1e6) / 1000), r = n % 1000;
+  if (mil) parts.push(mil === 1 ? 'un million' : frBelow1000(mil) + ' millions');
+  if (th) parts.push(th === 1 ? 'mille' : frBelow1000(th) + ' mille');
+  if (r) parts.push(frBelow1000(r));
+  return parts.join(' ');
+}
+function levelSpeech(n, sb, bb, ante) {
+  return `Niveau ${sayNumber(n)}. Blindes ${sayNumber(sb)}, ${sayNumber(bb)}.` + (ante ? ` Ante ${sayNumber(ante)}.` : '');
+}
+function announceLevel() {
+  const it = cur(); if (!it) return;
+  let txt;
+  if (it.type === 'pause') txt = `Pause de ${sayNumber(it.min)} minutes`;
+  else txt = levelSpeech(levelNumbers()[S.clock.index], it.sb, it.bb, S.settings.antes ? it.ante : 0);
+  setTimeout(() => speak(txt), 1400);
+}
+function goTo(index) {
+  if (index < 0 || index >= S.structure.length) return;
+  checkpoint(index > S.clock.index ? 'Niveau suivant' : index < S.clock.index ? 'Niveau précédent' : 'Redémarrage du niveau', 'clock');
+  S.clock.index = index;
+  S.clock.remaining = itemMs(cur());
+  save(); renderBoard(); renderStructure(); renderClock(); scheduleClockSounds();
+}
+function toggleRun() {
+  if (!S.structure.length) return;
+  if (!S.clock.running && S.clock.remaining <= 0) return toast('Fin de la structure atteinte');
+  S.clock.running = !S.clock.running;
+  lastTick = Date.now();
+  ensureAudio();
+  save(); renderClock(); scheduleClockSounds(); updateWakeLock();
+}
+function addTime(ms) {
+  checkpoint(ms > 0 ? 'Ajout d\'une minute' : 'Retrait d\'une minute', 'clock');
+  S.clock.remaining = Math.max(1000, S.clock.remaining + ms); save(); renderClock(); scheduleClockSounds();
+}
+
+/* Empêche l'écran de se mettre en veille (horloge en marche, écran Horloge affiché, ou fenêtre TV) */
+let wakeLock = null;
+async function updateWakeLock() {
+  const want = DISPLAY || S.clock.running || activeTab === 'tournoi';
+  try {
+    if (want && !wakeLock && document.visibilityState === 'visible' && navigator.wakeLock) {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; });
+    } else if (!want && wakeLock) { const w = wakeLock; wakeLock = null; await w.release(); }
+  } catch (e) { /* refusé (batterie faible, navigateur non compatible…) */ }
+}
+
+/* Annonce vocale (synthèse vocale du navigateur), désactivable */
+let voiceOn = (() => { try { return localStorage.getItem('chipclock.voice') !== 'off'; } catch (e) { return true; } })();
+/* Les voix dépendent du navigateur et du système. On choisit automatiquement la plus naturelle :
+   voix « Natural / Online » (Edge), puis « Google » (Chrome), puis les voix « Premium / Enhanced » (Mac). */
+function voiceScore(v) {
+  let s = 0;
+  if (/natural|neural|online/i.test(v.name)) s += 100;
+  if (/google/i.test(v.name)) s += 60;
+  if (/premium|enhanced|amélioré/i.test(v.name)) s += 40;
+  if (/fr-FR/i.test(v.lang)) s += 5;
+  return s;
+}
+function frenchVoices() {
+  if (!('speechSynthesis' in window)) return [];
+  return speechSynthesis.getVoices().filter(v => /^fr/i.test(v.lang)).sort((a, b) => voiceScore(b) - voiceScore(a) || a.name.localeCompare(b.name));
+}
+function chosenVoice() {
+  const list = frenchVoices();
+  let saved = ''; try { saved = localStorage.getItem('chipclock.voiceName') || ''; } catch (e) { }
+  return list.find(v => v.name === saved) || list[0] || null;
+}
+function speak(text, force = false) {
+  if ((!voiceOn && !force) || DISPLAY || !('speechSynthesis' in window)) return;
+  try {
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'fr-FR';
+    const v = chosenVoice();
+    if (v) { u.voice = v; u.lang = v.lang; }
+    u.rate = 1;
+    speechSynthesis.speak(u);
+  } catch (e) { }
+}
+function renderVoiceSelect() {
+  const sel = $('#voiceSelect'); if (!sel) return;
+  const list = frenchVoices(), cur = chosenVoice();
+  sel.innerHTML = list.length
+    ? list.map(v => `<option value="${esc(v.name)}" ${cur && v.name === cur.name ? 'selected' : ''}>${esc(v.name.replace(/^Microsoft\s+/i, ''))}${voiceScore(v) >= 60 ? ' ★' : ''}</option>`).join('')
+    : '<option value="">Aucune voix française trouvée</option>';
+  const best = list[0];
+  $('#voiceHint').textContent = !list.length ? 'Votre navigateur ne propose pas de voix française.'
+    : voiceScore(best) >= 60 ? 'Les voix marquées ★ sont les plus naturelles.'
+    : 'Seules des voix basiques sont disponibles dans ce navigateur. Pour des voix naturelles, ouvrez QQlock dans Microsoft Edge (voix « Natural ») ou Google Chrome (voix « Google français »).';
+}
+
+function msToNextBreak() {
+  const it = cur();
+  if (!it) return null;
+  if (it.type === 'pause') return 0;
+  let ms = S.clock.remaining;
+  for (let i = S.clock.index + 1; i < S.structure.length; i++) {
+    if (S.structure[i].type === 'pause') return ms;
+    ms += itemMs(S.structure[i]);
+  }
+  return null;
+}
+
+let lastSchedule = 0;
+function tick() {
+  const now = Date.now();
+  if (S.clock.running) advanceBy(now - lastTick);
+  lastTick = now;
+  renderClock();
+  if (S.clock.running && now - lastSave > 2000) save();
+  if (S.clock.running && now - lastSchedule > 30000) scheduleClockSounds();  // recale régulièrement
+}
+
+/* Son (Web Audio, aucun fichier nécessaire) */
+let actx = null;
+function ensureAudio() {
+  if (DISPLAY) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume().then(scheduleClockSounds).catch(() => { });
+  } catch (e) { }
+}
+/* Joue une suite de notes : [fréquence, début (s), durée (s), forme d'onde, volume], éventuellement dans `delay` secondes.
+   Renvoie le groupe de notes programmées (pour pouvoir l'annuler). */
+function playNotes(notes, delay = 0) {
+  if (!S.sound || DISPLAY) return null;
+  ensureAudio();
+  if (!actx) return null;
+  const t0 = actx.currentTime + 0.02 + Math.max(0, delay);
+  const group = { start: t0, oscs: [] };
+  notes.forEach(([freq, start, dur, type = 'sine', vol = 0.35]) => {
+    const o = actx.createOscillator(), g = actx.createGain();
+    const t = t0 + start;
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(actx.destination);
+    o.start(t); o.stop(t + dur + 0.05);
+    group.oscs.push(o);
+  });
+  return group;
+}
+function beep(freq = 880, dur = 0.15, times = 1) {
+  playNotes(Array.from({ length: times }, (_, i) => [freq, i * (dur + 0.12), dur]));
+}
+const SFX_NOTES = {
+  // Plus qu'1 minute : double « ding-dong » d'avertissement
+  oneMinute: [[784, 0, 0.35, 'triangle', 0.4], [587, 0.35, 0.5, 'triangle', 0.4], [784, 1.0, 0.35, 'triangle', 0.4], [587, 1.35, 0.6, 'triangle', 0.4]],
+  // Compte à rebours : tic sec, plus aigu sur le « 1 »
+  tick: [[880, 0, 0.12, 'square', 0.15]],
+  tickLast: [[1320, 0, 0.3, 'square', 0.18]],
+  // Nouveau niveau : arpège montant énergique
+  newLevel: [[523, 0, 0.18, 'sawtooth', 0.18], [659, 0.15, 0.18, 'sawtooth', 0.18], [784, 0.3, 0.18, 'sawtooth', 0.18], [1047, 0.45, 0.7, 'sawtooth', 0.2], [1047, 0.45, 0.7, 'sine', 0.3]],
+  // Pause : carillon doux et descendant
+  pause: [[1175, 0, 0.9, 'sine', 0.35], [988, 0.35, 0.9, 'sine', 0.35], [784, 0.7, 0.9, 'sine', 0.35], [587, 1.05, 1.6, 'sine', 0.35]],
+  // Fin de la structure
+  end: [[784, 0, 0.3, 'triangle'], [784, 0.35, 0.3, 'triangle'], [1047, 0.7, 1.2, 'triangle']],
+};
+const SFX = {
+  oneMinute: (d) => playNotes(SFX_NOTES.oneMinute, d),
+  countdown: (n, d) => playNotes(n === 1 ? SFX_NOTES.tickLast : SFX_NOTES.tick, d),
+  newLevel: (d) => playNotes(SFX_NOTES.newLevel, d),
+  pause: (d) => playNotes(SFX_NOTES.pause, d),
+  end: (d) => playNotes(SFX_NOTES.end, d),
+};
+
+/* Programme à l'avance tous les sons de l'heure à venir, à l'horloge interne de la carte son.
+   Recalculé à chaque action sur l'horloge et toutes les 30 s. */
+let scheduledGroups = [];
+function cancelScheduledSounds() {
+  if (!actx) { scheduledGroups = []; return; }
+  const now = actx.currentTime;
+  scheduledGroups = scheduledGroups.filter(g => {
+    if (g.start > now + 0.05) { g.oscs.forEach(o => { try { o.stop(0); o.disconnect(); } catch (e) { } }); return false; }
+    return g.start > now - 5; // garde les sons en cours de lecture
+  });
+}
+function scheduleClockSounds() {
+  lastSchedule = Date.now();
+  if (DISPLAY) return;
+  cancelScheduledSounds();
+  if (!S.sound || !S.clock.running || !S.structure.length || !actx || actx.state !== 'running') return;
+  const HORIZON = 60 * 60000, ev = [];
+  const itemEvents = (it, endIn) => {
+    if (it.type === 'level' && endIn - 60000 > 0 && itemMs(it) > 60000) ev.push([endIn - 60000, d => SFX.oneMinute(d)]);
+    for (let s = 5; s >= 1; s--) if (endIn - s * 1000 > 0) ev.push([endIn - s * 1000, d => SFX.countdown(s, d)]);
+  };
+  let t = S.clock.remaining;
+  itemEvents(cur(), t);
+  let k = S.clock.index + 1;
+  for (; k < S.structure.length && t < HORIZON; k++) {
+    const it = S.structure[k];
+    ev.push([t, it.type === 'pause' ? (d => SFX.pause(d)) : (d => SFX.newLevel(d))]);
+    t += itemMs(it);
+    itemEvents(it, t);
+  }
+  if (k >= S.structure.length && t < HORIZON) ev.push([t, d => SFX.end(d)]);
+  ev.forEach(([ms, fn]) => { const g = fn(ms / 1000); if (g) scheduledGroups.push(g); });
+}
+
+/* =========================================================
+   Rendu : onglet Tournoi
+   ========================================================= */
+function renderClock() {
+  const it = cur();
+  const rem = S.clock.remaining;
+  const clockEl = $('#clock');
+  clockEl.textContent = it ? fmtTime(rem) : '--:--';
+  clockEl.classList.toggle('warn', !!it && it.type === 'level' && rem <= 60000 && rem > 0 && S.clock.running);
+  $('#elapsed').textContent = fmtElapsed(S.clock.elapsed);
+  const nb = msToNextBreak();
+  $('#nextBreak').textContent = nb === null ? '--:--' : nb === 0 ? 'en cours' : fmtTime(nb);
+  const total = itemMs(it);
+  $('#progressBar').style.width = total ? Math.min(100, Math.max(0, (1 - rem / total) * 100)) + '%' : '0%';
+  $('#btnPlay').textContent = S.clock.running ? '⏸' : '▶';
+  $('#clockPanel').classList.toggle('paused', !S.clock.running);
+  $('#clockPanel').classList.toggle('on-break', !!it && it.type === 'pause');
+  $('#btnSound').classList.toggle('muted-off', !S.sound);
+  $('#btnVoice').classList.toggle('muted-off', !voiceOn);
+  if (renderedIndex !== S.clock.index) { renderBoard(); if (activeTab === 'structure') renderStructure(); }
+}
+
+function blindsAt(index) {
+  for (let i = index; i >= 0; i--) if (S.structure[i] && S.structure[i].type === 'level') return S.structure[i];
+  return S.structure.find(x => x.type === 'level');
+}
+function nextLevelAfter(index) {
+  for (let i = index + 1; i < S.structure.length; i++) if (S.structure[i].type === 'level') return { it: S.structure[i], i };
+  return null;
+}
+const blindTxt = it => `${fmtBlind(it.sb)} / ${fmtBlind(it.bb)}${S.settings.antes && it.ante ? ` <small>ante ${fmtBlind(it.ante)}</small>` : ''}`;
+
+function renderBoard() {
+  renderedIndex = S.clock.index;
+  const it = cur(), ln = levelNumbers(), st = stats();
+
+  // Infos
+  $('#infoName').textContent = S.name;
+  $('#infoPlayers').textContent = `${st.active}/${st.entries}`;
+  const lvl = blindsAt(S.clock.index);
+  if (st.active) {
+    const avg = st.chips / st.active;
+    $('#infoAvg').textContent = fmtChips(avg);
+    $('#infoAvgBB').textContent = lvl ? `${(avg / lvl.bb).toFixed(1).replace('.', ',')} BB` : '';
+  } else { $('#infoAvg').textContent = '—'; $('#infoAvgBB').textContent = ''; }
+  $('#infoPool').textContent = fmtMoney(Math.round(st.pool * 100));
+  const extra = [];
+  if (S.settings.rebuysOn && st.rebuys) extra.push(`${st.rebuys} rec.`);
+  if (S.settings.addonsOn && st.addons) extra.push(`${st.addons} add.`);
+  $('#infoExtra').textContent = extra.join(' · ');
+
+  // Niveau & blindes
+  const bp = $('#blindsPanel');
+  if (!it) {
+    $('#levelLabel').textContent = '—'; $('#curSB').textContent = '—'; $('#curBB').textContent = '—'; $('#curAnte').textContent = '';
+  } else if (it.type === 'pause') {
+    $('#levelLabel').textContent = 'Pause';
+    bp.classList.add('is-break');
+    $('#curSB').textContent = 'PAUSE';
+    $('#curBB').textContent = '';
+    $('#curAnte').textContent = '';
+  } else {
+    bp.classList.remove('is-break');
+    $('#levelLabel').textContent = `Niveau ${ln[S.clock.index]}`;
+    $('#curSB').textContent = fmtBlind(it.sb);
+    $('#curBB').textContent = fmtBlind(it.bb);
+    $('#curAnte').textContent = S.settings.antes && it.ante ? `Ante ${fmtBlind(it.ante)}` : '';
+  }
+
+  // Prochain niveau
+  const nxt = S.structure[S.clock.index + 1];
+  let nextHtml = 'Dernier niveau';
+  if (nxt && nxt.type === 'pause') {
+    const after = nextLevelAfter(S.clock.index + 1);
+    nextHtml = `Ensuite : <b>Pause ${nxt.min} min</b>${after ? ` · puis <b>${blindTxt(after.it)}</b>` : ''}`;
+  } else if (nxt) nextHtml = `Niveau suivant : <b>${blindTxt(nxt)}</b>`;
+  $('#nextLevel').innerHTML = nextHtml;
+
+  // Structure (liste)
+  const bs = $('#boardStruct');
+  bs.innerHTML = S.structure.map((x, i) => {
+    const cls = i < S.clock.index ? 'past' : i === S.clock.index ? 'current' : '';
+    if (x.type === 'pause') return `<div class="lvl-row brk ${cls}"><span class="n">☕</span><span class="t">${x.min}′</span><span class="b">Pause</span></div>`;
+    return `<div class="lvl-row ${cls}"><span class="n">${ln[i]}</span><span class="t">${x.min}′</span><span class="b">${blindTxt(x)}</span></div>`;
+  }).join('') || '<div class="empty">Aucun niveau</div>';
+  const curRow = bs.querySelector('.current');
+  if (curRow) bs.scrollTop = Math.max(0, curRow.offsetTop - bs.offsetTop - 40);
+
+  renderBoardPayouts();
+  renderBoardRank();
+  renderBoardSeats();
+}
+
+/* Quand tout le monde est à une seule table, les joueurs s'affichent assis autour du tapis */
+function renderBoardSeats() {
+  const el = $('#boardSeats'), g = tableGroups(), nums = Object.keys(g);
+  if (nums.length !== 1) { el.innerHTML = ''; return; }
+  const players = g[nums[0]];
+  const cap = Math.max(capFor(1), ...players.map(p => p.seat));
+  el.innerHTML = players.map(p => {
+    const a = ((-90 + ((p.seat - 0.5) * 360) / cap) * Math.PI) / 180;
+    const x = 50 + 48.6 * Math.cos(a), y = 50 + 47 * Math.sin(a);
+    return `<div class="b-seat" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%"><b>${p.seat}</b><span>${esc(p.name)}</span></div>`;
+  }).join('');
+}
+
+function renderBoardPayouts() {
+  const c = payoutCalc(), act = active().length, n = S.payout.places;
+  const pm = placesMap();
+  const byPlace = {};
+  S.entrants.forEach(e => { if (pm[e.id]) byPlace[pm[e.id]] = e.name; });
+  let banner = '';
+  if (S.entrants.length > n) {
+    if (act === n + 1) banner = '<div class="bubble hot">BULLE !</div>';
+    else if (act <= n && act > 1) banner = '<div class="bubble itm">Dans l\'argent</div>';
+    else if (act > n + 1) banner = `<div class="bubble cold">Encore ${act - n - 1} élimination${act - n - 1 > 1 ? 's' : ''} avant la bulle</div>`;
+  }
+  const rows = c.final.map((cents, i) => {
+    const who = byPlace[i + 1];
+    return `<div class="pay-row ${who ? 'taken' : ''}"><span class="p">${i + 1}${i ? 'e' : 'er'}</span><span class="w">${who ? esc(who) : ''}</span><span class="a">${fmtMoney(cents)}</span></div>`;
+  }).join('');
+  $('#boardPayouts').innerHTML = banner + (rows || '<div class="empty">Aucune place payée</div>');
+}
+
+function renderBoardRank() {
+  const pm = placesMap(), fin = payoutCalc().final;
+  const act = active().slice().sort((a, b) => (a.table || 99) - (b.table || 99) || (a.seat || 0) - (b.seat || 0) || a.name.localeCompare(b.name, 'fr'));
+  const out = S.entrants.filter(e => pm[e.id]).sort((a, b) => pm[a.id] - pm[b.id]);
+  const bs = bountyOn() ? bountyState() : null, pko = S.payout.bountyMode === 'pko';
+  const gain = (p, e) => {
+    const prize = p <= fin.length ? fin[p - 1] : 0, bc = bs ? Math.round(bs.cash[e.id] * 100) : 0;
+    const total = prize + bc;
+    return total ? `<span class="g">${fmtMoney(total)}${bc ? `<small> dont 🎯${fmtMoney(bc)}</small>` : ''}</span>` : '<span></span>';
+  };
+  const winner = act.length === 1 && S.entrants.length > 1;
+
+  const tag = e => {
+    if (!bs) return '';
+    const parts = [];
+    if (pko) parts.push(`🎯${fmtMoney(Math.round(bs.head[e.id] * 100))}`);
+    if (bs.kos[e.id]) parts.push(`${bs.kos[e.id]} KO`);
+    return parts.length ? ` <small class="bty">${parts.join(' · ')}</small>` : '';
+  };
+  const actHtml = winner ? '' : act.map(e => `<span class="pp">${esc(e.name)}${e.table ? ` <small>T${e.table}·${e.seat}</small>` : ''}${tag(e)}<button class="x" data-act="elim" data-id="${e.id}" title="Éliminer ${esc(e.name)}">✕</button></span>`).join('');
+  const outHtml = out.map(e => `
+    <div class="rank-row ${pm[e.id] === 1 ? 'winner' : ''}"><span class="pl">${pm[e.id] === 1 ? '🏆' : pm[e.id]}</span>
+      <span class="n">${esc(e.name)}${bs && bs.kos[e.id] ? ` <small class="bty">${bs.kos[e.id]} KO</small>` : ''}</span>${gain(pm[e.id], e)}</div>`).join('');
+
+  $('#boardRank').innerHTML = S.entrants.length ? `
+    ${winner ? '' : `<div class="rank-sub">En jeu · ${act.length}</div><div class="pp-wrap">${actHtml}</div>`}
+    <div class="rank-sub">Classement</div>${outHtml || '<div class="empty">Aucune élimination</div>'}`
+    : '<div class="empty">Inscrivez des joueurs dans l\'onglet « Joueurs &amp; tables »</div>';
+}
+
+/* =========================================================
+   Rendu : onglet Structure
+   ========================================================= */
+function renderStructure() {
+  const ln = levelNumbers(), antes = S.settings.antes;
+  $('#structTable').classList.toggle('no-ante', !antes);
+  let t = 0;
+  const last = S.structure.length - 1;
+  const acts = i => `
+    <button class="ibtn go" data-sact="go" title="Démarrer l'horloge à cette ligne">▶</button>
+    <button class="ibtn" data-sact="up" title="Monter" ${i === 0 ? 'disabled' : ''}>↑</button>
+    <button class="ibtn" data-sact="down" title="Descendre" ${i === last ? 'disabled' : ''}>↓</button>
+    <button class="ibtn" data-sact="insLevel" title="Insérer un niveau en dessous">＋</button>
+    <button class="ibtn" data-sact="insPause" title="Insérer une pause en dessous">☕</button>
+    <button class="ibtn danger" data-sact="del" title="Supprimer cette ligne">🗑</button>`;
+  $('#structBody').innerHTML = S.structure.map((it, i) => {
+    const start = t; t += it.min;
+    const curCls = i === S.clock.index ? ' current' : '';
+    const minIn = `<input type="number" min="1" step="1" data-sfield="min" value="${it.min}">`;
+    if (it.type === 'pause') {
+      return `<tr class="pause-row${curCls}" data-id="${it.id}"><td class="num">☕</td><td>${minIn}</td>
+        <td colspan="${antes ? 3 : 2}" class="pause-label">Pause</td><td class="start">${fmtHM(start)}</td><td class="acts">${acts(i)}</td></tr>`;
+    }
+    return `<tr class="${curCls}" data-id="${it.id}"><td class="num">${ln[i]}</td><td>${minIn}</td>
+      <td><input type="number" min="0" data-sfield="sb" value="${it.sb}"></td>
+      <td><input type="number" min="0" data-sfield="bb" value="${it.bb}"></td>
+      <td class="col-ante"><input type="number" min="0" data-sfield="ante" value="${it.ante || 0}"></td>
+      <td class="start">${fmtHM(start)}</td><td class="acts">${acts(i)}</td></tr>`;
+  }).join('') || `<tr><td colspan="7" class="empty">Structure vide — ajoutez un niveau.</td></tr>`;
+  updateStructSummary();
+}
+function updateStructSummary() {
+  let t = 0;
+  const starts = $$('#structBody td.start');
+  S.structure.forEach((it, i) => { if (starts[i]) starts[i].textContent = fmtHM(t); t += it.min; });
+  const lv = S.structure.filter(x => x.type === 'level').length, pz = S.structure.length - lv;
+  $('#structSummary').textContent = `${lv} niveaux · ${pz} pause${pz > 1 ? 's' : ''} · durée totale ${fmtHM(t)}`;
+}
+
+function mutateStructure(fn, label = 'Modification de la structure') {
+  checkpoint(label);
+  const curId = cur() && cur().id;
+  fn();
+  const idx = S.structure.findIndex(x => x.id === curId);
+  if (idx < 0) {
+    S.clock.index = Math.max(0, Math.min(S.clock.index, S.structure.length - 1));
+    S.clock.remaining = itemMs(cur());
+  } else S.clock.index = idx;
+  save(); renderStructure(); renderBoard(); renderClock(); scheduleClockSounds();
+}
+function newLevelAfter(i) {
+  let prev = null;
+  for (let k = Math.min(i, S.structure.length - 1); k >= 0; k--) if (S.structure[k].type === 'level') { prev = S.structure[k]; break; }
+  const sb = prev ? nextBlind(prev.sb) : S.settings.gen.sbStart;
+  return { id: uid(), type: 'level', min: prev ? prev.min : S.settings.gen.minutes, sb, bb: sb * 2, ante: S.settings.antes ? sb * 2 : 0 };
+}
+const newPause = () => ({ id: uid(), type: 'pause', min: S.settings.gen.breakMin || 10 });
+
+/* =========================================================
+   Rendu : onglet Joueurs
+   ========================================================= */
+function renderPlayers() {
+  // Base de joueurs mémorisés
+  const q = $('#dbSearch').value.trim().toLowerCase();
+  const inIds = new Set(S.entrants.map(e => e.pid));
+  $('#dbCount').textContent = DB.length;
+  $('#dbDatalist').innerHTML = DB.filter(p => !inIds.has(p.id)).map(p => `<option value="${esc(p.name)}">`).join('');
+  const list = DB.filter(p => !q || p.name.toLowerCase().includes(q));
+  $('#dbList').innerHTML = list.map(p => inIds.has(p.id)
+    ? `<li class="in"><span class="nm">${esc(p.name)}</span><span class="tag">inscrit ✓</span><button class="ibtn danger" data-db="del" data-id="${p.id}" title="Oublier ce joueur">✕</button></li>`
+    : `<li><span class="nm">${esc(p.name)}</span><button class="ibtn go" data-db="reg" data-id="${p.id}" title="Inscrire">＋</button><button class="ibtn danger" data-db="del" data-id="${p.id}" title="Oublier ce joueur">✕</button></li>`
+  ).join('') || `<li class="empty">${DB.length ? 'Aucun résultat' : 'Aucun joueur mémorisé'}</li>`;
+
+  // Inscrits
+  const st = stats(), pm = placesMap();
+  $('#entrantsSummary').textContent = `${st.entries} inscrit${st.entries > 1 ? 's' : ''} · ${st.active} en jeu · max ${S.table.maxPlayers}`;
+  if (!S.entrants.length) {
+    $('#entrantsWrap').innerHTML = `<div class="notice">Aucun joueur inscrit. Tapez un nom à gauche ou cliquez sur ＋ dans la liste des joueurs enregistrés.</div>`;
+  } else {
+    const bs = bountyOn() ? bountyState() : null;
+    const rb = S.settings.rebuysOn, ad = S.settings.addonsOn;
+    const rows = S.entrants.map((e, i) => `
+      <tr class="${e.eliminated ? 'out' : ''}" data-id="${e.id}">
+        <td class="num">${i + 1}</td>
+        <td><b>${esc(e.name)}</b></td>
+        <td class="seatcell">${e.table ? `Table ${e.table} · Siège ${e.seat}` : '<span class="muted">—</span>'}</td>
+        ${rb ? `<td><span class="counter"><button class="ibtn" data-act="rebuy-">−</button><b>${e.rebuys}</b><button class="ibtn" data-act="rebuy+">＋</button></span></td>` : ''}
+        ${ad ? `<td><span class="counter"><button class="ibtn" data-act="addon-">−</button><b>${e.addons}</b><button class="ibtn" data-act="addon+">＋</button></span></td>` : ''}
+        ${bs ? `<td class="seatcell">${bs.kos[e.id]} KO · ${fmtMoney(Math.round(bs.cash[e.id] * 100))}</td>` : ''}
+        <td>${e.eliminated ? `<span class="status-out">Éliminé · ${pm[e.id]}e</span>` : pm[e.id] === 1 ? '<span class="status-in">🏆 Vainqueur</span>' : '<span class="status-in">En jeu</span>'}</td>
+        <td class="acts">
+          ${e.eliminated ? '<button class="btn small-btn" data-act="unelim">Réintégrer</button>' : '<button class="btn small-btn" data-act="elim">Éliminer</button>'}
+          <button class="ibtn danger" data-act="unreg" title="Désinscrire">🗑</button>
+        </td>
+      </tr>`).join('');
+    $('#entrantsWrap').innerHTML = `<div class="table-wrap"><table class="grid"><thead><tr>
+      <th>#</th><th>Joueur</th><th>Place</th>${rb ? '<th>Recaves</th>' : ''}${ad ? '<th>Addons</th>' : ''}${bs ? '<th>Bounty</th>' : ''}<th>Statut</th><th class="right">Actions</th>
+      </tr></thead><tbody>${rows}</tbody></table></div>`;
+  }
+  renderSeating();
+}
+
+function capFor(nTables) { return nTables <= 1 ? Math.max(S.table.perTable, S.table.finalTable) : S.table.perTable; }
+function targetTables(n) { return n <= S.table.finalTable ? 1 : Math.ceil(n / S.table.perTable); }
+function tableGroups() {
+  const g = {};
+  active().forEach(e => { if (e.table) (g[e.table] = g[e.table] || []).push(e); });
+  return g;
+}
+function freeSeats(t, cap) {
+  const used = new Set(active().filter(e => e.table === t).map(e => e.seat));
+  const f = [];
+  for (let s = 1; s <= cap; s++) if (!used.has(s)) f.push(s);
+  return f;
+}
+const pickRandom = a => a[Math.floor(Math.random() * a.length)];
+
+function renderSeating() {
+  const groups = tableGroups(), nums = Object.keys(groups).map(Number).sort((a, b) => a - b);
+  const act = active();
+  let hint = '';
+  if (!nums.length) {
+    hint = act.length ? `<div class="notice">Cliquez sur « Tirage au sort des places » pour répartir les ${act.length} joueurs sur ${targetTables(act.length)} table(s) de ${capFor(targetTables(act.length))} places max.</div>` : '';
+  } else {
+    const counts = nums.map(n => groups[n].length);
+    const unseated = act.filter(e => !e.table).length;
+    const tooMany = nums.length > targetTables(act.length);
+    if (unseated || tooMany || Math.max(...counts) - Math.min(...counts) > 1) {
+      const why = [];
+      if (unseated) why.push(`${unseated} joueur(s) sans place`);
+      if (tooMany) why.push(targetTables(act.length) === 1 ? 'table finale possible' : `une table peut être cassée (${act.length} joueurs → ${targetTables(act.length)} tables)`);
+      if (Math.max(...counts) - Math.min(...counts) > 1) why.push(`écart de ${Math.max(...counts) - Math.min(...counts)} joueurs entre les tables`);
+      hint = `<div class="notice warn">⚖ Rééquilibrage conseillé : ${why.join(', ')}.</div>`;
+    }
+  }
+  $('#seatHint').innerHTML = hint;
+  $('#moves').innerHTML = S.lastMoves && S.lastMoves.length
+    ? `<div class="notice"><b>Derniers déplacements :</b><ul>${S.lastMoves.map(m => `<li>${esc(m)}</li>`).join('')}</ul></div>` : '';
+
+  const cap = capFor(nums.length);
+  $('#tables').innerHTML = nums.map(t => {
+    const players = groups[t];
+    const bySeat = {}; players.forEach(p => { bySeat[p.seat] = p; });
+    const c = Math.max(cap, ...players.map(p => p.seat));
+    let seats = '';
+    for (let s = 1; s <= c; s++) {
+      const a = ((-90 + ((s - 0.5) * 360) / c) * Math.PI) / 180;
+      const x = 50 + 43 * Math.cos(a), y = 50 + 41 * Math.sin(a);
+      const p = bySeat[s];
+      seats += `<div class="seat ${p ? '' : 'empty'}" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%"><div class="sn">${s}</div><div class="nm">${p ? esc(p.name) : 'libre'}</div></div>`;
+    }
+    const list = players.slice().sort((a, b) => a.seat - b.seat).map(p => `<div><b>${p.seat}</b>${esc(p.name)}</div>`).join('');
+    return `<div class="table-card"><h4>Table ${t}<span>${players.length} / ${c} joueurs</span></h4>
+      <div class="poker-table"><div class="felt"><span>TABLE ${t}</span></div>${seats}</div>
+      <div class="seat-list">${list}</div></div>`;
+  }).join('');
+
+  const seated = act.filter(e => e.table).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+  $('#announce').innerHTML = seated.length ? `<div class="announce"><h4>Annonce des places (ordre alphabétique)</h4>
+    <div class="announce-list">${seated.map(e => `<div><b>${esc(e.name)}</b> <span>→ Table ${e.table}, siège ${e.seat}</span></div>`).join('')}</div></div>` : '';
+}
+
+function generateSeating() {
+  const act = shuffle(active());
+  if (!act.length) return toast('Aucun joueur en jeu');
+  checkpoint('Tirage au sort des places');
+  const T = targetTables(act.length), cap = capFor(T);
+  const buckets = Array.from({ length: T }, () => []);
+  act.forEach((e, k) => buckets[k % T].push(e));
+  buckets.forEach((b, i) => {
+    const seats = shuffle(Array.from({ length: cap }, (_, s) => s + 1));
+    b.forEach((e, k) => { e.table = i + 1; e.seat = seats[k]; });
+  });
+  S.lastMoves = [];
+  save(); renderPlayers(); renderBoard();
+  toast(`Placement généré : ${act.length} joueurs sur ${T} table${T > 1 ? 's' : ''}`);
+}
+
+/* Place un joueur (inscription tardive / réintégration) à la table la moins remplie */
+function seatPlayer(e) {
+  const g = tableGroups(), nums = Object.keys(g).map(Number);
+  if (!nums.length) { e.table = 1; e.seat = pickRandom(freeSeats(1, capFor(1))); return; }
+  const cap = capFor(nums.length);
+  const candidates = nums.filter(t => freeSeats(t, cap).length).sort((a, b) => g[a].length - g[b].length || a - b);
+  if (candidates.length) { e.table = candidates[0]; e.seat = pickRandom(freeSeats(candidates[0], cap)); }
+  else { const t = Math.max(...nums) + 1; e.table = t; e.seat = pickRandom(freeSeats(t, S.table.perTable)); }
+}
+
+function balanceTables() {
+  const act = active();
+  if (!act.length) return toast('Aucun joueur en jeu');
+  if (!seatingExists()) return generateSeating();
+  checkpoint('Rééquilibrage des tables');
+  const moves = [];
+  const where = e => (e.table ? `Table ${e.table} siège ${e.seat}` : 'sans place');
+  const move = (e, from, t, cap) => {
+    e.table = t; e.seat = pickRandom(freeSeats(t, cap));
+    moves.push(`${e.name} : ${from} → Table ${t} siège ${e.seat}`);
+  };
+  const target = targetTables(act.length);
+  let g = tableGroups();
+  const nums = Object.keys(g).map(Number);
+  // Tables à casser : les moins remplies (à égalité, les numéros les plus hauts)
+  const order = nums.slice().sort((a, b) => g[a].length - g[b].length || b - a);
+  const toBreak = order.slice(0, Math.max(0, nums.length - target));
+  const keep = nums.filter(n => !toBreak.includes(n)).sort((a, b) => a - b);
+  const cap = capFor(keep.length);
+  const count = t => active().filter(e => e.table === t).length;
+  const pickDest = () => keep.filter(t => freeSeats(t, cap).length).sort((a, b) => count(a) - count(b) || a - b)[0];
+
+  // Joueurs à replacer : ceux des tables cassées + ceux sans place
+  const toMove = shuffle(act.filter(e => !e.table || toBreak.includes(e.table)));
+  const froms = new Map(toMove.map(e => [e, where(e)]));
+  toMove.forEach(e => { e.table = null; e.seat = null; });
+  toMove.forEach(e => { const d = pickDest(); if (d) move(e, froms.get(e), d, cap); });
+  // Écart max d'un joueur entre les tables
+  for (let guard = 0; guard < 200; guard++) {
+    const sorted = keep.slice().sort((a, b) => count(b) - count(a));
+    const big = sorted[0], small = sorted[sorted.length - 1];
+    if (count(big) - count(small) <= 1) break;
+    const e = pickRandom(active().filter(x => x.table === big));
+    const from = where(e);
+    e.table = null; e.seat = null; // libère le siège avant de calculer les places libres
+    move(e, from, small, cap);
+  }
+  S.lastMoves = moves;
+  save(); renderPlayers(); renderBoard();
+  toast(moves.length ? `${moves.length} déplacement${moves.length > 1 ? 's' : ''}` : 'Les tables sont déjà équilibrées');
+}
+
+/* =========================================================
+   Annuler / Rétablir (Ctrl+Z / Ctrl+Y)
+   Chaque action enregistre une photo de l'état juste avant.
+   kind 'data'  : on restaure les données mais pas l'horloge (annuler une élimination ne fait pas reculer le temps)
+   kind 'clock' : on restaure seulement l'horloge (niveau suivant par erreur…), en tenant compte du temps écoulé depuis
+   kind 'all'   : tout (génération de structure)
+   ========================================================= */
+const undoStack = [], redoStack = [];
+function checkpoint(label, kind = 'data') {
+  if (DISPLAY) return;
+  undoStack.push({ label, kind, snap: JSON.stringify(S), at: Date.now() });
+  if (undoStack.length > 80) undoStack.shift();
+  redoStack.length = 0;
+  updateUndoUI();
+}
+function restoreFrom(entry) {
+  const snap = normalize(JSON.parse(entry.snap));
+  let next;
+  if (entry.kind === 'clock') { next = normalize(clone(S)); next.clock = snap.clock; next.clock.savedAt = entry.at; }
+  else if (entry.kind === 'all') { next = snap; next.clock.savedAt = entry.at; }
+  else {
+    next = snap; next.clock = clone(S.clock); next.clock.savedAt = Date.now();
+    if (next.clock.index >= next.structure.length) { next.clock.index = Math.max(0, next.structure.length - 1); next.clock.remaining = itemMs(next.structure[next.clock.index]); }
+  }
+  activate(next, true);
+}
+function undo() {
+  const e = undoStack.pop();
+  if (!e) return toast('Rien à annuler');
+  redoStack.push({ label: e.label, kind: e.kind, snap: JSON.stringify(S), at: Date.now() });
+  restoreFrom(e); updateUndoUI();
+  toast(`↶ Annulé : ${e.label}`);
+}
+function redo() {
+  const e = redoStack.pop();
+  if (!e) return toast('Rien à rétablir');
+  undoStack.push({ label: e.label, kind: e.kind, snap: JSON.stringify(S), at: Date.now() });
+  restoreFrom(e); updateUndoUI();
+  toast(`↷ Rétabli : ${e.label}`);
+}
+function updateUndoUI() {
+  const u = $('#btnUndo'), r = $('#btnRedo');
+  if (!u) return;
+  const lu = undoStack[undoStack.length - 1], lr = redoStack[redoStack.length - 1];
+  u.disabled = !lu; r.disabled = !lr;
+  u.title = lu ? `Annuler : ${lu.label} (Ctrl+Z)` : 'Rien à annuler';
+  r.title = lr ? `Rétablir : ${lr.label} (Ctrl+Y)` : 'Rien à rétablir';
+}
+/* Pour les champs de saisie : une seule photo par champ modifié (au premier caractère tapé) */
+let pendingInputCk = null;
+function inputCheckpoint(el) {
+  if (pendingInputCk !== el) return;
+  pendingInputCk = null;
+  const lab = el.closest('label'), row = el.closest('.fmt-row');
+  let txt = lab ? lab.childNodes[0].textContent.trim() : '';
+  if (row) txt = row.querySelector('.fmt-name b').textContent + (txt ? ` (${txt.toLowerCase()})` : '');
+  if (!txt) txt = el.dataset.sfield ? 'structure des blindes' : el.dataset.pct !== undefined ? 'répartition des gains' : 'réglage';
+  checkpoint(`Modification : ${txt}`);
+}
+
+/* Fenêtre de choix d'un joueur (« Qui l'a éliminé ? ») */
+function pickPlayer(title, sub, candidates, cb) {
+  const ov = document.createElement('div');
+  ov.className = 'modal-ov';
+  ov.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><h3>${esc(title)}</h3><p class="muted">${sub}</p>
+    <div class="pick-grid">${candidates.map(c => `<button class="btn pick" data-pick="${c.id}">${esc(c.name)}${c.table ? ` <small>T${c.table}</small>` : ''}</button>`).join('') || '<span class="muted">Aucun autre joueur en jeu</span>'}</div>
+    <div class="modal-actions"><button class="btn" data-pick="">Je ne sais pas</button><button class="btn ghost" data-cancel>Annuler</button></div></div>`;
+  const close = () => { ov.remove(); document.removeEventListener('keydown', onKey, true); };
+  const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  ov.addEventListener('click', e => {
+    if (e.target === ov || e.target.closest('[data-cancel]')) return close();
+    const b = e.target.closest('[data-pick]'); if (!b) return;
+    close(); cb(b.dataset.pick || null);
+  });
+  document.addEventListener('keydown', onKey, true);
+  document.body.appendChild(ov);
+}
+function eliminatorCandidates(victim) {
+  return active().filter(x => x.id !== victim.id)
+    .sort((a, b) => (a.table === victim.table ? 0 : 1) - (b.table === victim.table ? 0 : 1) || a.name.localeCompare(b.name, 'fr'));
+}
+/* Élimination : en mode bounty on demande qui a éliminé le joueur */
+function requestEliminate(e) {
+  if (!bountyOn()) return eliminate(e, null);
+  pickPlayer(`Qui a éliminé ${e.name} ?`, 'Le bounty sera attribué à ce joueur.', eliminatorCandidates(e), by => eliminate(e, by));
+}
+function requestRebuy(e) {
+  const apply = by => {
+    checkpoint(`Recave de ${e.name}`);
+    e.rebuys++;
+    if (bountyOn()) S.kos.push({ victim: e.id, by, type: 'rebuy', at: Date.now() });
+    save(); refreshData();
+  };
+  if (!bountyOn()) return apply(null);
+  pickPlayer(`Qui a sorti ${e.name} ?`, 'Recave : le bounty de sa tête est attribué, puis il repart avec une nouvelle tête.', eliminatorCandidates(e), apply);
+}
+function removeLastKo(victimId, type) {
+  for (let i = S.kos.length - 1; i >= 0; i--) if (S.kos[i].victim === victimId && S.kos[i].type === type) { S.kos.splice(i, 1); return; }
+}
+
+/* Inscriptions */
+function registerByName(name) {
+  name = name.trim().replace(/\s+/g, ' ');
+  if (!name) return;
+  let p = DB.find(x => x.name.toLowerCase() === name.toLowerCase());
+  if (!p) { p = { id: uid(), name }; DB.push(p); DB.sort((a, b) => a.name.localeCompare(b.name, 'fr')); saveDB(); }
+  register(p);
+}
+function register(p) {
+  if (S.entrants.some(e => e.pid === p.id)) return toast(`${p.name} est déjà inscrit`);
+  if (S.entrants.length >= S.table.maxPlayers && !confirm(`Le maximum de ${S.table.maxPlayers} joueurs est atteint. Inscrire ${p.name} quand même ?`)) return;
+  checkpoint(`Inscription de ${p.name}`);
+  const e = { id: uid(), pid: p.id, name: p.name, rebuys: 0, addons: 0, eliminated: false, elimOrder: null, table: null, seat: null };
+  S.entrants.push(e);
+  let msg = `${p.name} inscrit`;
+  if (seatingExists()) { seatPlayer(e); msg += ` → Table ${e.table}, siège ${e.seat}`; }
+  save(); refreshData(); toast(msg);
+}
+function eliminate(e, by = null) {
+  if (e.eliminated) return;
+  checkpoint(`Élimination de ${e.name}`);
+  e.eliminated = true; e.elimOrder = ++S.elimSeq; e.table = null; e.seat = null;
+  if (bountyOn()) S.kos.push({ victim: e.id, by, type: 'elim', at: Date.now() });
+  const pm = placesMap(), act = active();
+  save(); refreshData();
+  const killer = by && S.entrants.find(x => x.id === by);
+  if (act.length === 1 && S.entrants.length > 1) { toast(`🏆 ${act[0].name} remporte le tournoi !`); speak(`${act[0].name} remporte le tournoi !`); }
+  else toast(`${e.name} éliminé(e) — ${pm[e.id]}e place${killer ? ` · KO par ${killer.name}` : ''}`);
+}
+
+/* =========================================================
+   Rendu : onglet Payouts
+   ========================================================= */
+function renderPayoutStats() {
+  const st = stats();
+  $('#payoutStats').innerHTML = `
+    <div class="stat main"><div class="k">Prizepool${st.forced ? ' (forcé)' : ''}</div><div class="v">${fmtMoney(Math.round(st.pool * 100))}</div></div>
+    <div class="stat"><div class="k">Joueurs</div><div class="v">${st.entries}</div></div>
+    ${S.settings.rebuysOn ? `<div class="stat"><div class="k">Recaves</div><div class="v">${st.rebuys}</div></div>` : ''}
+    ${S.settings.addonsOn ? `<div class="stat"><div class="k">Addons</div><div class="v">${st.addons}</div></div>` : ''}
+    <div class="stat"><div class="k">Frais</div><div class="v">${fmtMoney(Math.round(st.fees * 100))}</div></div>
+    ${bountyOn() ? `<div class="stat"><div class="k">Bounties</div><div class="v">${fmtMoney(Math.round(st.bounties * 100))}</div></div>` : ''}`;
+  if (bountyOn()) renderBountyTable();
+}
+function renderPayoutTable() {
+  $('#payoutBody').innerHTML = S.payout.percents.map((p, i) => `
+    <tr><td class="num">${i + 1}${i ? 'e' : 'er'}</td>
+      <td><span class="pct-cell"><input type="number" min="0" max="100" step="0.5" data-pct="${i}" value="${p}"> %</span></td>
+      <td class="money" data-exact="${i}"></td>
+      <td class="money rounded col-round" data-round="${i}"></td></tr>`).join('');
+  updatePayoutAmounts();
+}
+function updatePayoutAmounts() {
+  const c = payoutCalc();
+  renderPayoutStats();
+  c.raw.forEach((x, i) => { const el = $(`[data-exact="${i}"]`); if (el) el.textContent = fmtMoney(Math.round(x)); });
+  const showRound = !!c.rounded;
+  $('#payoutTable').classList.toggle('no-round', !showRound);
+  if (showRound) c.rounded.forEach((x, i) => {
+    const el = $(`[data-round="${i}"]`);
+    if (el) { const d = x - Math.round(c.raw[i]); el.innerHTML = `${fmtMoney(x)}<span class="delta">${d === 0 ? '' : (d > 0 ? '+' : '−') + fmtMoney(Math.abs(d))}</span>`; }
+  });
+  const okPct = c.sumPct === 100;
+  $('#payoutFoot').innerHTML = `<tr><td>Total</td><td class="${okPct ? 'ok' : 'ko'}">${c.sumPct.toLocaleString('fr-FR')} %</td>
+    <td class="money">${fmtMoney(Math.round(sum(c.raw)))}</td>
+    <td class="money rounded col-round">${showRound ? fmtMoney(sum(c.rounded)) : ''}</td></tr>`;
+
+  const warn = [];
+  if (!okPct) warn.push(`<div class="notice warn">Le total des pourcentages fait ${c.sumPct.toLocaleString('fr-FR')} % au lieu de 100 % ${c.sumPct < 100 ? `(il manque ${(100 - c.sumPct).toLocaleString('fr-FR')} %)` : `(${(c.sumPct - 100).toLocaleString('fr-FR')} % de trop)`}.${S.payout.rounded ? ' L\'arrondi est désactivé tant que le total n\'est pas à 100 %.' : ''}</div>`);
+  if (c.P === 0) warn.push(`<div class="notice">Prizepool à 0 € : inscrivez des joueurs ou remplissez « Prizepool forcé » pour simuler.</div>`);
+  if (showRound && c.remainder !== 0) warn.push(`<div class="notice">Le prizepool n'est pas un multiple de ${S.payout.roundStep} € : le reste (${c.remainder > 0 ? '+' : '−'}${fmtMoney(Math.abs(c.remainder))}) est attribué au 1er pour respecter exactement le prizepool.</div>`);
+  $('#payoutWarn').innerHTML = warn.join('');
+  const b = $('#btnRound');
+  b.textContent = S.payout.rounded ? 'Annuler l\'arrondi' : 'Arrondir';
+  b.classList.toggle('primary', !S.payout.rounded);
+  b.classList.toggle('on', S.payout.rounded);
+}
+
+/* =========================================================
+   Mes tournois (plusieurs tournois enregistrés)
+   ========================================================= */
+function fmtAgo(ts) {
+  const d = (Date.now() - ts) / 60000;
+  if (d < 1) return 'à l\'instant';
+  if (d < 60) return `il y a ${Math.floor(d)} min`;
+  if (d < 24 * 60) return `il y a ${Math.floor(d / 60)} h`;
+  return new Date(ts).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+/* Rend actif un tournoi (sans sauvegarder l'ancien) */
+function activate(s, keepHistory = false) {
+  if (!keepHistory && S && S.id !== s.id) { undoStack.length = 0; redoStack.length = 0; updateUndoUI(); }
+  S = s;
+  lastTick = Date.now();
+  if (S.clock.running) { silent = true; advanceBy(Date.now() - (S.clock.savedAt || Date.now())); silent = DISPLAY; }
+  if (S.payout.percents.length !== S.payout.places) S.payout.percents = presetPercents(S.payout.places);
+  renderedIndex = -1;
+  save();
+  populateBinds();
+  refreshData(); renderStructure(); renderPayoutTable(); renderClock();
+  scheduleClockSounds(); updateWakeLock();
+}
+function openTournament(s, stayInLobby = false) {
+  // Sauvegarde le tournoi courant (sauf s'il vient d'être supprimé)
+  if (S && S.id !== s.id && readIndex().some(m => m.id === S.id)) save();
+  activate(s);
+  showTab(stayInLobby ? 'lobby' : 'tournoi');
+}
+/* Nouveau tournoi : reprend le format, la structure et les gains d'un tournoi ou d'un modèle, sans joueurs ni horloge */
+function newTournament(from, name, extra = {}) {
+  const n = defaultState();
+  if (from) {
+    const d = defaultState();
+    n.settings = { ...d.settings, ...clone(from.settings), gen: { ...d.settings.gen, ...clone((from.settings || {}).gen || {}) } };
+    n.structure = clone(from.structure).map(it => ({ ...it, id: uid() }));
+    n.table = { ...d.table, ...clone(from.table) };
+    n.payout = { ...d.payout, ...clone(from.payout), override: '' };
+    n.sound = from.sound !== false;
+    n.seasonId = from.seasonId || '';
+    n.templateId = from.templateId || '';
+    n.clock.remaining = itemMs(n.structure[0]);
+  }
+  Object.assign(n, extra);
+  if (name) n.name = name;
+  openTournament(n);
+}
+
+/* Choix au moment de créer un tournoi : comme le tournoi ouvert, à partir d'un modèle, ou réglages par défaut */
+function chooseNewTournament() {
+  const tpls = readTemplates().sort((a, b) => b.updatedAt - a.updatedAt);
+  if (!tpls.length) { newTournament(S); toast('Nouveau tournoi créé avec les réglages du tournoi précédent'); return; }
+  const opts = [
+    { id: '__same', label: 'Comme le tournoi ouvert', desc: `Reprend « ${S.name} » sans les joueurs` },
+    ...tpls.map(t => ({ id: t.id, label: `📋 ${t.name}`, desc: tplSummary(t.data) })),
+    { id: '__blank', label: 'Réglages par défaut', desc: 'Structure standard, sans recave ni modèle' },
+  ];
+  chooseModal('Nouveau tournoi', 'À partir de quoi voulez-vous créer le tournoi ?', opts, id => {
+    if (id === '__same') { newTournament(S); toast('Nouveau tournoi créé'); }
+    else if (id === '__blank') { newTournament(null); toast('Nouveau tournoi créé avec les réglages par défaut'); }
+    else { const t = readTemplates().find(x => x.id === id); if (t) startFromTemplate(t); }
+  });
+}
+function chooseModal(title, sub, options, cb) {
+  const ov = document.createElement('div');
+  ov.className = 'modal-ov';
+  ov.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><h3>${esc(title)}</h3><p class="muted">${esc(sub)}</p>
+    <div class="choice-list">${options.map(o => `<button class="btn choice" data-choice="${esc(o.id)}"><b>${esc(o.label)}</b><small>${esc(o.desc || '')}</small></button>`).join('')}</div>
+    <div class="modal-actions"><button class="btn ghost" data-cancel>Annuler</button></div></div>`;
+  const close = () => { ov.remove(); document.removeEventListener('keydown', onKey, true); };
+  const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  ov.addEventListener('click', e => {
+    if (e.target === ov || e.target.closest('[data-cancel]')) return close();
+    const b = e.target.closest('[data-choice]'); if (!b) return;
+    close(); cb(b.dataset.choice);
+  });
+  document.addEventListener('keydown', onKey, true);
+  document.body.appendChild(ov);
+}
+
+/* =========================================================
+   Modèles de tournoi (format + structure + tables + répartition des gains)
+   ========================================================= */
+const KEY_TEMPLATES = 'chipclock.templates.v1';
+function readTemplates() { try { return JSON.parse(localStorage.getItem(KEY_TEMPLATES)) || []; } catch (e) { return []; } }
+function writeTemplates(list) { if (DISPLAY) return; try { localStorage.setItem(KEY_TEMPLATES, JSON.stringify(list)); } catch (e) { toast('Stockage plein : impossible d\'enregistrer le modèle'); } }
+function templateDataFrom(s) {
+  return { settings: clone(s.settings), structure: clone(s.structure), table: clone(s.table), payout: { ...clone(s.payout), override: '' }, sound: s.sound };
+}
+function tplSummary(d) {
+  const lv = d.structure.filter(x => x.type === 'level').length, pz = d.structure.length - lv;
+  const dur = sum(d.structure.map(x => x.min));
+  const parts = [`${fmtMoney(Math.round(d.payout.buyin * 100))} · ${fmtChips(d.settings.startStack)} jetons`, `${lv} niveaux, ${pz} pause${pz > 1 ? 's' : ''} (${fmtHM(dur)})`];
+  const opts = [];
+  if (d.settings.rebuysOn) opts.push('recaves');
+  if (d.settings.addonsOn) opts.push('addon');
+  if (d.payout.bountyMode === 'ko') opts.push('bounty KO');
+  if (d.payout.bountyMode === 'pko') opts.push('bounty PKO');
+  if (d.settings.antes) opts.push('antes');
+  parts.push(opts.length ? opts.join(', ') : 'freezeout');
+  return parts.join(' · ');
+}
+function startFromTemplate(t) {
+  newTournament({ ...t.data, templateId: t.id, seasonId: S.seasonId || '' }, `${t.name} — ${new Date().toLocaleDateString('fr-FR')}`);
+  toast(`Nouveau tournoi créé à partir du modèle « ${t.name} »`);
+}
+function applyTemplateHere(t) {
+  if (!confirm(`Appliquer le modèle « ${t.name} » à ce tournoi ?\n\nLe format, les niveaux et la répartition des gains seront remplacés. Les joueurs sont conservés. L'horloge revient au niveau 1.`)) return;
+  checkpoint(`Application du modèle « ${t.name} »`, 'all');
+  const d = clone(t.data), def = defaultState();
+  S.settings = { ...def.settings, ...d.settings, gen: { ...def.settings.gen, ...(d.settings.gen || {}) } };
+  S.structure = d.structure.map(it => ({ ...it, id: uid() }));
+  S.table = { ...def.table, ...d.table };
+  S.payout = { ...def.payout, ...d.payout, override: S.payout.override };
+  if (!S.settings.rebuysOn) { S.entrants.forEach(e => { e.rebuys = 0; }); S.kos = S.kos.filter(k => k.type !== 'rebuy'); }
+  if (!S.settings.addonsOn) S.entrants.forEach(e => { e.addons = 0; });
+  S.templateId = t.id;
+  S.clock.index = 0; S.clock.remaining = itemMs(S.structure[0]); S.clock.running = false;
+  activate(S, true);
+  renderTemplates();
+  toast(`Modèle « ${t.name} » appliqué à « ${S.name} »`);
+}
+function renderFormatSummary() {
+  const el = $('#fmtSummary'); if (el) el.textContent = tplSummary(templateDataFrom(S));
+}
+function renderFormat() { renderFormatSummary(); }
+
+/* Liste des modèles, affichée dans « Mes tournois » */
+function renderTemplates() {
+  const tpls = readTemplates().sort((a, b) => b.updatedAt - a.updatedAt);
+  $('#tplCount').textContent = tpls.length;
+  $('#tplList').innerHTML = tpls.map(t => {
+    const lv = t.data.structure.filter(x => x.type === 'level').length, pz = t.data.structure.length - lv;
+    return `<div class="tpl ${t.id === S.templateId ? 'cur' : ''}" data-id="${t.id}">
+      <div class="tpl-top"><b>${esc(t.name)}</b>${t.id === S.templateId ? '<span class="tpl-badge">tournoi ouvert</span>' : ''}</div>
+      <div class="tpl-sum">${esc(tplSummary(t.data))}<br>Contient : format · ${lv} niveaux et ${pz} pause${pz > 1 ? 's' : ''} · ${t.data.payout.places} place${t.data.payout.places > 1 ? 's' : ''} payée${t.data.payout.places > 1 ? 's' : ''} · modifié ${fmtAgo(t.updatedAt)}</div>
+      <div class="tpl-actions">
+        <button class="btn primary small-btn" data-tpl="start">＋ Nouveau tournoi</button>
+        <button class="btn small-btn" data-tpl="apply" title="Remplace le format, les niveaux et les gains du tournoi ouvert (les joueurs restent)">Appliquer au tournoi ouvert</button>
+        <div class="spacer"></div>
+        <button class="ibtn" data-tpl="rename" title="Renommer">✎</button>
+        <button class="ibtn danger" data-tpl="del" title="Supprimer le modèle">🗑</button>
+      </div></div>`;
+  }).join('') || `<div class="empty tpl-empty">Aucun modèle pour l'instant. Réglez un tournoi (Format, Niveaux, Gains), puis cliquez sur <b>💾 Enregistrer comme modèle</b> à côté de son nom.</div>`;
+}
+function saveAsNewTemplate() {
+  const name = prompt('Nom du modèle (ex. « Jeudi recave », « Freezeout rapide ») :', S.name.replace(/\s+—\s+\d{2}\/\d{2}\/\d{4}$/, ''));
+  if (!name || !name.trim()) return;
+  const list = readTemplates();
+  const existing = list.find(t => t.name.toLowerCase() === name.trim().toLowerCase());
+  if (existing && !confirm(`Un modèle « ${existing.name} » existe déjà. Le remplacer ?`)) return;
+  const now = Date.now();
+  let t;
+  if (existing) { t = existing; t.data = templateDataFrom(S); t.updatedAt = now; }
+  else { t = { id: uid(), name: name.trim(), createdAt: now, updatedAt: now, data: templateDataFrom(S) }; list.push(t); }
+  writeTemplates(list);
+  S.templateId = t.id; save();
+  toast(`Modèle « ${t.name} » enregistré — retrouvez-le dans Mes tournois`);
+}
+function updateTemplate(t) {
+  const list = readTemplates(), x = list.find(y => y.id === t.id); if (!x) return;
+  x.data = templateDataFrom(S); x.updatedAt = Date.now(); writeTemplates(list);
+  toast(`Modèle « ${x.name} » mis à jour`);
+}
+function bindTemplateEvents() {
+  $('#btnTplSave').addEventListener('click', () => {
+    const linked = readTemplates().find(t => t.id === S.templateId);
+    if (!linked) return saveAsNewTemplate();
+    chooseModal('Enregistrer comme modèle', `Ce tournoi vient du modèle « ${linked.name} ».`, [
+      { id: 'update', label: `Mettre à jour « ${linked.name} »`, desc: 'Le modèle prend les réglages actuels de ce tournoi' },
+      { id: 'new', label: 'Enregistrer comme nouveau modèle', desc: 'Le modèle d\'origine reste inchangé' },
+    ], c => { if (c === 'update') updateTemplate(linked); else saveAsNewTemplate(); });
+  });
+  $('#tab-lobby').addEventListener('click', e => {
+    const b = e.target.closest('[data-tpl]'); if (!b) return;
+    const id = b.closest('.tpl').dataset.id;
+    const list = readTemplates(), t = list.find(x => x.id === id); if (!t) return;
+    switch (b.dataset.tpl) {
+      case 'start': startFromTemplate(t); break;
+      case 'apply': applyTemplateHere(t); break;
+      case 'rename': {
+        const name = prompt('Nouveau nom du modèle :', t.name);
+        if (name && name.trim()) { t.name = name.trim(); t.updatedAt = Date.now(); writeTemplates(list); renderTemplates(); }
+        break;
+      }
+      case 'del':
+        if (!confirm(`Supprimer le modèle « ${t.name} » ?\nLes tournois déjà créés avec ce modèle ne sont pas touchés.`)) return;
+        writeTemplates(list.filter(x => x.id !== id)); renderTemplates(); toast('Modèle supprimé'); break;
+    }
+  });
+}
+function deleteTournament(id) {
+  const m = readIndex().find(x => x.id === id);
+  if (!m || !confirm(`Supprimer définitivement « ${m.name} » ?\n\nCette action est irréversible. Exportez-le avant si vous voulez le garder.`)) return;
+  try { localStorage.removeItem(tKey(id)); } catch (e) { }
+  writeIndex(readIndex().filter(x => x.id !== id));
+  if (id === S.id) {
+    const rest = readIndex().sort((a, b) => b.updatedAt - a.updatedAt);
+    const next = (rest.length && readTournament(rest[0].id)) || defaultState();
+    openTournament(next, true);
+  } else renderLobby();
+  toast(`« ${m.name} » supprimé`);
+}
+
+function download(filename, data) {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+const safeName = n => String(n).replace(/[\\/:*?"<>|]+/g, '-').trim() || 'tournoi';
+function exportTournament(id) {
+  if (id === S.id) save();
+  const s = id === S.id ? S : readTournament(id);
+  if (!s) return;
+  download(`${safeName(s.name)}.qqlock.json`, { app: 'QQlock', version: 2, type: 'tournament', exportedAt: new Date().toISOString(), tournament: s });
+  toast('Tournoi exporté');
+}
+function exportAll() {
+  save();
+  const list = readIndex().map(m => readTournament(m.id)).filter(Boolean);
+  download(`QQlock-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`,
+    { app: 'QQlock', version: 3, type: 'backup', exportedAt: new Date().toISOString(), tournaments: list, players: DB, seasons: readSeasons(), templates: readTemplates() });
+  toast(`${list.length} tournoi${list.length > 1 ? 's' : ''} et ${DB.length} joueur${DB.length > 1 ? 's' : ''} exportés`);
+}
+function importData(obj) {
+  if (!obj || !['QQlock', 'ChipClock'].includes(obj.app)) throw new Error('format');
+  const list = obj.tournaments || (obj.tournament ? [obj.tournament] : []);
+  save();
+  list.forEach(t => {
+    const s = normalize(t);
+    if (localStorage.getItem(tKey(s.id))) { s.id = uid(); s.name += ' (importé)'; }
+    s.clock.running = false;
+    writeTournament(s);
+  });
+  let added = 0;
+  (obj.players || []).forEach(p => {
+    if (p && p.name && !DB.some(x => x.name.toLowerCase() === p.name.toLowerCase())) { DB.push({ id: p.id || uid(), name: p.name }); added++; }
+  });
+  // Les joueurs inscrits dans les tournois importés rejoignent aussi la liste mémorisée
+  list.forEach(t => (t.entrants || []).forEach(e => {
+    if (e.name && !DB.some(x => x.name.toLowerCase() === e.name.toLowerCase())) { DB.push({ id: e.pid || uid(), name: e.name }); added++; }
+  }));
+  DB.sort((a, b) => a.name.localeCompare(b.name, 'fr')); saveDB();
+  if (Array.isArray(obj.seasons)) {
+    const seasons = readSeasons();
+    obj.seasons.forEach(s => { if (s && s.id && !seasons.some(x => x.id === s.id)) seasons.push(s); });
+    writeSeasons(seasons);
+  }
+  if (Array.isArray(obj.templates)) {
+    const tpls = readTemplates();
+    obj.templates.forEach(t => { if (t && t.id && t.data && !tpls.some(x => x.id === t.id)) tpls.push(t); });
+    writeTemplates(tpls);
+  }
+  renderLobby(); renderPlayers();
+  toast(`${list.length} tournoi${list.length > 1 ? 's' : ''} importé${list.length > 1 ? 's' : ''}${added ? ` · ${added} joueur(s) ajouté(s)` : ''}`);
+}
+
+function renderLobby() {
+  renderTemplates();
+  const q = $('#lobbySearch').value.trim().toLowerCase();
+  const all = readIndex().sort((a, b) => b.updatedAt - a.updatedAt);
+  const list = all.filter(m => !q || m.name.toLowerCase().includes(q));
+  if (!list.length) {
+    $('#lobbyList').innerHTML = `<div class="lobby-empty">${all.length ? 'Aucun tournoi ne correspond à la recherche.' : 'Aucun tournoi enregistré pour l\'instant.<br>Cliquez sur « Nouveau tournoi » pour commencer.'}</div>`;
+    return;
+  }
+  const seasonNames = Object.fromEntries(readSeasons().map(s => [s.id, s.name]));
+  $('#lobbyList').innerHTML = list.map(m => {
+    const status = m.status === 'done' ? `<span class="status done">Terminé</span>`
+      : m.status === 'live' ? `<span class="status live">En cours · ${m.onBreak ? 'pause' : 'niv. ' + m.level}${m.running ? ' ⏵' : ''}</span>`
+      : `<span class="status new">Pas commencé</span>`;
+    return `<div class="t-card ${m.id === S.id ? 'current' : ''}" data-id="${m.id}">
+      <div class="t-top"><h4 data-lob="open" title="Ouvrir">${esc(m.name)}</h4>${status}</div>
+      <div class="t-dates">Créé le ${new Date(m.createdAt).toLocaleDateString('fr-FR')} · modifié ${fmtAgo(m.updatedAt)}${m.id === S.id ? ' · <b style="color:var(--accent-2)">ouvert</b>' : ''}</div>
+      <div class="t-stats">
+        <span><b>${m.entries}</b>joueur${m.entries > 1 ? 's' : ''}</span>
+        ${m.status === 'live' ? `<span><b>${m.active}</b>en jeu</span>` : ''}
+        <span><b>${fmtMoney(Math.round((m.pool || 0) * 100))}</b>prizepool</span>
+        ${m.winner ? `<span>🏆 <b>${esc(m.winner)}</b></span>` : ''}
+      </div>
+      ${m.seasonId && seasonNames[m.seasonId] ? `<div class="t-season">Saison : ${esc(seasonNames[m.seasonId])}</div>` : ''}
+      <div class="t-actions">
+        <button class="btn primary small-btn" data-lob="open">Ouvrir</button>
+        <button class="btn small-btn" data-lob="dup" title="Nouveau tournoi avec la même structure et les mêmes réglages">Dupliquer</button>
+        <button class="btn small-btn" data-lob="export" title="Télécharger ce tournoi (.json)">Exporter</button>
+        <div class="spacer"></div>
+        <button class="ibtn danger" data-lob="del" title="Supprimer">🗑</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+/* =========================================================
+   Écran TV séparé
+   La fenêtre TV (?tv) lit le même stockage : chaque sauvegarde de l'admin
+   déclenche un événement « storage » qui la met à jour instantanément.
+   ========================================================= */
+let tvWin = null;
+function openTvWindow() {
+  save();
+  if (tvWin && !tvWin.closed) { tvWin.focus(); return toast('L\'écran TV est déjà ouvert'); }
+  const url = location.href.split('?')[0].split('#')[0] + '?tv=1';
+  tvWin = window.open(url, 'qqlock-tv', 'width=1280,height=760');
+  if (!tvWin) return toast('Fenêtre bloquée : autorisez les fenêtres pop-up pour ce site');
+  toast('Écran TV ouvert : glissez la fenêtre sur la télé, puis double-cliquez pour le plein écran');
+}
+function initDisplayMode() {
+  document.body.classList.add('display');
+  showTab('tournoi');
+  window.addEventListener('storage', e => {
+    if (e.key === 'chipclock.theme') { applyTheme(e.newValue === 'emerald' ? 'emerald' : 'purple'); return; }
+    const curId = localStorage.getItem(KEY_CURRENT);
+    if (e.key !== KEY_CURRENT && e.key !== tKey(curId)) return;
+    const s = readTournament(curId);
+    if (!s) return;
+    S = s;
+    lastTick = Date.now();
+    if (S.clock.running) advanceBy(Date.now() - (S.clock.savedAt || Date.now()));
+    renderedIndex = -1;
+    renderBoard(); renderClock();
+  });
+  // Plein écran au double-clic ; petit bouton qui apparaît quand on bouge la souris
+  document.addEventListener('dblclick', toggleFullscreen);
+  let t = null;
+  document.addEventListener('mousemove', () => {
+    document.body.classList.add('tv-show');
+    clearTimeout(t); t = setTimeout(() => document.body.classList.remove('tv-show'), 2500);
+  });
+  $('#tvFull').addEventListener('click', toggleFullscreen);
+}
+
+/* =========================================================
+   Mode expert (réglages avancés : prizepool forcé…)
+   ========================================================= */
+function setExpert(on) {
+  document.body.classList.toggle('expert', on);
+  $('#expertToggle').checked = on;
+  try { localStorage.setItem('chipclock.expert', on ? '1' : '0'); } catch (e) { }
+}
+
+/* =========================================================
+   Bounty : champs, affichages
+   ========================================================= */
+function renderBountyFields() {
+  const on = bountyOn();
+  $$('.bounty-only').forEach(el => { el.hidden = !on; });
+  if (on) renderBountyTable();
+}
+function renderBountyTable() {
+  const wrap = $('#bountyWrap');
+  if (!wrap) return;
+  if (!bountyOn()) { wrap.innerHTML = ''; return; }
+  const bs = bountyState(), pko = S.payout.bountyMode === 'pko', st = stats();
+  const rows = S.entrants.slice().sort((a, b) => bs.cash[b.id] - bs.cash[a.id] || bs.kos[b.id] - bs.kos[a.id]).map(e => `
+    <tr class="${e.eliminated ? 'out' : ''}"><td><b>${esc(e.name)}</b></td><td class="right">${bs.kos[e.id]}</td>
+      <td class="money">${fmtMoney(Math.round(bs.cash[e.id] * 100))}</td>
+      ${pko ? `<td class="money">${e.eliminated ? '—' : fmtMoney(Math.round(bs.head[e.id] * 100))}</td>` : ''}</tr>`).join('');
+  wrap.innerHTML = `
+    <div class="toolbar section-gap"><h3 class="inline">Bounties</h3>
+      <span class="muted">${pko ? 'Progressif (PKO)' : 'Classique (KO)'} · ${fmtMoney(Math.round(S.payout.bounty * 100))} par tête · total ${fmtMoney(Math.round(st.bounties * 100))}</span></div>
+    ${S.entrants.length ? `<div class="table-wrap"><table class="grid payout-table"><thead><tr><th>Joueur</th><th class="right">KO</th><th class="right">Primes gagnées</th>${pko ? '<th class="right">Tête actuelle</th>' : ''}</tr></thead>
+      <tbody>${rows}</tbody></table></div>` : '<div class="notice">Inscrivez des joueurs pour suivre les bounties.</div>'}
+    ${bs.unassigned ? `<div class="notice">${fmtMoney(Math.round(bs.unassigned * 100))} de primes non attribuées (éliminations sans éliminateur indiqué).</div>` : ''}`;
+}
+
+/* =========================================================
+   Calculateur de deal ICM (Malmuth-Harville)
+   ========================================================= */
+let icmStacks = {};
+function icm(stacks, prizes) {
+  const n = stacks.length, memo = new Map();
+  const pop = m => { let c = 0; while (m) { c += m & 1; m >>= 1; } return c; };
+  function rec(mask) {
+    if (memo.has(mask)) return memo.get(mask);
+    const res = new Array(n).fill(0);
+    const depth = n - pop(mask);
+    if (mask && depth < prizes.length) {
+      let tot = 0, cnt = 0;
+      for (let i = 0; i < n; i++) if (mask & (1 << i)) { tot += stacks[i]; cnt++; }
+      for (let i = 0; i < n; i++) {
+        if (!(mask & (1 << i))) continue;
+        const p = tot > 0 ? stacks[i] / tot : 1 / cnt;
+        if (!p) continue;
+        res[i] += p * prizes[depth];
+        const sub = rec(mask & ~(1 << i));
+        for (let j = 0; j < n; j++) res[j] += p * sub[j];
+      }
+    }
+    memo.set(mask, res);
+    return res;
+  }
+  return rec((1 << n) - 1);
+}
+function renderIcm() {
+  const act = active(), wrap = $('#icmCard');
+  if (act.length < 2) {
+    $('#icmBody').innerHTML = `<tr><td colspan="4" class="empty">Le calcul de deal est disponible quand il reste au moins 2 joueurs en jeu.</td></tr>`;
+    $('#icmFoot').innerHTML = ''; $('#icmInfo').textContent = '';
+    return;
+  }
+  if (act.length > 12) {
+    $('#icmBody').innerHTML = `<tr><td colspan="4" class="empty">Il reste ${act.length} joueurs : l'ICM se calcule à partir de 12 joueurs restants (table finale).</td></tr>`;
+    $('#icmFoot').innerHTML = ''; $('#icmInfo').textContent = '';
+    return;
+  }
+  const avg = Math.round(stats().chips / act.length);
+  $('#icmBody').innerHTML = act.map(e => `<tr><td><b>${esc(e.name)}</b></td>
+    <td><input type="number" min="0" step="100" data-icm="${e.id}" value="${icmStacks[e.id] != null ? icmStacks[e.id] : avg}"></td>
+    <td class="money rounded" data-icm-out="${e.id}"></td><td class="money" data-chop-out="${e.id}"></td></tr>`).join('');
+  act.forEach(e => { if (icmStacks[e.id] == null) icmStacks[e.id] = avg; });
+  updateIcm();
+}
+function updateIcm() {
+  const act = active();
+  if (act.length < 2 || act.length > 12) return;
+  const fin = payoutCalc().final;
+  const prizes = Array.from({ length: act.length }, (_, i) => fin[i] || 0);   // gains restants, en centimes
+  const total = sum(prizes);
+  const stacks = act.map(e => icmStacks[e.id] || 0);
+  const chipsTot = sum(stacks);
+  let eq = icm(stacks, prizes);
+  // Arrondi au même pas que les gains si l'arrondi est activé (somme conservée)
+  if (S.payout.rounded && total > 0) eq = roundAmounts(eq, total, Math.round(S.payout.roundStep * 100)).amounts;
+  else { eq = eq.map(Math.round); if (eq.length) { const iMax = eq.indexOf(Math.max(...eq)); eq[iMax] += total - sum(eq); } }
+  const chop = stacks.map(s => (chipsTot ? (total * s) / chipsTot : total / act.length));
+  act.forEach((e, i) => {
+    $(`[data-icm-out="${e.id}"]`).textContent = fmtMoney(eq[i]);
+    $(`[data-chop-out="${e.id}"]`).textContent = fmtMoney(Math.round(chop[i]));
+  });
+  $('#icmFoot').innerHTML = `<tr><td>Total</td><td class="money">${fmtChips(chipsTot)}</td><td class="money rounded">${fmtMoney(sum(eq))}</td><td class="money">${fmtMoney(Math.round(sum(chop)))}</td></tr>`;
+  $('#icmInfo').textContent = `Partage des ${act.length} gains restants (${fmtMoney(total)}). Saisissez les tapis réels de chaque joueur.`;
+}
+
+/* =========================================================
+   Classement de saison
+   ========================================================= */
+const KEY_SEASONS = 'chipclock.seasons.v1';
+const F1 = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
+function readSeasons() { try { return JSON.parse(localStorage.getItem(KEY_SEASONS)) || []; } catch (e) { return []; } }
+function writeSeasons(list) { if (DISPLAY) return; try { localStorage.setItem(KEY_SEASONS, JSON.stringify(list)); } catch (e) { } }
+let currentSeasonId = (() => { try { return localStorage.getItem('chipclock.season.current') || ''; } catch (e) { return ''; } })();
+let openPlayerKey = null;
+const defaultScoring = () => ({ mode: 'linear', custom: '', participation: 0, ko: 0, itm: 0 });
+
+function basePoints(sc, place, N) {
+  if (sc.mode === 'f1') return F1[place - 1] || 0;
+  if (sc.mode === 'custom') { const l = String(sc.custom).split(/[;,\s]+/).filter(Boolean).map(Number); return l[place - 1] || 0; }
+  return Math.max(0, N - place + 1);
+}
+/* Calcule le classement d'une saison à partir de tous ses tournois terminés */
+function seasonStandings(season) {
+  const sc = { ...defaultScoring(), ...season.scoring };
+  const tournaments = readIndex().filter(m => m.seasonId === season.id).map(m => (m.id === S.id ? S : readTournament(m.id))).filter(Boolean)
+    .sort((a, b) => a.createdAt - b.createdAt);
+  const players = {};
+  const done = tournaments.filter(t => isFinished(t));
+  done.forEach(t => {
+    const pm = placesMap(t), fin = payoutCalc(t).final, N = t.entrants.length;
+    const bs = bountyOn(t) ? bountyState(t) : null;
+    t.entrants.forEach(e => {
+      const key = e.pid || e.name.toLowerCase();
+      const p = players[key] = players[key] || { key, name: e.name, points: 0, played: 0, wins: 0, itm: 0, gains: 0, kos: 0, best: Infinity, sumPlace: 0, history: [] };
+      const place = pm[e.id];
+      const kos = bs ? bs.kos[e.id] : 0;
+      const prize = place <= fin.length ? fin[place - 1] : 0;
+      const bountyCash = bs ? Math.round(bs.cash[e.id] * 100) : 0;
+      const itm = place <= t.payout.places;
+      const pts = basePoints(sc, place, N) + sc.participation + sc.ko * kos + (itm ? sc.itm : 0);
+      p.name = e.name; p.points += pts; p.played++; p.kos += kos; p.gains += prize + bountyCash;
+      if (place === 1) p.wins++;
+      if (itm) p.itm++;
+      p.best = Math.min(p.best, place); p.sumPlace += place;
+      p.history.push({ tid: t.id, tname: t.name, date: t.createdAt, place, N, pts, gains: prize + bountyCash, kos });
+    });
+  });
+  const list = Object.values(players).sort((a, b) => b.points - a.points || b.wins - a.wins || a.best - b.best || a.name.localeCompare(b.name, 'fr'));
+  return { list, tournaments, done };
+}
+
+function renderSeason() {
+  const seasons = readSeasons();
+  if (!seasons.find(s => s.id === currentSeasonId)) currentSeasonId = seasons[0] ? seasons[0].id : '';
+  const season = seasons.find(s => s.id === currentSeasonId);
+  $('#seasonSelect').innerHTML = seasons.map(s => `<option value="${s.id}" ${s.id === currentSeasonId ? 'selected' : ''}>${esc(s.name)}</option>`).join('') || '<option value="">Aucune saison</option>';
+  $('#seasonSettings').hidden = !season;
+  $('#seasonMain').hidden = !season;
+  $('#seasonEmpty').hidden = !!season;
+  if (!season) return;
+  const sc = { ...defaultScoring(), ...season.scoring };
+  $('#scMode').value = sc.mode; $('#scCustom').value = sc.custom; $('#scCustomRow').hidden = sc.mode !== 'custom';
+  $('#scPart').value = sc.participation; $('#scKo').value = sc.ko; $('#scItm').value = sc.itm;
+  $('#scHelp').textContent = sc.mode === 'linear' ? 'Points de place = nombre de joueurs − place + 1 (ex. sur 10 joueurs : 1er = 10 pts, 10e = 1 pt).'
+    : sc.mode === 'f1' ? 'Barème F1 : 25, 18, 15, 12, 10, 8, 6, 4, 2, 1 points pour les 10 premiers.'
+    : 'Points par place, séparés par des virgules (1er, 2e, 3e…).';
+
+  const { list, tournaments, done } = seasonStandings(season);
+  $('#seasonTitle').textContent = season.name;
+  $('#seasonSummary').textContent = `${done.length} tournoi${done.length > 1 ? 's' : ''} terminé${done.length > 1 ? 's' : ''} · ${list.length} joueur${list.length > 1 ? 's' : ''} classé${list.length > 1 ? 's' : ''}`
+    + (tournaments.length > done.length ? ` · ${tournaments.length - done.length} en cours (non comptés)` : '');
+  $('#standingsBody').innerHTML = list.map((p, i) => {
+    const medal = ['🥇', '🥈', '🥉'][i] || (i + 1);
+    const hist = openPlayerKey === p.key ? `<tr class="hist-row"><td colspan="9"><div class="hist">${p.history.slice().reverse().map(h => `
+      <div><span>${new Date(h.date).toLocaleDateString('fr-FR')}</span><b>${esc(h.tname)}</b><span>${h.place === 1 ? '🏆 ' : ''}${h.place}e / ${h.N}</span>
+      <span>${h.pts} pts</span><span>${h.gains ? fmtMoney(h.gains) : '—'}</span>${h.kos ? `<span>${h.kos} KO</span>` : '<span></span>'}</div>`).join('')}</div></td></tr>` : '';
+    return `<tr class="st-row ${openPlayerKey === p.key ? 'open' : ''}" data-key="${esc(p.key)}" title="Voir l'historique">
+      <td class="num">${medal}</td><td><b>${esc(p.name)}</b></td><td class="right pts">${p.points}</td><td class="right">${p.played}</td>
+      <td class="right">${p.wins}</td><td class="right">${p.itm}</td><td class="money">${fmtMoney(p.gains)}</td><td class="right">${p.kos}</td>
+      <td class="right">${p.best}e · moy. ${(p.sumPlace / p.played).toFixed(1).replace('.', ',')}</td></tr>${hist}`;
+  }).join('') || `<tr><td colspan="9" class="empty">Aucun tournoi terminé dans cette saison pour l'instant.<br>Un tournoi compte dès qu'il a un vainqueur.</td></tr>`;
+
+  const all = readIndex().sort((a, b) => b.createdAt - a.createdAt);
+  $('#seasonTournaments').innerHTML = all.map(m => `<label class="st-t ${m.seasonId === season.id ? 'in' : ''}">
+    <input type="checkbox" data-st="${m.id}" ${m.seasonId === season.id ? 'checked' : ''}>
+    <span class="nm">${esc(m.name)}</span><span class="muted">${new Date(m.createdAt).toLocaleDateString('fr-FR')}</span>
+    <span class="status ${m.status}">${m.status === 'done' ? 'Terminé' : m.status === 'live' ? 'En cours' : 'Pas commencé'}</span></label>`).join('')
+    || '<div class="empty">Aucun tournoi enregistré.</div>';
+}
+function setTournamentSeason(id, seasonId) {
+  if (id === S.id) { S.seasonId = seasonId; save(); return; }
+  const t = readTournament(id); if (!t) return;
+  t.seasonId = seasonId; writeTournament(t);
+}
+function updateSeason(fn) {
+  const list = readSeasons(), s = list.find(x => x.id === currentSeasonId); if (!s) return;
+  s.scoring = { ...defaultScoring(), ...s.scoring };
+  fn(s); writeSeasons(list); renderSeason();
+}
+function bindSeasonEvents() {
+  $('#btnSeason').addEventListener('click', () => { save(); showTab(activeTab === 'saison' ? 'tournoi' : 'saison'); });
+  $('#seasonSelect').addEventListener('change', e => { currentSeasonId = e.target.value; openPlayerKey = null; try { localStorage.setItem('chipclock.season.current', currentSeasonId); } catch (er) { } renderSeason(); });
+  $('#btnSeasonNew').addEventListener('click', () => {
+    const name = prompt('Nom de la nouvelle saison :', `Saison ${new Date().getFullYear()}`);
+    if (!name || !name.trim()) return;
+    const list = readSeasons(), s = { id: uid(), name: name.trim(), createdAt: Date.now(), scoring: defaultScoring() };
+    list.push(s); writeSeasons(list); currentSeasonId = s.id;
+    try { localStorage.setItem('chipclock.season.current', s.id); } catch (e) { }
+    renderSeason(); toast(`Saison « ${s.name} » créée : cochez les tournois qui en font partie`);
+  });
+  $('#btnSeasonRename').addEventListener('click', () => {
+    const s = readSeasons().find(x => x.id === currentSeasonId); if (!s) return;
+    const name = prompt('Nouveau nom de la saison :', s.name);
+    if (name && name.trim()) updateSeason(x => { x.name = name.trim(); });
+  });
+  $('#btnSeasonDel').addEventListener('click', () => {
+    const s = readSeasons().find(x => x.id === currentSeasonId); if (!s) return;
+    if (!confirm(`Supprimer la saison « ${s.name} » ?\nLes tournois ne sont pas supprimés, ils sont seulement retirés de la saison.`)) return;
+    readIndex().filter(m => m.seasonId === s.id).forEach(m => setTournamentSeason(m.id, ''));
+    writeSeasons(readSeasons().filter(x => x.id !== s.id));
+    currentSeasonId = ''; renderSeason(); toast('Saison supprimée');
+  });
+  $('#scMode').addEventListener('change', e => updateSeason(s => { s.scoring.mode = e.target.value; }));
+  $('#scCustom').addEventListener('change', e => updateSeason(s => { s.scoring.custom = e.target.value; }));
+  $('#scPart').addEventListener('change', e => updateSeason(s => { s.scoring.participation = num(e.target.value); }));
+  $('#scKo').addEventListener('change', e => updateSeason(s => { s.scoring.ko = num(e.target.value); }));
+  $('#scItm').addEventListener('change', e => updateSeason(s => { s.scoring.itm = num(e.target.value); }));
+  $('#seasonTournaments').addEventListener('change', e => {
+    const id = e.target.dataset.st; if (!id) return;
+    setTournamentSeason(id, e.target.checked ? currentSeasonId : '');
+    renderSeason();
+  });
+  $('#standingsBody').addEventListener('click', e => {
+    const r = e.target.closest('.st-row'); if (!r) return;
+    openPlayerKey = openPlayerKey === r.dataset.key ? null : r.dataset.key;
+    renderSeason();
+  });
+}
+
+/* =========================================================
+   Global
+   ========================================================= */
+let activeTab = 'tournoi';
+/* Cache tout ce qui concerne les recaves / addons quand le tournoi n'en a pas */
+function applyFormat() {
+  document.body.classList.toggle('no-rebuy', !S.settings.rebuysOn);
+  document.body.classList.toggle('no-addon', !S.settings.addonsOn);
+}
+function refreshData() {
+  applyFormat();
+  renderBoard(); renderPlayers(); updatePayoutAmounts(); renderBountyFields();
+  if (activeTab === 'payouts') renderIcm();
+}
+function getPath(path) { return path.split('.').reduce((o, k) => (o == null ? o : o[k]), S); }
+function setPath(path, v) { const ks = path.split('.'), last = ks.pop(); ks.reduce((o, k) => o[k], S)[last] = v; }
+function populateBinds() {
+  $$('[data-bind]').forEach(el => {
+    const v = getPath(el.dataset.bind);
+    if (el.type === 'checkbox') el.checked = !!v; else el.value = v;
+  });
+  $('#placesInput').value = S.payout.places;
+  $('#roundStep').value = String(S.payout.roundStep);
+}
+function showTab(name) {
+  activeTab = name;
+  document.body.classList.toggle('in-lobby', name === 'lobby');
+  document.body.classList.toggle('on-board', name === 'tournoi');
+  $$('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+  $$('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + name));
+  document.body.classList.toggle('in-season', name === 'saison');
+  if (name === 'lobby') renderLobby();
+  if (name === 'saison') renderSeason();
+  if (name === 'structure') { renderStructure(); renderFormatSummary(); }
+  if (name === 'joueurs') renderPlayers();
+  if (name === 'payouts') { renderPayoutTable(); renderBountyFields(); renderIcm(); }
+  if (name === 'tournoi') renderBoard();
+  if (!DISPLAY) { try { localStorage.setItem('chipclock.tab', name); } catch (e) { } updateWakeLock(); }
+}
+
+function bindEvents() {
+  $$('.tabs button').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
+
+  // Champs liés à l'état
+  document.addEventListener('focusin', e => {
+    if (e.target.matches && e.target.matches('[data-bind], [data-sfield], [data-pct]')) pendingInputCk = e.target;
+  });
+  document.addEventListener('input', e => {
+    const el = e.target, path = el.dataset && el.dataset.bind;
+    if (!path) return;
+    // Désactiver recaves / addons : on prévient si des recaves ou addons sont déjà enregistrés (ils seront remis à zéro)
+    if ((path === 'settings.rebuysOn' || path === 'settings.addonsOn') && !el.checked) {
+      const isRb = path === 'settings.rebuysOn', n = sum(S.entrants.map(x => (isRb ? x.rebuys : x.addons)));
+      if (n && !confirm(`${n} ${isRb ? 'recave(s)' : 'addon(s)'} déjà enregistré(e)s seront supprimé(e)s. Continuer ?`)) { el.checked = true; return; }
+    }
+    if (el.type === 'checkbox') { pendingInputCk = el; }
+    inputCheckpoint(el);
+    let v = el.type === 'checkbox' ? el.checked : el.dataset.type === 'text' ? el.value : Math.max(0, num(el.value));
+    if (path.startsWith('table.')) v = Math.max(2, Math.round(v));
+    setPath(path, v);
+    if (path === 'settings.antes') {
+      if (v) S.structure.forEach(it => { if (it.type === 'level' && !it.ante) it.ante = it.bb; });
+      renderStructure();
+    }
+    if (path === 'settings.rebuysOn' && !v) { S.entrants.forEach(x => { x.rebuys = 0; }); S.kos = S.kos.filter(k => k.type !== 'rebuy'); }
+    if (path === 'settings.addonsOn' && !v) S.entrants.forEach(x => { x.addons = 0; });
+    if (path === 'settings.rebuysOn' || path === 'settings.addonsOn') { applyFormat(); renderPlayers(); updatePayoutAmounts(); }
+    if (path.startsWith('table.')) renderPlayers();
+    if (path.startsWith('payout.')) { updatePayoutAmounts(); renderPlayers(); }
+    if (path === 'payout.bountyMode') renderBountyFields();
+    renderBoard();
+    save();
+    if (activeTab === 'structure') renderFormatSummary();
+  });
+  // Recadre les valeurs de table invalides en sortie de champ
+  document.addEventListener('change', e => { if (e.target.dataset && e.target.dataset.bind && e.target.dataset.bind.startsWith('table.')) populateBinds(); });
+
+  // Contrôles horloge
+  $('#btnPlay').addEventListener('click', toggleRun);
+  $('#btnNext').addEventListener('click', () => goTo(S.clock.index + 1));
+  $('#btnPrev').addEventListener('click', () => goTo(S.clock.index - 1));
+  $('#btnPlus').addEventListener('click', () => addTime(60000));
+  $('#btnMinus').addEventListener('click', () => addTime(-60000));
+  $('#btnSound').addEventListener('click', () => {
+    S.sound = !S.sound; if (S.sound) beep(880, 0.1);
+    save(); renderClock(); scheduleClockSounds();
+    toast(S.sound ? 'Son activé' : 'Son coupé');
+  });
+  $('#btnVoice').addEventListener('click', () => {
+    setVoice(!voiceOn);
+    toast(voiceOn ? 'Annonce vocale activée' : 'Annonce vocale coupée');
+    if (voiceOn) speak('Annonce vocale activée');
+  });
+  $('#btnFull').addEventListener('click', toggleFullscreen);
+  $('#btnTv').addEventListener('click', openTvWindow);
+  $('#btnUndo').addEventListener('click', undo);
+  $('#btnRedo').addEventListener('click', redo);
+  $('#progress').addEventListener('click', e => {
+    if (DISPLAY) return;
+    checkpoint('Déplacement dans le niveau', 'clock');
+    const r = e.currentTarget.getBoundingClientRect(), f = (e.clientX - r.left) / r.width;
+    S.clock.remaining = Math.max(1000, itemMs(cur()) * (1 - f)); save(); renderClock(); scheduleClockSounds();
+  });
+  document.addEventListener('keydown', e => {
+    if (DISPLAY) { if (e.key === 'f' || e.key === 'F') toggleFullscreen(); return; }
+    const inField = /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
+    if ((e.ctrlKey || e.metaKey) && !inField) {
+      const k = e.key.toLowerCase();
+      if (k === 'z' && !e.shiftKey) { e.preventDefault(); return undo(); }
+      if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); return redo(); }
+    }
+    if (activeTab === 'lobby' || activeTab === 'saison' || inField || $('.modal-ov') || !$('#settingsOv').hidden) return;
+    if (e.code === 'Space') { e.preventDefault(); toggleRun(); }
+    else if (e.key === 'ArrowRight') goTo(S.clock.index + 1);
+    else if (e.key === 'ArrowLeft') goTo(S.clock.index - 1);
+    else if (e.key === 'f' || e.key === 'F') toggleFullscreen();
+  });
+  // Réactive le son au premier clic (les navigateurs l'exigent) et recale les sons programmés
+  document.addEventListener('pointerdown', () => { if (!actx || actx.state !== 'running') ensureAudio(); }, { passive: true });
+  document.addEventListener('visibilitychange', () => { updateWakeLock(); if (document.visibilityState === 'visible') scheduleClockSounds(); });
+
+  // Élimination rapide depuis le classement
+  $('#boardRank').addEventListener('click', e => {
+    const b = e.target.closest('[data-act="elim"]'); if (!b) return;
+    const ent = S.entrants.find(x => x.id === b.dataset.id);
+    if (!ent) return;
+    if (bountyOn()) requestEliminate(ent);
+    else if (confirm(`Éliminer ${ent.name} ?`)) eliminate(ent);
+  });
+
+  // ----- Mes tournois
+  $('#btnNew').addEventListener('click', chooseNewTournament);
+  $('#btnLobbyNew').addEventListener('click', chooseNewTournament);
+  bindTemplateEvents();
+  $('#btnLobby').addEventListener('click', () => { save(); showTab(activeTab === 'lobby' ? 'tournoi' : 'lobby'); });
+  $('#brandLink').addEventListener('click', e => { e.preventDefault(); save(); showTab('lobby'); });
+  $('#lobbySearch').addEventListener('input', renderLobby);
+  $('#btnExportAll').addEventListener('click', exportAll);
+  $('#btnImport').addEventListener('click', () => $('#importFile').click());
+  $('#importFile').addEventListener('change', e => {
+    const f = e.target.files[0]; if (!f) return;
+    f.text().then(txt => importData(JSON.parse(txt))).catch(() => toast('Fichier invalide : choisissez un export QQlock (.json)'));
+    e.target.value = '';
+  });
+  $('#lobbyList').addEventListener('click', e => {
+    const b = e.target.closest('[data-lob]'); if (!b) return;
+    const id = b.closest('.t-card').dataset.id;
+    const get = () => (id === S.id ? (save(), S) : readTournament(id));
+    switch (b.dataset.lob) {
+      case 'open': { const s = get(); if (s) openTournament(s); break; }
+      case 'dup': { const s = get(); if (s) { newTournament(s, `${s.name} (copie)`); toast('Tournoi dupliqué : structure et réglages repris, sans les joueurs'); } break; }
+      case 'export': exportTournament(id); break;
+      case 'del': deleteTournament(id); break;
+    }
+  });
+
+  // ----- Structure
+  $('#structBody').addEventListener('input', e => {
+    const el = e.target, f = el.dataset.sfield; if (!f) return;
+    const tr = el.closest('tr'), it = S.structure.find(x => x.id === tr.dataset.id); if (!it) return;
+    inputCheckpoint(el);
+    let v = Math.max(0, num(el.value));
+    if (f === 'min') {
+      v = Math.max(1, v);
+      if (cur() === it) S.clock.remaining = Math.max(1000, S.clock.remaining + (v - it.min) * 60000);
+    }
+    if (f === 'sb' && it.bb === it.sb * 2) { it.bb = v * 2; tr.querySelector('[data-sfield="bb"]').value = it.bb; }
+    if (f === 'bb' && S.settings.antes && it.ante === it.bb) { it.ante = v; const a = tr.querySelector('[data-sfield="ante"]'); if (a) a.value = v; }
+    it[f] = v;
+    updateStructSummary(); renderBoard(); save();
+    if (f === 'min') scheduleClockSounds();
+  });
+  $('#structBody').addEventListener('click', e => {
+    const b = e.target.closest('[data-sact]'); if (!b) return;
+    const id = b.closest('tr').dataset.id, i = S.structure.findIndex(x => x.id === id);
+    const a = b.dataset.sact;
+    if (a === 'go') { goTo(i); toast('Horloge positionnée sur cette ligne'); return; }
+    mutateStructure(() => {
+      const s = S.structure;
+      if (a === 'up' && i > 0) [s[i - 1], s[i]] = [s[i], s[i - 1]];
+      if (a === 'down' && i < s.length - 1) [s[i + 1], s[i]] = [s[i], s[i + 1]];
+      if (a === 'insLevel') s.splice(i + 1, 0, newLevelAfter(i));
+      if (a === 'insPause') s.splice(i + 1, 0, newPause());
+      if (a === 'del') s.splice(i, 1);
+    });
+  });
+  $$('[data-sfx]').forEach(b => b.addEventListener('click', () => {
+    if (!S.sound) return toast('Le son est coupé (🔔 sous la table, onglet Horloge)');
+    const k = b.dataset.sfx;
+    if (k === 'countdown') [5, 4, 3, 2, 1].forEach((n, i) => setTimeout(() => SFX.countdown(n), i * 1000));
+    else SFX[k]();
+  }));
+  $('#btnAddLevel').addEventListener('click', () => mutateStructure(() => S.structure.push(newLevelAfter(S.structure.length - 1))));
+  $('#btnAddPause').addEventListener('click', () => mutateStructure(() => S.structure.push(newPause())));
+  $('#btnGenerate').addEventListener('click', () => {
+    if (!confirm('Remplacer la structure actuelle par une structure générée ?')) return;
+    checkpoint('Génération de la structure', 'all');
+    const g = S.settings.gen;
+    g.levels = Math.max(1, Math.min(60, Math.round(g.levels))); g.minutes = Math.max(1, g.minutes); g.sbStart = Math.max(1, g.sbStart);
+    S.structure = generateStructure(g, S.settings.antes);
+    S.clock.index = 0; S.clock.remaining = itemMs(S.structure[0]); S.clock.running = false;
+    save(); renderStructure(); renderBoard(); renderClock(); populateBinds(); scheduleClockSounds(); updateWakeLock();
+    toast('Structure générée');
+  });
+
+  // ----- Joueurs
+  $('#regForm').addEventListener('submit', e => {
+    e.preventDefault();
+    registerByName($('#regName').value);
+    $('#regName').value = ''; $('#regName').focus();
+  });
+  $('#dbSearch').addEventListener('input', renderPlayers);
+  $('#dbList').addEventListener('click', e => {
+    const b = e.target.closest('[data-db]'); if (!b) return;
+    const p = DB.find(x => x.id === b.dataset.id); if (!p) return;
+    if (b.dataset.db === 'reg') register(p);
+    if (b.dataset.db === 'del' && confirm(`Retirer ${p.name} de la liste des joueurs mémorisés ?`)) {
+      DB = DB.filter(x => x.id !== p.id); saveDB(); renderPlayers();
+    }
+  });
+  $('#entrantsWrap').addEventListener('click', e => {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    const ent = S.entrants.find(x => x.id === b.closest('tr').dataset.id); if (!ent) return;
+    switch (b.dataset.act) {
+      case 'rebuy+': return requestRebuy(ent);
+      case 'rebuy-':
+        if (!ent.rebuys) return;
+        checkpoint(`Retrait d'une recave (${ent.name})`);
+        ent.rebuys--; removeLastKo(ent.id, 'rebuy'); break;
+      case 'addon+': checkpoint(`Addon de ${ent.name}`); ent.addons++; break;
+      case 'addon-':
+        if (!ent.addons) return;
+        checkpoint(`Retrait d'un addon (${ent.name})`); ent.addons--; break;
+      case 'elim': return requestEliminate(ent);
+      case 'unelim': {
+        // L'ordre des éliminations est conservé ; on retire juste ce joueur de la liste
+        checkpoint(`Réintégration de ${ent.name}`);
+        ent.eliminated = false; ent.elimOrder = null;
+        removeLastKo(ent.id, 'elim');
+        if (seatingExists()) seatPlayer(ent);
+        toast(`${ent.name} réintégré(e)${ent.table ? ` → Table ${ent.table}, siège ${ent.seat}` : ''}`);
+        break;
+      }
+      case 'unreg':
+        if (!confirm(`Désinscrire ${ent.name} de ce tournoi ?`)) return;
+        checkpoint(`Désinscription de ${ent.name}`);
+        S.entrants = S.entrants.filter(x => x !== ent);
+        S.kos = S.kos.filter(k => k.victim !== ent.id).map(k => (k.by === ent.id ? { ...k, by: null } : k));
+        break;
+    }
+    save(); refreshData();
+  });
+  $('#btnSeat').addEventListener('click', () => {
+    if (seatingExists() && !confirm('Refaire un tirage au sort complet ? Tous les joueurs changeront de place.')) return;
+    generateSeating();
+  });
+  $('#btnBalance').addEventListener('click', balanceTables);
+
+  // ----- Payouts
+  $('#placesInput').addEventListener('change', e => {
+    const n = Math.max(1, Math.min(50, Math.round(num(e.target.value, 1))));
+    e.target.value = n;
+    if (n === S.payout.places) return;
+    checkpoint('Nombre de places payées');
+    S.payout.places = n; S.payout.percents = presetPercents(n);
+    save(); renderPayoutTable(); renderBoard();
+  });
+  $('#payoutBody').addEventListener('input', e => {
+    const i = e.target.dataset.pct; if (i === undefined) return;
+    inputCheckpoint(e.target);
+    S.payout.percents[+i] = Math.max(0, num(e.target.value));
+    save(); updatePayoutAmounts(); renderBoard();
+  });
+  $('#btnPreset').addEventListener('click', () => { checkpoint('Répartition standard'); S.payout.percents = presetPercents(S.payout.places); save(); renderPayoutTable(); renderBoard(); });
+  $('#btnRound').addEventListener('click', () => {
+    checkpoint(S.payout.rounded ? 'Annulation de l\'arrondi' : 'Arrondi des gains');
+    S.payout.rounded = !S.payout.rounded;
+    if (S.payout.rounded && Math.round(sum(S.payout.percents) * 1000) / 1000 !== 100) toast('Le total doit faire 100 % pour arrondir');
+    save(); updatePayoutAmounts(); renderBoard();
+  });
+  $('#roundStep').addEventListener('change', e => { checkpoint('Pas d\'arrondi'); S.payout.roundStep = num(e.target.value, 5); save(); updatePayoutAmounts(); renderBoard(); });
+
+  // ----- Voix
+  if ('speechSynthesis' in window) speechSynthesis.addEventListener('voiceschanged', renderVoiceSelect);
+  renderVoiceSelect();
+  $('#voiceSelect').addEventListener('change', e => {
+    try { localStorage.setItem('chipclock.voiceName', e.target.value); } catch (er) { }
+    speechSynthesis.cancel(); speak(levelSpeech(7, 250, 500, 0), true);
+  });
+  $('#btnVoiceTest').addEventListener('click', () => { speechSynthesis.cancel(); speak(levelSpeech(7, 250, 500, 500) + ' Il reste une minute.', true); });
+
+  // ----- Mode expert, ICM, saisons
+  $('#expertToggle').addEventListener('change', e => setExpert(e.target.checked));
+  $('#icmBody').addEventListener('input', e => { if (e.target.dataset.icm !== undefined) { icmStacks[e.target.dataset.icm] = Math.max(0, num(e.target.value)); updateIcm(); } });
+  $('#btnIcmReset').addEventListener('click', () => { icmStacks = {}; renderIcm(); });
+  bindSeasonEvents();
+
+  window.addEventListener('beforeunload', save);
+}
+
+function toggleFullscreen() {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else {
+    if (activeTab !== 'tournoi') showTab('tournoi');
+    const el = document.documentElement;
+    if (el.requestFullscreen) el.requestFullscreen().catch(() => toast('Plein écran refusé par le navigateur'));
+  }
+}
+
+/* Thème de couleurs (réglage global, pas par tournoi) */
+function applyTheme(theme) {
+  const emerald = theme === 'emerald';
+  if (emerald) document.documentElement.dataset.theme = 'emerald'; else delete document.documentElement.dataset.theme;
+  const src = emerald ? 'logo-emerald.svg' : 'logo.svg';
+  $$('img[src^="logo"]').forEach(img => { img.src = src; });
+  $('#favicon').href = src;
+  if (!DISPLAY) { try { localStorage.setItem('chipclock.theme', emerald ? 'emerald' : 'purple'); } catch (e) { } }
+}
+function initTheme() {
+  applyTheme(document.documentElement.dataset.theme === 'emerald' ? 'emerald' : 'purple');
+  $$('[data-theme-set]').forEach(b => b.addEventListener('click', () => {
+    applyTheme(b.dataset.themeSet); renderSettings();
+    toast(b.dataset.themeSet === 'emerald' ? 'Thème Émeraude & or' : 'Thème Pourpre & or');
+  }));
+}
+
+/* Panneau Réglages (réglages de l'appli : thème, sons, voix, mode expert) */
+function renderSettings() {
+  const theme = document.documentElement.dataset.theme === 'emerald' ? 'emerald' : 'purple';
+  $$('[data-theme-set]').forEach(b => b.classList.toggle('on', b.dataset.themeSet === theme));
+  $('#voiceToggle').checked = voiceOn;
+  $('#expertToggle').checked = document.body.classList.contains('expert');
+  renderVoiceSelect();
+}
+function openSettings() { renderSettings(); $('#settingsOv').hidden = false; }
+function closeSettings() { $('#settingsOv').hidden = true; }
+function setVoice(on) {
+  voiceOn = on;
+  try { localStorage.setItem('chipclock.voice', voiceOn ? 'on' : 'off'); } catch (e) { }
+  if (!voiceOn && 'speechSynthesis' in window) speechSynthesis.cancel();
+  renderClock();
+  if (!$('#settingsOv').hidden) renderSettings();
+}
+function initSettings() {
+  $('#btnSettings').addEventListener('click', openSettings);
+  $('#btnSettingsClose').addEventListener('click', closeSettings);
+  $('#settingsOv').addEventListener('click', e => { if (e.target.id === 'settingsOv') closeSettings(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#settingsOv').hidden) closeSettings(); });
+  $('#voiceToggle').addEventListener('change', e => { setVoice(e.target.checked); if (voiceOn) speak('Annonce vocale activée'); });
+}
+
+/* Menu auto-masqué en plein écran */
+let fsTimer = null, fsHintTimer = null;
+function showFsMenu() {
+  if (!document.body.classList.contains('fs')) return;
+  document.body.classList.add('fs-show');
+  clearTimeout(fsTimer);
+  fsTimer = setTimeout(() => { if (!$('.topbar').matches(':hover')) document.body.classList.remove('fs-show'); }, 2500);
+}
+function initFullscreen() {
+  document.addEventListener('fullscreenchange', () => {
+    const on = !!document.fullscreenElement;
+    document.body.classList.toggle('fs', on);
+    document.body.classList.remove('fs-show');
+    clearTimeout(fsHintTimer);
+    document.body.classList.toggle('fs-hint-on', on);
+    if (on) fsHintTimer = setTimeout(() => document.body.classList.remove('fs-hint-on'), 3500);
+  });
+  ['mousemove', 'touchstart', 'pointerdown'].forEach(ev => document.addEventListener(ev, showFsMenu, { passive: true }));
+  $('.topbar').addEventListener('mouseleave', showFsMenu);
+}
+
+/* =========================================================
+   Démarrage
+   ========================================================= */
+(function init() {
+  if (S.clock.remaining == null) S.clock.remaining = itemMs(cur());
+  if (S.clock.running) { silent = true; advanceBy(Date.now() - (S.clock.savedAt || Date.now())); silent = DISPLAY; }
+  if (S.payout.percents.length !== S.payout.places) S.payout.percents = presetPercents(S.payout.places);
+  save(); // le tournoi courant apparaît toujours dans « Mes tournois »
+  populateBinds();
+  bindEvents();
+  initFullscreen();
+  initTheme();
+  initSettings();
+  try { setExpert(localStorage.getItem('chipclock.expert') === '1'); } catch (e) { }
+  applyFormat();
+  renderBountyFields();
+  updateUndoUI();
+  if (DISPLAY) initDisplayMode();
+  else {
+    let tab = 'tournoi';
+    try { tab = localStorage.getItem('chipclock.tab') || 'tournoi'; } catch (e) { }
+    if (tab === 'format') tab = 'structure';
+    showTab(['lobby', 'saison', 'tournoi', 'structure', 'joueurs', 'payouts'].includes(tab) ? tab : 'tournoi');
+    if (S.clock.running && S.sound) toast('Horloge en marche : cliquez n\'importe où pour réactiver le son');
+  }
+  renderClock();
+  updateWakeLock();
+  setInterval(tick, 250);
+})();
