@@ -554,7 +554,7 @@ body.no-rebuy .rebuy-row .fmt-name, body.no-addon .addon-row .fmt-name { opacity
 .sw-emerald { background: radial-gradient(circle at 40% 35%, #23935d, #0d4a2f); }
 
 /* ---------- Tournoi sans recave / sans addon ---------- */
-body.no-rebuy .rebuy-only, body.no-addon .addon-only { display: none !important; }
+body.no-rebuy .rebuy-only, body.no-addon .addon-only, body.no-antes .antes-only { display: none !important; }
 
 /* ---------- Bounty ---------- */
 .bty { color: var(--accent-2); font-weight: 700; }

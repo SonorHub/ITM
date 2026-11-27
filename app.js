@@ -71,7 +71,7 @@ function presetPercents(n) {
 function niceRound(x) { const mag = Math.pow(10, Math.floor(Math.log10(x)) - 1); return Math.round(x / mag) * mag; }
 function nextBlind(sb) { return NICE.find(v => v > sb) || niceRound(sb * 1.25); }
 
-function generateStructure(g, antes) {
+function generateStructure(g, antes, anteFrom = 1) {
   const factor = g.sbStart / 25, out = [];
   let prev = 0;
   for (let i = 0; i < g.levels; i++) {
@@ -79,7 +79,7 @@ function generateStructure(g, antes) {
     if (i < BASE_LEVELS.length) { sb = Math.max(1, Math.round(BASE_LEVELS[i][0] * factor)); bb = Math.max(2, Math.round(BASE_LEVELS[i][1] * factor)); }
     else { sb = niceRound(prev * 1.25); bb = sb * 2; }
     prev = sb;
-    out.push({ id: uid(), type: 'level', min: g.minutes, sb, bb, ante: antes ? bb : 0 });
+    out.push({ id: uid(), type: 'level', min: g.minutes, sb, bb, ante: antes && i + 1 >= anteFrom ? bb : 0 });
     if (g.breakEvery > 0 && (i + 1) % g.breakEvery === 0 && i < g.levels - 1) out.push({ id: uid(), type: 'pause', min: g.breakMin });
   }
   return out;
@@ -98,7 +98,7 @@ function defaultState() {
     id: uid(),
     createdAt: Date.now(),
     name: `Tournoi du ${new Date().toLocaleDateString('fr-FR')}`,
-    settings: { startStack: 10000, rebuyChips: 10000, addonChips: 10000, antes: false, gen, rebuysOn: true, addonsOn: true },
+    settings: { startStack: 10000, rebuyChips: 10000, addonChips: 10000, antes: false, anteFrom: 5, gen, rebuysOn: true, addonsOn: true },
     structure,
     table: { maxPlayers: 9, perTable: 9, finalTable: 9 },
     entrants: [],
@@ -121,6 +121,8 @@ function normalize(s) {
     settings: { ...d.settings, ...s.settings, gen: { ...d.settings.gen, ...(s.settings && s.settings.gen) } },
     table: { ...d.table, ...s.table }, payout: { ...d.payout, ...s.payout }, clock: { ...d.clock, ...s.clock },
   };
+  // Anciens tournois : les antes commençaient au niveau 1
+  if (!s.settings || s.settings.anteFrom == null) r.settings.anteFrom = 1;
   if (!Array.isArray(r.structure)) r.structure = d.structure;
   if (!Array.isArray(r.entrants)) r.entrants = [];
   if (!Array.isArray(r.kos)) r.kos = [];
@@ -732,7 +734,16 @@ function newLevelAfter(i) {
   let prev = null;
   for (let k = Math.min(i, S.structure.length - 1); k >= 0; k--) if (S.structure[k].type === 'level') { prev = S.structure[k]; break; }
   const sb = prev ? nextBlind(prev.sb) : S.settings.gen.sbStart;
-  return { id: uid(), type: 'level', min: prev ? prev.min : S.settings.gen.minutes, sb, bb: sb * 2, ante: S.settings.antes ? sb * 2 : 0 };
+  return { id: uid(), type: 'level', min: prev ? prev.min : S.settings.gen.minutes, sb, bb: sb * 2, ante: S.settings.antes && (prev ? prev.ante > 0 : S.settings.anteFrom <= 1) ? sb * 2 : 0 };
+}
+/* Applique « antes à partir du niveau N » : rien avant, et une ante (= grosse blinde) ensuite si elle manque */
+function applyAnteFrom() {
+  const from = Math.max(1, Math.round(S.settings.anteFrom || 1)), ln = levelNumbers();
+  S.structure.forEach((it, i) => {
+    if (it.type !== 'level') return;
+    if (ln[i] < from) it.ante = 0;
+    else if (!it.ante) it.ante = it.bb;
+  });
 }
 const newPause = () => ({ id: uid(), type: 'pause', min: S.settings.gen.breakMin || 10 });
 
@@ -1185,7 +1196,7 @@ function tplSummary(d) {
   if (d.settings.addonsOn) opts.push('addon');
   if (d.payout.bountyMode === 'ko') opts.push('bounty KO');
   if (d.payout.bountyMode === 'pko') opts.push('bounty PKO');
-  if (d.settings.antes) opts.push('antes');
+  if (d.settings.antes) opts.push((d.settings.anteFrom || 1) > 1 ? `antes dès niv. ${d.settings.anteFrom}` : 'antes');
   parts.push(opts.length ? opts.join(', ') : 'freezeout');
   return parts.join(' · ');
 }
@@ -1664,6 +1675,7 @@ let activeTab = 'tournoi';
 function applyFormat() {
   document.body.classList.toggle('no-rebuy', !S.settings.rebuysOn);
   document.body.classList.toggle('no-addon', !S.settings.addonsOn);
+  document.body.classList.toggle('no-antes', !S.settings.antes);
 }
 function refreshData() {
   applyFormat();
@@ -1716,9 +1728,10 @@ function bindEvents() {
     let v = el.type === 'checkbox' ? el.checked : el.dataset.type === 'text' ? el.value : Math.max(0, num(el.value));
     if (path.startsWith('table.')) v = Math.max(2, Math.round(v));
     setPath(path, v);
-    if (path === 'settings.antes') {
-      if (v) S.structure.forEach(it => { if (it.type === 'level' && !it.ante) it.ante = it.bb; });
-      renderStructure();
+    if (path === 'settings.antes' || path === 'settings.anteFrom') {
+      if (path === 'settings.anteFrom') S.settings.anteFrom = Math.max(1, Math.round(v) || 1);
+      if (S.settings.antes) applyAnteFrom();
+      applyFormat(); renderStructure();
     }
     if (path === 'settings.rebuysOn' && !v) { S.entrants.forEach(x => { x.rebuys = 0; }); S.kos = S.kos.filter(k => k.type !== 'rebuy'); }
     if (path === 'settings.addonsOn' && !v) S.entrants.forEach(x => { x.addons = 0; });
@@ -1855,7 +1868,7 @@ function bindEvents() {
     checkpoint('Génération de la structure', 'all');
     const g = S.settings.gen;
     g.levels = Math.max(1, Math.min(60, Math.round(g.levels))); g.minutes = Math.max(1, g.minutes); g.sbStart = Math.max(1, g.sbStart);
-    S.structure = generateStructure(g, S.settings.antes);
+    S.structure = generateStructure(g, S.settings.antes, S.settings.anteFrom);
     S.clock.index = 0; S.clock.remaining = itemMs(S.structure[0]); S.clock.running = false;
     save(); renderStructure(); renderBoard(); renderClock(); populateBinds(); scheduleClockSounds(); updateWakeLock();
     toast('Structure générée');

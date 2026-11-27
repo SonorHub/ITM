@@ -196,7 +196,10 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
 
           <div class="fmt-row">
             <label class="fmt-switch"><input type="checkbox" data-bind="settings.antes"><span></span></label>
-            <div class="fmt-name"><b>Antes</b><small>Montant par niveau dans le tableau</small></div>
+            <div class="fmt-name"><b>Antes</b></div>
+            <div class="fmt-fields antes-only">
+              <label>À partir du niveau<input type="number" min="1" step="1" data-bind="settings.anteFrom"></label>
+            </div>
           </div>
 
           <div class="fmt-row">
