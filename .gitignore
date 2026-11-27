@@ -1,0 +1,7 @@
+# Fichiers système
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Réglages locaux (propres à cet ordinateur)
+.claude/settings.local.json
