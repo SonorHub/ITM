@@ -244,6 +244,39 @@ body.fs.on-board .plate-logo, body.fs.on-board .plate-brand { display: block; }
 .next { margin-top: 1.6cqw; color: rgba(255,255,255,.7); font-size: max(12px, 1.5cqw); }
 .next b { color: #fff; font-family: var(--num); font-weight: 600; }
 .next small { opacity: .7; }
+.pot.is-break .ante { font-family: var(--ui); font-weight: 600; color: var(--accent-2); opacity: 1; }
+/* Fin des recaves (sur le tapis) */
+.rebuy-tag { display: inline-block; margin-top: 1cqw; padding: .35cqw 1.2cqw; border-radius: 99px; font-size: max(11px, 1.25cqw); font-weight: 700;
+  letter-spacing: .5px; color: rgba(255,255,255,.75); border: 1px solid rgba(255,255,255,.22); }
+.rebuy-tag:empty { display: none; }
+.rebuy-tag.last { color: #1a0a0f; background: var(--accent-2); border-color: var(--accent-2); animation: rebuyPulse 1.6s ease-in-out infinite; }
+.rebuy-tag.closed { opacity: .6; }
+@keyframes rebuyPulse { 50% { opacity: .65; } }
+.ibtn.dim { opacity: .35; }
+/* Petits écrans : peu de place sur le tapis, l'info recaves remplace « Niveau suivant » (visible dans la liste des niveaux) */
+@media (max-width: 760px) {
+  .felt-content:has(.rebuy-tag:not(:empty)) .next { display: none; }
+  .rebuy-tag { margin-top: 1.6cqw; }
+}
+.deal-notice { line-height: 1.6; }
+.deal-list { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 8px 0 10px; }
+.deal-list b { color: var(--accent-2); margin-right: 4px; }
+.deal-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+.deal-actions .spacer { flex: 1; }
+.deal-status { font-size: 13px; font-weight: 600; }
+.deal-status .ok, .icm-table .ok { color: var(--good); }
+.deal-status .ko, .icm-table .ko { color: var(--bad, #e06666); }
+.icm-table .deal-in { display: inline-block; width: 120px; }
+.icm-table .deal-in input { width: 100%; text-align: right; }
+.icm-table .chips-tot { font-family: var(--num); font-variant-numeric: tabular-nums; }
+.places-hint { margin: -4px 0 12px; font-size: 13px; color: var(--muted); line-height: 1.6; }
+.places-hint:empty { display: none; }
+.places-hint b { color: var(--accent-2); }
+.places-hint .btn { margin-left: 4px; }
+.lvl-row.brk .b small { font-style: normal; }
+/* Note de pause (tableau des niveaux) */
+.struct-table .pause-note { width: 100%; font-style: italic; color: var(--accent-2); background: transparent; border-style: dashed; }
+.struct-table .pause-note::placeholder { color: var(--accent-2); opacity: .55; }
 
 /* Joueurs assis autour de la table (table unique) */
 .b-seat { position: absolute; transform: translate(-50%, -50%); display: flex; align-items: center; gap: .5cqw; background: var(--overlay); border: 1px solid rgba(246, 215, 126, .45); border-radius: 99px; padding: .3cqw .9cqw .3cqw .3cqw; font-size: max(11px, 1.35cqw); font-weight: 700; white-space: nowrap; max-width: 15cqw; box-shadow: 0 4px 12px rgba(0,0,0,.5); z-index: 2; }
@@ -470,6 +503,35 @@ body.no-rebuy .rebuy-row .fmt-name, body.no-addon .addon-row .fmt-name { opacity
 .tpl-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .tpl-actions .spacer { flex: 1; }
 .tpl-badge { font-size: 10px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: #1c1503; background: var(--accent); border-radius: 99px; padding: 2px 8px; }
+/* ---------- Fiche joueur ---------- */
+[data-profile] { cursor: pointer; }
+[data-profile]:hover { color: var(--accent-2); text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; }
+.modal.profile { width: min(860px, 100%); max-height: 90vh; padding: 22px 24px 18px; }
+.pf-head { display: flex; align-items: center; gap: 14px; margin-bottom: 6px; }
+.pf-head h3 { flex: 1; font-size: 26px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-head select { width: auto; max-width: 180px; }
+.pf-avatar { width: 52px; height: 52px; border-radius: 50%; flex: none; display: grid; place-items: center; font-family: var(--title); font-weight: 700; font-size: 20px;
+  color: var(--accent-2); background: var(--accent-soft); border: 2px solid var(--accent); }
+.modal.profile h4 { font-family: var(--title); color: var(--accent-2); font-size: 13px; letter-spacing: 2px; text-transform: uppercase; margin: 18px 0 8px; }
+.pf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+.pf-stat { background: var(--panel-2, var(--panel)); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.pf-stat.wide { grid-column: span 2; }
+.pf-stat .v { font-family: var(--num); font-size: 20px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pf-stat .v small { font-size: 12px; color: var(--muted); font-weight: 500; }
+.pf-stat .k { font-size: 11px; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: .6px; margin-top: 2px; }
+.pf-stat.gold .v, .pf-stat.pos .v { color: var(--good); }
+.pf-stat.neg .v { color: var(--bad); }
+.pf-formrow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pf-form { min-width: 30px; height: 30px; padding: 0 6px; border-radius: 8px; display: grid; place-items: center; font-family: var(--num); font-weight: 700;
+  background: var(--panel); border: 1px solid var(--line-2); color: var(--muted); }
+.pf-form.itm { color: var(--good); border-color: var(--good); }
+.pf-form.win { color: #1a0a0f; background: var(--accent-2); border-color: var(--accent-2); }
+.pf-streak { margin-left: 10px; font-weight: 600; }
+.pf-hist { margin-top: 14px; }
+.pf-hist tbody tr { cursor: pointer; }
+.pf-hist tbody tr:hover td { background: var(--accent-soft); }
+.pf-hist .pos { color: var(--good); font-weight: 700; }
+@media (max-width: 560px) { .pf-stat.wide { grid-column: auto; } .pf-head h3 { font-size: 20px; } .pf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .choice-list { display: grid; gap: 8px; }
 .choice { text-align: left; padding: 12px 14px; display: block; width: 100%; }
 .choice b { display: block; font-size: 15px; }
