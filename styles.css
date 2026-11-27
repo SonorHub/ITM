@@ -79,7 +79,11 @@ h2, h3 { margin: 0; }
 .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); }
 .brand-logo { width: 40px; height: 40px; filter: drop-shadow(0 2px 6px rgba(0,0,0,.5)); }
 .wordmark { font-family: var(--title); font-weight: 700; font-size: 25px; letter-spacing: 1px; }
-.qq { color: var(--accent); }
+/* Nom « QQlock » façon carte à jouer : 1er Q noir (pique), « Qlock » bordeaux (cœur) → on lit « clock » */
+.wm-card { display: inline-block; background: linear-gradient(160deg, #fbe7a6 0%, #eec865 45%, #d6a443 100%); border: 1px solid #a8792a; border-radius: 7px;
+  padding: .12em .42em .06em; line-height: 1.1; box-shadow: 0 2px 8px rgba(0,0,0,.45), inset 0 0 0 2px rgba(255,244,200,.55); }
+.q-black { color: #15100f; }
+.q-red { color: #7e1530; }
 .top-actions { justify-self: end; display: flex; gap: 8px; }
 .top-actions .btn { padding: 7px 12px; }
 
@@ -191,7 +195,7 @@ body.fs.on-board.fs-hint-on .fs-hint { opacity: 1; }
 .plate-logo, .plate-brand { display: none; }
 body.fs.on-board .plate-logo, body.fs.on-board .plate-brand { display: block; }
 .plate-logo { width: 52px; height: 52px; filter: drop-shadow(0 3px 8px rgba(0,0,0,.6)); }
-.plate-brand { font-family: var(--title); font-weight: 700; font-size: 15px; letter-spacing: 2px; color: var(--muted); line-height: 1; }
+.plate-brand { font-family: var(--title); font-weight: 700; font-size: 15px; letter-spacing: 2px; color: var(--muted); line-height: 1; margin-bottom: 4px; }
 .plate-name { font-family: var(--title); font-weight: 700; font-size: clamp(18px, 1.8vw, 30px); letter-spacing: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .b-times { display: flex; gap: 10px; }
 .time-tag { background: var(--panel); border: 1px solid var(--line-2); border-radius: 10px; padding: 6px 14px; text-align: right; }

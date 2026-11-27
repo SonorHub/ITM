@@ -9,7 +9,7 @@
 try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.documentElement.dataset.theme = 'emerald'; } catch (e) {}</script>
 <link rel="stylesheet" href="fonts/fonts.css">
 <!-- ?v= : numéro de version, à augmenter à chaque modification pour que les navigateurs rechargent les fichiers -->
-<link rel="stylesheet" href="styles.css?v=5">
+<link rel="stylesheet" href="styles.css?v=7">
 <meta http-equiv="Cache-Control" content="no-cache">
 </head>
 <body>
@@ -18,7 +18,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
   <div class="top-left">
     <a class="brand" href="#" id="brandLink" title="Mes tournois">
       <img src="logo.svg" alt="" class="brand-logo">
-      <span class="wordmark"><span class="qq">QQ</span>lock</span>
+      <span class="wordmark wm-card"><span class="q-black">Q</span><span class="q-red">Qlock</span></span>
     </a>
   </div>
   <nav class="tabs">
@@ -78,7 +78,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
         <div class="plate">
           <img src="logo.svg" alt="" class="plate-logo">
           <div>
-            <div class="plate-brand"><span class="qq">QQ</span>lock</div>
+            <div class="plate-brand"><span class="wm-card"><span class="q-black">Q</span><span class="q-red">Qlock</span></span></div>
             <div class="plate-name" id="infoName"></div>
           </div>
         </div>
