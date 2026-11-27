@@ -98,7 +98,7 @@ function defaultState() {
     id: uid(),
     createdAt: Date.now(),
     name: `Tournoi du ${new Date().toLocaleDateString('fr-FR')}`,
-    settings: { startStack: 10000, rebuyChips: 10000, addonChips: 10000, antes: false, anteFrom: 5, gen, rebuysOn: true, addonsOn: true },
+    settings: { startStack: 10000, rebuyChips: 10000, addonChips: 10000, antes: false, anteFrom: 5, gen, rebuysOn: true, addonsOn: true, rebuyUntil: 0 },
     structure,
     table: { maxPlayers: 9, perTable: 9, finalTable: 9 },
     entrants: [],
@@ -108,6 +108,7 @@ function defaultState() {
     clock: { index: 0, remaining: structure[0].min * 60000, running: false, elapsed: 0, savedAt: Date.now() },
     sound: true,
     lastMoves: [],
+    deal: null,       // deal enregistré : { at, method: 'icm' | 'chop', amounts: { idJoueur: centimes } }
     kos: [],          // journal des éliminations (bounty) : { victim, by, type: 'elim' | 'rebuy', at }
     seasonId: '',     // saison à laquelle le tournoi compte
     templateId: '',   // modèle dont il est issu
@@ -192,6 +193,20 @@ const active = (s = S) => s.entrants.filter(e => !e.eliminated);
 const seatingExists = () => S.entrants.some(e => !e.eliminated && e.table);
 
 function levelNumbers() { let n = 0; return S.structure.map(it => (it.type === 'level' ? ++n : null)); }
+/* Numéro du dernier niveau atteint à la ligne idx (une pause compte comme le niveau qui la précède) */
+function levelReachedAt(idx) { let n = 0; for (let i = 0; i <= idx && i < S.structure.length; i++) if (S.structure[i].type === 'level') n++; return n; }
+/* Fin des recaves : 'open' (avant), 'last' (dernier niveau, pause qui suit comprise), 'closed' (après), null (sans limite) */
+function rebuyStatus(idx = S.clock.index) {
+  const u = S.settings.rebuyUntil;
+  if (!S.settings.rebuysOn || !u) return null;
+  const lv = levelReachedAt(idx);
+  return lv < u ? 'open' : lv === u ? 'last' : 'closed';
+}
+/* Gain d'un joueur : le montant du deal s'il y en a un, sinon celui de sa place */
+function prizeOf(e, place, fin, s = S) {
+  if (s.deal && s.deal.amounts && s.deal.amounts[e.id] != null) return s.deal.amounts[e.id];
+  return place && place <= fin.length ? fin[place - 1] : 0;
+}
 
 function placesMap(s = S) {
   const N = s.entrants.length, res = {};
@@ -229,6 +244,8 @@ function bountyState(s = S) {
     else unassigned += pko ? h : B;
     head[ev.victim] = ev.type === 'rebuy' ? B : 0;
   });
+  // Tournoi terminé sur un deal : chaque joueur du deal récupère sa propre tête
+  if (s.deal && s.deal.ended) (s.deal.endedIds || []).forEach(id => { if (head[id]) { cash[id] += head[id]; head[id] = 0; } });
   // Le vainqueur récupère sa propre tête
   if (isFinished(s)) { const w = active(s)[0]; cash[w.id] += head[w.id]; head[w.id] = 0; }
   return { head, cash, kos, unassigned };
@@ -330,14 +347,19 @@ function sayNumber(n) {
   if (r) parts.push(frBelow1000(r));
   return parts.join(' ');
 }
+/* Texte libre (note de pause) : les nombres sont dits en toutes lettres */
+const sayText = t => String(t).replace(/\d+/g, m => sayNumber(+m));
 function levelSpeech(n, sb, bb, ante) {
   return `Niveau ${sayNumber(n)}. Blindes ${sayNumber(sb)}, ${sayNumber(bb)}.` + (ante ? ` Ante ${sayNumber(ante)}.` : '');
 }
 function announceLevel() {
   const it = cur(); if (!it) return;
   let txt;
-  if (it.type === 'pause') txt = `Pause de ${sayNumber(it.min)} minutes`;
+  if (it.type === 'pause') txt = `Pause de ${sayNumber(it.min)} minutes.` + (it.note ? ' ' + sayText(it.note) + '.' : '');
   else txt = levelSpeech(levelNumbers()[S.clock.index], it.sb, it.bb, S.settings.antes ? it.ante : 0);
+  const rs = rebuyStatus(), was = rebuyStatus(S.clock.index - 1);
+  if (rs === 'closed' && was === 'last') txt += ' Fin des recaves.';
+  else if (rs === 'last' && was === 'open') txt += ' Dernier niveau de recave.';
   setTimeout(() => speak(txt), 1400);
 }
 function goTo(index) {
@@ -586,7 +608,7 @@ function renderBoard() {
     bp.classList.add('is-break');
     $('#curSB').textContent = 'PAUSE';
     $('#curBB').textContent = '';
-    $('#curAnte').textContent = '';
+    $('#curAnte').textContent = it.note || '';
   } else {
     bp.classList.remove('is-break');
     $('#levelLabel').textContent = `Niveau ${ln[S.clock.index]}`;
@@ -600,15 +622,22 @@ function renderBoard() {
   let nextHtml = 'Dernier niveau';
   if (nxt && nxt.type === 'pause') {
     const after = nextLevelAfter(S.clock.index + 1);
-    nextHtml = `Ensuite : <b>Pause ${nxt.min} min</b>${after ? ` · puis <b>${blindTxt(after.it)}</b>` : ''}`;
+    nextHtml = `Ensuite : <b>Pause ${nxt.min} min</b>${nxt.note ? ` <small>(${esc(nxt.note)})</small>` : ''}${after ? ` · puis <b>${blindTxt(after.it)}</b>` : ''}`;
   } else if (nxt) nextHtml = `Niveau suivant : <b>${blindTxt(nxt)}</b>`;
   $('#nextLevel').innerHTML = nextHtml;
+
+  // Fin des recaves
+  const rs = rebuyStatus(), rt = $('#rebuyTag');
+  rt.className = 'rebuy-tag ' + (rs || '');
+  rt.textContent = rs === 'open' ? `Recaves jusqu'au niveau ${S.settings.rebuyUntil}`
+    : rs === 'last' ? (it && it.type === 'pause' ? 'Dernières recaves pendant la pause !' : 'Dernier niveau de recave !')
+    : rs === 'closed' ? 'Recaves terminées' : '';
 
   // Structure (liste)
   const bs = $('#boardStruct');
   bs.innerHTML = S.structure.map((x, i) => {
     const cls = i < S.clock.index ? 'past' : i === S.clock.index ? 'current' : '';
-    if (x.type === 'pause') return `<div class="lvl-row brk ${cls}"><span class="n">☕</span><span class="t">${x.min}′</span><span class="b">Pause</span></div>`;
+    if (x.type === 'pause') return `<div class="lvl-row brk ${cls}"><span class="n">☕</span><span class="t">${x.min}′</span><span class="b">Pause${x.note ? ` <small>${esc(x.note)}</small>` : ''}</span></div>`;
     return `<div class="lvl-row ${cls}"><span class="n">${ln[i]}</span><span class="t">${x.min}′</span><span class="b">${blindTxt(x)}</span></div>`;
   }).join('') || '<div class="empty">Aucun niveau</div>';
   const curRow = bs.querySelector('.current');
@@ -643,7 +672,14 @@ function renderBoardPayouts() {
     else if (act <= n && act > 1) banner = '<div class="bubble itm">Dans l\'argent</div>';
     else if (act > n + 1) banner = `<div class="bubble cold">Encore ${act - n - 1} élimination${act - n - 1 > 1 ? 's' : ''} avant la bulle</div>`;
   }
-  const rows = c.final.map((cents, i) => {
+  // Avec un deal : les joueurs du deal (montants fixes), puis les places déjà payées avant le deal
+  const deal = S.deal ? Object.entries(S.deal.amounts) : null;
+  const dealRows = deal ? `<div class="rank-sub">🤝 Deal ${DEAL_NAMES[S.deal.method] || ''}</div>` + deal.sort((a, b) => b[1] - a[1]).map(([id, cents]) => {
+    const e = S.entrants.find(x => x.id === id);
+    return `<div class="pay-row taken deal"><span class="p">${e && pm[id] ? pm[id] + (pm[id] > 1 ? 'e' : 'er') : '🤝'}</span><span class="w">${e ? esc(e.name) : '?'}</span><span class="a">${fmtMoney(cents)}</span></div>`;
+  }).join('') : '';
+  const rows = dealRows + c.final.map((cents, i) => {
+    if (deal && i < deal.length) return '';
     const who = byPlace[i + 1];
     return `<div class="pay-row ${who ? 'taken' : ''}"><span class="p">${i + 1}${i ? 'e' : 'er'}</span><span class="w">${who ? esc(who) : ''}</span><span class="a">${fmtMoney(cents)}</span></div>`;
   }).join('');
@@ -656,23 +692,24 @@ function renderBoardRank() {
   const out = S.entrants.filter(e => pm[e.id]).sort((a, b) => pm[a.id] - pm[b.id]);
   const bs = bountyOn() ? bountyState() : null, pko = S.payout.bountyMode === 'pko';
   const gain = (p, e) => {
-    const prize = p <= fin.length ? fin[p - 1] : 0, bc = bs ? Math.round(bs.cash[e.id] * 100) : 0;
+    const prize = prizeOf(e, p, fin), bc = bs ? Math.round(bs.cash[e.id] * 100) : 0;
     const total = prize + bc;
     return total ? `<span class="g">${fmtMoney(total)}${bc ? `<small> dont 🎯${fmtMoney(bc)}</small>` : ''}</span>` : '<span></span>';
   };
   const winner = act.length === 1 && S.entrants.length > 1;
 
   const tag = e => {
-    if (!bs) return '';
     const parts = [];
+    if (S.deal && S.deal.amounts[e.id] != null) parts.push(`🤝${fmtMoney(S.deal.amounts[e.id])}`);
+    if (!bs) return parts.length ? ` <small class="bty">${parts.join(' · ')}</small>` : '';
     if (pko) parts.push(`🎯${fmtMoney(Math.round(bs.head[e.id] * 100))}`);
     if (bs.kos[e.id]) parts.push(`${bs.kos[e.id]} KO`);
     return parts.length ? ` <small class="bty">${parts.join(' · ')}</small>` : '';
   };
-  const actHtml = winner ? '' : act.map(e => `<span class="pp">${esc(e.name)}${e.table ? ` <small>T${e.table}·${e.seat}</small>` : ''}${tag(e)}<button class="x" data-act="elim" data-id="${e.id}" title="Éliminer ${esc(e.name)}">✕</button></span>`).join('');
+  const actHtml = winner ? '' : act.map(e => `<span class="pp"><span data-profile="${esc(playerKey(e))}">${esc(e.name)}</span>${e.table ? ` <small>T${e.table}·${e.seat}</small>` : ''}${tag(e)}<button class="x" data-act="elim" data-id="${e.id}" title="Éliminer ${esc(e.name)}">✕</button></span>`).join('');
   const outHtml = out.map(e => `
     <div class="rank-row ${pm[e.id] === 1 ? 'winner' : ''}"><span class="pl">${pm[e.id] === 1 ? '🏆' : pm[e.id]}</span>
-      <span class="n">${esc(e.name)}${bs && bs.kos[e.id] ? ` <small class="bty">${bs.kos[e.id]} KO</small>` : ''}</span>${gain(pm[e.id], e)}</div>`).join('');
+      <span class="n"><span data-profile="${esc(playerKey(e))}">${esc(e.name)}</span>${bs && bs.kos[e.id] ? ` <small class="bty">${bs.kos[e.id]} KO</small>` : ''}</span>${gain(pm[e.id], e)}</div>`).join('');
 
   $('#boardRank').innerHTML = S.entrants.length ? `
     ${winner ? '' : `<div class="rank-sub">En jeu · ${act.length}</div><div class="pp-wrap">${actHtml}</div>`}
@@ -701,7 +738,7 @@ function renderStructure() {
     const minIn = `<input type="number" min="1" step="1" data-sfield="min" value="${it.min}">`;
     if (it.type === 'pause') {
       return `<tr class="pause-row${curCls}" data-id="${it.id}"><td class="num">☕</td><td>${minIn}</td>
-        <td colspan="${antes ? 3 : 2}" class="pause-label">Pause</td><td class="start">${fmtHM(start)}</td><td class="acts">${acts(i)}</td></tr>`;
+        <td colspan="${antes ? 3 : 2}" class="pause-label"><input type="text" class="pause-note" data-sfield="note" maxlength="80" value="${esc(it.note || '')}" placeholder="Pause — note facultative (ex. retrait des jetons de 25)"></td><td class="start">${fmtHM(start)}</td><td class="acts">${acts(i)}</td></tr>`;
     }
     return `<tr class="${curCls}" data-id="${it.id}"><td class="num">${ln[i]}</td><td>${minIn}</td>
       <td><input type="number" min="0" data-sfield="sb" value="${it.sb}"></td>
@@ -757,14 +794,17 @@ function renderPlayers() {
   $('#dbCount').textContent = DB.length;
   $('#dbDatalist').innerHTML = DB.filter(p => !inIds.has(p.id)).map(p => `<option value="${esc(p.name)}">`).join('');
   const list = DB.filter(p => !q || p.name.toLowerCase().includes(q));
+  const ren = p => `<button class="ibtn" data-db="ren" data-id="${p.id}" title="Renommer (ou fusionner avec un doublon)">✎</button>`;
   $('#dbList').innerHTML = list.map(p => inIds.has(p.id)
-    ? `<li class="in"><span class="nm">${esc(p.name)}</span><span class="tag">inscrit ✓</span><button class="ibtn danger" data-db="del" data-id="${p.id}" title="Oublier ce joueur">✕</button></li>`
-    : `<li><span class="nm">${esc(p.name)}</span><button class="ibtn go" data-db="reg" data-id="${p.id}" title="Inscrire">＋</button><button class="ibtn danger" data-db="del" data-id="${p.id}" title="Oublier ce joueur">✕</button></li>`
+    ? `<li class="in"><span class="nm" data-profile="${p.id}" title="Voir la fiche">${esc(p.name)}</span><span class="tag">inscrit ✓</span>${ren(p)}<button class="ibtn danger" data-db="del" data-id="${p.id}" title="Oublier ce joueur">✕</button></li>`
+    : `<li><span class="nm" data-profile="${p.id}" title="Voir la fiche">${esc(p.name)}</span><button class="ibtn go" data-db="reg" data-id="${p.id}" title="Inscrire">＋</button>${ren(p)}<button class="ibtn danger" data-db="del" data-id="${p.id}" title="Oublier ce joueur">✕</button></li>`
   ).join('') || `<li class="empty">${DB.length ? 'Aucun résultat' : 'Aucun joueur mémorisé'}</li>`;
 
   // Inscrits
   const st = stats(), pm = placesMap();
-  $('#entrantsSummary').textContent = `${st.entries} inscrit${st.entries > 1 ? 's' : ''} · ${st.active} en jeu · max ${S.table.maxPlayers}`;
+  const rs = rebuyStatus();
+  $('#entrantsSummary').textContent = `${st.entries} inscrit${st.entries > 1 ? 's' : ''} · ${st.active} en jeu · max ${S.table.maxPlayers}`
+    + (rs === 'closed' ? ' · recaves terminées' : rs ? ` · recaves jusqu'au niveau ${S.settings.rebuyUntil}` : '');
   if (!S.entrants.length) {
     $('#entrantsWrap').innerHTML = `<div class="notice">Aucun joueur inscrit. Tapez un nom à gauche ou cliquez sur ＋ dans la liste des joueurs enregistrés.</div>`;
   } else {
@@ -773,9 +813,9 @@ function renderPlayers() {
     const rows = S.entrants.map((e, i) => `
       <tr class="${e.eliminated ? 'out' : ''}" data-id="${e.id}">
         <td class="num">${i + 1}</td>
-        <td><b>${esc(e.name)}</b></td>
+        <td><b data-profile="${esc(playerKey(e))}" title="Voir la fiche">${esc(e.name)}</b></td>
         <td class="seatcell">${e.table ? `Table ${e.table} · Siège ${e.seat}` : '<span class="muted">—</span>'}</td>
-        ${rb ? `<td><span class="counter"><button class="ibtn" data-act="rebuy-">−</button><b>${e.rebuys}</b><button class="ibtn" data-act="rebuy+">＋</button></span></td>` : ''}
+        ${rb ? `<td><span class="counter"><button class="ibtn" data-act="rebuy-">−</button><b>${e.rebuys}</b><button class="ibtn ${rs === 'closed' ? 'dim' : ''}" data-act="rebuy+" ${rs === 'closed' ? 'title="Recaves terminées"' : ''}>＋</button></span></td>` : ''}
         ${ad ? `<td><span class="counter"><button class="ibtn" data-act="addon-">−</button><b>${e.addons}</b><button class="ibtn" data-act="addon+">＋</button></span></td>` : ''}
         ${bs ? `<td class="seatcell">${bs.kos[e.id]} KO · ${fmtMoney(Math.round(bs.cash[e.id] * 100))}</td>` : ''}
         <td>${e.eliminated ? `<span class="status-out">Éliminé · ${pm[e.id]}e</span>` : pm[e.id] === 1 ? '<span class="status-in">🏆 Vainqueur</span>' : '<span class="status-in">En jeu</span>'}</td>
@@ -1000,12 +1040,13 @@ function eliminatorCandidates(victim) {
   return active().filter(x => x.id !== victim.id)
     .sort((a, b) => (a.table === victim.table ? 0 : 1) - (b.table === victim.table ? 0 : 1) || a.name.localeCompare(b.name, 'fr'));
 }
-/* Élimination : en mode bounty on demande qui a éliminé le joueur */
+/* Élimination : on demande toujours qui a éliminé le joueur (bounty + statistiques des joueurs) */
 function requestEliminate(e) {
-  if (!bountyOn()) return eliminate(e, null);
-  pickPlayer(`Qui a éliminé ${e.name} ?`, 'Le bounty sera attribué à ce joueur.', eliminatorCandidates(e), by => eliminate(e, by));
+  if (active().length < 2) return eliminate(e, null);
+  pickPlayer(`Qui a éliminé ${e.name} ?`, bountyOn() ? 'Le bounty sera attribué à ce joueur.' : 'Pour les statistiques des joueurs (KO, « bête noire »…).', eliminatorCandidates(e), by => eliminate(e, by));
 }
 function requestRebuy(e) {
+  if (rebuyStatus() === 'closed' && !confirm(`Les recaves sont terminées (jusqu'au niveau ${S.settings.rebuyUntil}).\n\nEnregistrer quand même une recave pour ${e.name} ?`)) return;
   const apply = by => {
     checkpoint(`Recave de ${e.name}`);
     e.rebuys++;
@@ -1037,11 +1078,63 @@ function register(p) {
   if (seatingExists()) { seatPlayer(e); msg += ` → Table ${e.table}, siège ${e.seat}`; }
   save(); refreshData(); toast(msg);
 }
+/* Renommer / fusionner un joueur mémorisé.
+   Le changement s'applique à tous les tournois enregistrés (et donc au classement de saison). */
+const isPlayer = (e, p) => e.pid === p.id || (!e.pid && e.name.toLowerCase() === p.name.toLowerCase());
+function allTournaments() {   // le tournoi ouvert + tous les autres
+  return [S, ...readIndex().filter(m => m.id !== S.id).map(m => readTournament(m.id)).filter(Boolean)];
+}
+function storeQuietly(t) {    // enregistre sans changer la date « modifié » ni l'ordre de Mes tournois
+  if (t === S) return save();
+  try {
+    localStorage.setItem(tKey(t.id), JSON.stringify(t));
+    writeIndex(readIndex().map(m => (m.id === t.id ? { ...metaOf(t), updatedAt: m.updatedAt } : m)));
+  } catch (e) { }
+}
+function renamePlayer(p) {
+  const input = prompt(`Nouveau nom pour « ${p.name} » :\n\n(Si vous tapez le nom d'un autre joueur enregistré, QQlock propose de fusionner les deux.)`, p.name);
+  if (input == null) return;
+  const name = input.trim().replace(/\s+/g, ' ');
+  if (!name || name === p.name) return;
+  const other = DB.find(x => x.id !== p.id && x.name.toLowerCase() === name.toLowerCase());
+  if (other) return mergePlayers(p, other);
+  const old = { ...p };
+  allTournaments().forEach(t => {
+    let changed = false;
+    t.entrants.forEach(e => { if (isPlayer(e, old)) { e.pid = p.id; e.name = name; changed = true; } });
+    if (changed) storeQuietly(t);
+  });
+  p.name = name;
+  DB.sort((a, b) => a.name.localeCompare(b.name, 'fr')); saveDB();
+  undoStack.length = 0; redoStack.length = 0; updateUndoUI();
+  refreshData();
+  toast(`« ${old.name} » renommé en « ${name} »`);
+}
+function mergePlayers(from, into) {
+  const list = allTournaments();
+  const clash = list.filter(t => t.entrants.some(e => isPlayer(e, from)) && t.entrants.some(e => isPlayer(e, into)));
+  if (clash.length) {
+    alert(`Impossible de fusionner : « ${from.name} » et « ${into.name} » sont inscrits tous les deux dans ${clash.length > 1 ? 'ces tournois' : 'ce tournoi'} :\n\n${clash.map(t => '• ' + t.name).join('\n')}\n\nCe sont donc deux personnes différentes (ou désinscrivez le doublon d'abord).`);
+    return;
+  }
+  const n = list.filter(t => t.entrants.some(e => isPlayer(e, from))).length;
+  if (!confirm(`Fusionner « ${from.name} » avec « ${into.name} » ?\n\n${n ? `Ses ${n} tournoi${n > 1 ? 's' : ''} et ses points de saison passeront` : 'Il passera'} sous le nom « ${into.name} », et « ${from.name} » disparaîtra de la liste.\n\nCette action ne peut pas être annulée.`)) return;
+  list.forEach(t => {
+    let changed = false;
+    t.entrants.forEach(e => { if (isPlayer(e, from)) { e.pid = into.id; e.name = into.name; changed = true; } });
+    if (changed) storeQuietly(t);
+  });
+  DB = DB.filter(x => x.id !== from.id); saveDB();
+  undoStack.length = 0; redoStack.length = 0; updateUndoUI();   // l'historique contiendrait l'ancien joueur
+  refreshData();
+  toast(`« ${from.name} » fusionné avec « ${into.name} »`);
+}
+
 function eliminate(e, by = null) {
   if (e.eliminated) return;
   checkpoint(`Élimination de ${e.name}`);
   e.eliminated = true; e.elimOrder = ++S.elimSeq; e.table = null; e.seat = null;
-  if (bountyOn()) S.kos.push({ victim: e.id, by, type: 'elim', at: Date.now() });
+  S.kos.push({ victim: e.id, by, type: 'elim', at: Date.now() });   // toujours noté (bounty et statistiques)
   const pm = placesMap(), act = active();
   save(); refreshData();
   const killer = by && S.entrants.find(x => x.id === by);
@@ -1062,6 +1155,25 @@ function renderPayoutStats() {
     <div class="stat"><div class="k">Frais</div><div class="v">${fmtMoney(Math.round(st.fees * 100))}</div></div>
     ${bountyOn() ? `<div class="stat"><div class="k">Bounties</div><div class="v">${fmtMoney(Math.round(st.bounties * 100))}</div></div>` : ''}`;
   if (bountyOn()) renderBountyTable();
+  renderPlacesHint(st.entries);
+}
+/* Places payées conseillées : environ 15 % des inscrits */
+const suggestedPlaces = n => Math.max(1, Math.round(n * 0.15));
+function renderPlacesHint(n) {
+  const el = $('#placesHint'); if (!el) return;
+  if (n < 2) { el.innerHTML = ''; return; }
+  const sug = suggestedPlaces(n);
+  el.innerHTML = sug === S.payout.places
+    ? `✓ ${sug} place${sug > 1 ? 's' : ''} payée${sug > 1 ? 's' : ''} : c'est l'usage pour ${n} inscrits (environ 15 %).`
+    : `Conseillé pour ${n} inscrits : <b>${sug} place${sug > 1 ? 's' : ''}</b> (environ 15 %). <button class="btn small-btn" id="btnPlacesSug" data-n="${sug}">Appliquer</button>`;
+}
+function setPlaces(n) {
+  n = Math.max(1, Math.min(50, Math.round(n)));
+  $('#placesInput').value = n;
+  if (n === S.payout.places) return;
+  checkpoint('Nombre de places payées');
+  S.payout.places = n; S.payout.percents = presetPercents(n);
+  save(); renderPayoutTable(); renderBoard();
 }
 function renderPayoutTable() {
   $('#payoutBody').innerHTML = S.payout.percents.map((p, i) => `
@@ -1133,6 +1245,7 @@ function newTournament(from, name, extra = {}) {
   if (from) {
     const d = defaultState();
     n.settings = { ...d.settings, ...clone(from.settings), gen: { ...d.settings.gen, ...clone((from.settings || {}).gen || {}) } };
+    if (!from.settings || from.settings.anteFrom == null) n.settings.anteFrom = 1;   // ancien modèle : antes dès le niveau 1
     n.structure = clone(from.structure).map(it => ({ ...it, id: uid() }));
     n.table = { ...d.table, ...clone(from.table) };
     n.payout = { ...d.payout, ...clone(from.payout), override: '' };
@@ -1192,7 +1305,7 @@ function tplSummary(d) {
   const dur = sum(d.structure.map(x => x.min));
   const parts = [`${fmtMoney(Math.round(d.payout.buyin * 100))} · ${fmtChips(d.settings.startStack)} jetons`, `${lv} niveaux, ${pz} pause${pz > 1 ? 's' : ''} (${fmtHM(dur)})`];
   const opts = [];
-  if (d.settings.rebuysOn) opts.push('recaves');
+  if (d.settings.rebuysOn) opts.push(d.settings.rebuyUntil ? `recaves jusqu'au niv. ${d.settings.rebuyUntil}` : 'recaves');
   if (d.settings.addonsOn) opts.push('addon');
   if (d.payout.bountyMode === 'ko') opts.push('bounty KO');
   if (d.payout.bountyMode === 'pko') opts.push('bounty PKO');
@@ -1209,6 +1322,7 @@ function applyTemplateHere(t) {
   checkpoint(`Application du modèle « ${t.name} »`, 'all');
   const d = clone(t.data), def = defaultState();
   S.settings = { ...def.settings, ...d.settings, gen: { ...def.settings.gen, ...(d.settings.gen || {}) } };
+  if (d.settings.anteFrom == null) S.settings.anteFrom = 1;
   S.structure = d.structure.map(it => ({ ...it, id: uid() }));
   S.table = { ...def.table, ...d.table };
   S.payout = { ...def.payout, ...d.payout, override: S.payout.override };
@@ -1236,12 +1350,12 @@ function renderTemplates() {
       <div class="tpl-sum">${esc(tplSummary(t.data))}<br>Contient : format · ${lv} niveaux et ${pz} pause${pz > 1 ? 's' : ''} · ${t.data.payout.places} place${t.data.payout.places > 1 ? 's' : ''} payée${t.data.payout.places > 1 ? 's' : ''} · modifié ${fmtAgo(t.updatedAt)}</div>
       <div class="tpl-actions">
         <button class="btn primary small-btn" data-tpl="start">＋ Nouveau tournoi</button>
-        <button class="btn small-btn" data-tpl="apply" title="Remplace le format, les niveaux et les gains du tournoi ouvert (les joueurs restent)">Appliquer au tournoi ouvert</button>
+        <button class="btn small-btn" data-tpl="apply" title="Remplace le format, les niveaux et le payout du tournoi ouvert (les joueurs restent)">Appliquer au tournoi ouvert</button>
         <div class="spacer"></div>
         <button class="ibtn" data-tpl="rename" title="Renommer">✎</button>
         <button class="ibtn danger" data-tpl="del" title="Supprimer le modèle">🗑</button>
       </div></div>`;
-  }).join('') || `<div class="empty tpl-empty">Aucun modèle pour l'instant. Réglez un tournoi (Format, Niveaux, Gains), puis cliquez sur <b>💾 Enregistrer comme modèle</b> à côté de son nom.</div>`;
+  }).join('') || `<div class="empty tpl-empty">Aucun modèle pour l'instant. Réglez un tournoi (Structure, Payout), puis cliquez sur <b>💾 Enregistrer comme modèle</b> à côté de son nom.</div>`;
 }
 function saveAsNewTemplate() {
   const name = prompt('Nom du modèle (ex. « Jeudi recave », « Freezeout rapide ») :', S.name.replace(/\s+—\s+\d{2}\/\d{2}\/\d{4}$/, ''));
@@ -1468,7 +1582,7 @@ function renderBountyTable() {
 /* =========================================================
    Calculateur de deal ICM (Malmuth-Harville)
    ========================================================= */
-let icmStacks = {};
+let icmStacks = {}, lastIcm = null;
 function icm(stacks, prizes) {
   const n = stacks.length, memo = new Map();
   const pop = m => { let c = 0; while (m) { c += m & 1; m >>= 1; } return c; };
@@ -1494,21 +1608,20 @@ function icm(stacks, prizes) {
   return rec((1 << n) - 1);
 }
 function renderIcm() {
-  const act = active(), wrap = $('#icmCard');
-  if (act.length < 2) {
-    $('#icmBody').innerHTML = `<tr><td colspan="4" class="empty">Le calcul de deal est disponible quand il reste au moins 2 joueurs en jeu.</td></tr>`;
+  const act = active();
+  if (act.length < 2 || act.length > 12) {
+    $('#icmBody').innerHTML = act.length < 2
+      ? `<tr><td colspan="5" class="empty">Le calcul de deal est disponible quand il reste au moins 2 joueurs en jeu.</td></tr>`
+      : `<tr><td colspan="5" class="empty">Il reste ${act.length} joueurs : l'ICM se calcule à partir de 12 joueurs restants (table finale).</td></tr>`;
     $('#icmFoot').innerHTML = ''; $('#icmInfo').textContent = '';
-    return;
-  }
-  if (act.length > 12) {
-    $('#icmBody').innerHTML = `<tr><td colspan="4" class="empty">Il reste ${act.length} joueurs : l'ICM se calcule à partir de 12 joueurs restants (table finale).</td></tr>`;
-    $('#icmFoot').innerHTML = ''; $('#icmInfo').textContent = '';
+    lastIcm = null; renderDeal();
     return;
   }
   const avg = Math.round(stats().chips / act.length);
   $('#icmBody').innerHTML = act.map(e => `<tr><td><b>${esc(e.name)}</b></td>
     <td><input type="number" min="0" step="100" data-icm="${e.id}" value="${icmStacks[e.id] != null ? icmStacks[e.id] : avg}"></td>
-    <td class="money rounded" data-icm-out="${e.id}"></td><td class="money" data-chop-out="${e.id}"></td></tr>`).join('');
+    <td class="money rounded" data-icm-out="${e.id}"></td><td class="money" data-chop-out="${e.id}"></td>
+    <td class="right"><span class="unit-in deal-in"><input type="number" min="0" step="any" data-deal-in="${e.id}"><i>€</i></span></td></tr>`).join('');
   act.forEach(e => { if (icmStacks[e.id] == null) icmStacks[e.id] = avg; });
   updateIcm();
 }
@@ -1524,13 +1637,134 @@ function updateIcm() {
   // Arrondi au même pas que les gains si l'arrondi est activé (somme conservée)
   if (S.payout.rounded && total > 0) eq = roundAmounts(eq, total, Math.round(S.payout.roundStep * 100)).amounts;
   else { eq = eq.map(Math.round); if (eq.length) { const iMax = eq.indexOf(Math.max(...eq)); eq[iMax] += total - sum(eq); } }
-  const chop = stacks.map(s => (chipsTot ? (total * s) / chipsTot : total / act.length));
+  const chopRaw = stacks.map(s => (chipsTot ? (total * s) / chipsTot : total / act.length));
+  let chop;
+  if (S.payout.rounded && total > 0) chop = roundAmounts(chopRaw, total, Math.round(S.payout.roundStep * 100)).amounts;
+  else { chop = chopRaw.map(Math.round); if (chop.length) { const iMax = chop.indexOf(Math.max(...chop)); chop[iMax] += total - sum(chop); } }
+  const ids = act.map(e => e.id);
+  lastIcm = { ids, icm: eq, chop, total };
   act.forEach((e, i) => {
     $(`[data-icm-out="${e.id}"]`).textContent = fmtMoney(eq[i]);
-    $(`[data-chop-out="${e.id}"]`).textContent = fmtMoney(Math.round(chop[i]));
+    $(`[data-chop-out="${e.id}"]`).textContent = fmtMoney(chop[i]);
   });
-  $('#icmFoot').innerHTML = `<tr><td>Total</td><td class="money">${fmtChips(chipsTot)}</td><td class="money rounded">${fmtMoney(sum(eq))}</td><td class="money">${fmtMoney(Math.round(sum(chop)))}</td></tr>`;
+  // Colonne Deal : suit l'ICM tant qu'on ne l'a pas modifiée à la main (ou si les joueurs restants changent)
+  if (!dealTouched || dealIds !== ids.join()) {
+    const rec = S.deal && S.deal.amounts;   // un deal déjà enregistré entre ces mêmes joueurs : on le réaffiche
+    if (rec && ids.length === Object.keys(rec).length && ids.every(id => rec[id] != null)) {
+      dealIn = { ...rec }; dealIds = ids.join(); dealTouched = true; writeDealInputs(); updateDealTotals();
+    } else fillDeal('icm');
+  } else { writeDealInputs(); updateDealTotals(); }
   $('#icmInfo').textContent = `Partage des ${act.length} gains restants (${fmtMoney(total)}). Saisissez les tapis réels de chaque joueur.`;
+}
+
+/* Colonne « Deal » : montants négociés (en centimes) */
+let dealIn = {}, dealTouched = false, dealIds = '';
+function fillDeal(method) {
+  if (!lastIcm) return;
+  dealIn = {}; lastIcm.ids.forEach((id, i) => { dealIn[id] = lastIcm[method][i]; });
+  dealIds = lastIcm.ids.join(); dealTouched = false;
+  writeDealInputs(); updateDealTotals();
+}
+function writeDealInputs() {
+  lastIcm.ids.forEach(id => { const el = $(`[data-deal-in="${id}"]`); if (el && el !== document.activeElement) el.value = (dealIn[id] || 0) / 100; });
+}
+function updateDealTotals() {
+  if (!lastIcm) return;
+  const chipsTot = sum(lastIcm.ids.map(id => icmStacks[id] || 0));
+  const dealTot = sum(lastIcm.ids.map(id => dealIn[id] || 0)), diff = lastIcm.total - dealTot;
+  $('#icmFoot').innerHTML = `<tr><td>Total</td><td class="chips-tot">${fmtChips(chipsTot)}</td><td class="money rounded">${fmtMoney(sum(lastIcm.icm))}</td>
+    <td class="money">${fmtMoney(sum(lastIcm.chop))}</td><td class="money ${diff ? 'ko' : 'ok'}">${fmtMoney(dealTot)}</td></tr>`;
+  renderDeal();
+}
+function dealMethod() {   // le deal correspond-il exactement à l'ICM ou au chip chop ?
+  const same = m => lastIcm.ids.every((id, i) => dealIn[id] === lastIcm[m][i]);
+  return same('icm') ? 'icm' : same('chop') ? 'chop' : 'custom';
+}
+
+/* Deal : les joueurs restants se partagent les gains (ICM ou chip chop).
+   Une fois enregistré, chacun touche son montant du deal quelle que soit sa place finale
+   (on peut finir le tournoi pour le titre et les points de saison). */
+const DEAL_NAMES = { icm: 'ICM', chop: 'chip chop', custom: 'négocié' };
+function renderDeal() {
+  const wrap = $('#dealWrap'); if (!wrap) return;
+  const name = id => { const e = S.entrants.find(x => x.id === id); return e ? e.name : '?'; };
+  let html = '';
+  if (S.deal) {
+    const rows = Object.entries(S.deal.amounts).sort((a, b) => b[1] - a[1])
+      .map(([id, c]) => `<span><b>${esc(name(id))}</b> ${fmtMoney(c)}</span>`).join('');
+    const ended = S.deal.ended;
+    html += `<div class="notice deal-notice">🤝 <b>Deal ${DEAL_NAMES[S.deal.method] || ''} enregistré</b> à ${new Date(S.deal.at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}.
+      ${ended ? 'Le tournoi s\'est terminé sur ce deal : classement final selon les tapis.'
+        : 'Le tournoi continue pour le titre et les points de saison. Chacun touche ce montant, quelle que soit sa place finale.'}
+      <div class="deal-list">${rows}</div>
+      ${ended || !S.deal.stacks ? '' : '<button class="btn small-btn primary" id="btnDealEnd">🏁 Terminer le tournoi (classement aux tapis)</button> '}
+      <button class="btn small-btn" id="btnDealCancel">Annuler le deal</button></div>`;
+  }
+  if (lastIcm && lastIcm.total > 0) {
+    const diff = lastIcm.total - sum(lastIcm.ids.map(id => dealIn[id] || 0));
+    const status = diff === 0 ? `<span class="ok">✓ Le total fait bien ${fmtMoney(lastIcm.total)}</span>`
+      : `<span class="ko">${diff > 0 ? `Il manque ${fmtMoney(diff)}` : `${fmtMoney(-diff)} de trop`} : le total doit faire ${fmtMoney(lastIcm.total)}</span>`;
+    html += `<div class="deal-actions">
+      <button class="btn small-btn" data-fill="icm">Remplir avec l'ICM</button>
+      <button class="btn small-btn" data-fill="chop">Remplir avec le chip chop</button>
+      <span class="deal-status">${status}</span>
+      <div class="spacer"></div>
+      <button class="btn primary" data-deal="record" ${diff ? 'disabled' : ''}>🤝 ${S.deal ? 'Remplacer le deal' : 'Enregistrer le deal'}</button></div>`;
+  }
+  wrap.innerHTML = html;
+}
+function recordDeal() {
+  if (!lastIcm) return;
+  if (sum(lastIcm.ids.map(id => dealIn[id] || 0)) !== lastIcm.total) return toast(`Le total du deal doit faire ${fmtMoney(lastIcm.total)}`);
+  const method = dealMethod(), amounts = {};
+  lastIcm.ids.forEach(id => { amounts[id] = dealIn[id] || 0; });
+  const name = id => S.entrants.find(x => x.id === id).name;
+  const lines = lastIcm.ids.map(id => `• ${name(id)} : ${fmtMoney(amounts[id])}`).join('\n');
+  if (!confirm(`Enregistrer ce deal (${DEAL_NAMES[method]}) ?\n\n${lines}\n\nCes montants remplacent les gains des places restantes.`)) return;
+  checkpoint(`Deal ${DEAL_NAMES[method]}`);
+  const stacks = {}; lastIcm.ids.forEach(id => { stacks[id] = icmStacks[id] || 0; });
+  S.deal = { at: Date.now(), method, amounts, stacks };
+  save(); refreshData(); renderDeal();
+  // Que fait-on ensuite ? (le plus courant : le deal termine le tournoi)
+  const order = lastIcm.ids.slice().sort((a, b) => stacks[b] - stacks[a]);
+  const preview = order.map((id, i) => `${name(id)} ${i + 1}${i ? 'e' : 'er'}`).join(', ');
+  chooseModal('🤝 Deal enregistré', 'Que fait-on maintenant ?', [
+    { id: 'end', label: '🏁 Terminer le tournoi', desc: `Classement selon les tapis : ${preview}` },
+    { id: 'go', label: 'Continuer pour le titre', desc: 'Les joueurs finissent le tournoi pour le trophée et les points de saison ; l\'argent du deal ne change plus' },
+  ], c => { if (c === 'end') endTournamentByDeal(); else toast('🤝 Deal enregistré : le tournoi continue pour le titre'); });
+}
+
+/* Fin du tournoi sur un deal : classement selon les tapis (on demande en cas d'égalité) */
+function endTournamentByDeal() {
+  const d = S.deal; if (!d || !d.stacks) return;
+  const ids = active().map(e => e.id).filter(id => d.stacks[id] != null);
+  const name = id => S.entrants.find(x => x.id === id).name;
+  const groups = [];   // joueurs regroupés par tapis, du plus gros au plus petit
+  ids.slice().sort((a, b) => d.stacks[b] - d.stacks[a]).forEach(id => {
+    const g = groups[groups.length - 1];
+    if (g && d.stacks[g[0]] === d.stacks[id]) g.push(id); else groups.push([id]);
+  });
+  const order = [];
+  const next = () => {
+    while (groups.length && groups[0].length === 1) order.push(groups.shift()[0]);
+    if (!groups.length) return finish();
+    const g = groups[0];
+    chooseModal('Égalité de tapis', `${g.map(name).join(', ')} ont le même tapis (${fmtChips(d.stacks[g[0]])}). Qui est devant ?`,
+      g.map(id => ({ id, label: name(id) })), pick => { order.push(pick); g.splice(g.indexOf(pick), 1); next(); });
+  };
+  const finish = () => {
+    checkpoint('Fin du tournoi sur un deal');
+    S.clock.running = false;
+    // On élimine du dernier au 2e : le 1er reste seul en jeu
+    order.slice(1).reverse().forEach(id => {
+      const e = S.entrants.find(x => x.id === id);
+      e.eliminated = true; e.elimOrder = ++S.elimSeq; e.table = null; e.seat = null;
+    });
+    d.ended = true; d.endedIds = order.slice(1);
+    save(); refreshData(); renderDeal(); renderClock(); updateWakeLock(); scheduleClockSounds();
+    toast(`🏁 Tournoi terminé : 🏆 ${name(order[0])}`);
+  };
+  next();
 }
 
 /* =========================================================
@@ -1541,7 +1775,6 @@ const F1 = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
 function readSeasons() { try { return JSON.parse(localStorage.getItem(KEY_SEASONS)) || []; } catch (e) { return []; } }
 function writeSeasons(list) { if (DISPLAY) return; try { localStorage.setItem(KEY_SEASONS, JSON.stringify(list)); } catch (e) { } }
 let currentSeasonId = (() => { try { return localStorage.getItem('chipclock.season.current') || ''; } catch (e) { return ''; } })();
-let openPlayerKey = null;
 const defaultScoring = () => ({ mode: 'linear', custom: '', participation: 0, ko: 0, itm: 0 });
 
 function basePoints(sc, place, N) {
@@ -1564,7 +1797,7 @@ function seasonStandings(season) {
       const p = players[key] = players[key] || { key, name: e.name, points: 0, played: 0, wins: 0, itm: 0, gains: 0, kos: 0, best: Infinity, sumPlace: 0, history: [] };
       const place = pm[e.id];
       const kos = bs ? bs.kos[e.id] : 0;
-      const prize = place <= fin.length ? fin[place - 1] : 0;
+      const prize = prizeOf(e, place, fin, t);
       const bountyCash = bs ? Math.round(bs.cash[e.id] * 100) : 0;
       const itm = place <= t.payout.places;
       const pts = basePoints(sc, place, N) + sc.participation + sc.ko * kos + (itm ? sc.itm : 0);
@@ -1601,13 +1834,10 @@ function renderSeason() {
     + (tournaments.length > done.length ? ` · ${tournaments.length - done.length} en cours (non comptés)` : '');
   $('#standingsBody').innerHTML = list.map((p, i) => {
     const medal = ['🥇', '🥈', '🥉'][i] || (i + 1);
-    const hist = openPlayerKey === p.key ? `<tr class="hist-row"><td colspan="9"><div class="hist">${p.history.slice().reverse().map(h => `
-      <div><span>${new Date(h.date).toLocaleDateString('fr-FR')}</span><b>${esc(h.tname)}</b><span>${h.place === 1 ? '🏆 ' : ''}${h.place}e / ${h.N}</span>
-      <span>${h.pts} pts</span><span>${h.gains ? fmtMoney(h.gains) : '—'}</span>${h.kos ? `<span>${h.kos} KO</span>` : '<span></span>'}</div>`).join('')}</div></td></tr>` : '';
-    return `<tr class="st-row ${openPlayerKey === p.key ? 'open' : ''}" data-key="${esc(p.key)}" title="Voir l'historique">
+    return `<tr class="st-row" data-key="${esc(p.key)}" title="Voir la fiche de ${esc(p.name)}">
       <td class="num">${medal}</td><td><b>${esc(p.name)}</b></td><td class="right pts">${p.points}</td><td class="right">${p.played}</td>
       <td class="right">${p.wins}</td><td class="right">${p.itm}</td><td class="money">${fmtMoney(p.gains)}</td><td class="right">${p.kos}</td>
-      <td class="right">${p.best}e · moy. ${(p.sumPlace / p.played).toFixed(1).replace('.', ',')}</td></tr>${hist}`;
+      <td class="right">${p.best}e · moy. ${(p.sumPlace / p.played).toFixed(1).replace('.', ',')}</td></tr>`;
   }).join('') || `<tr><td colspan="9" class="empty">Aucun tournoi terminé dans cette saison pour l'instant.<br>Un tournoi compte dès qu'il a un vainqueur.</td></tr>`;
 
   const all = readIndex().sort((a, b) => b.createdAt - a.createdAt);
@@ -1629,7 +1859,7 @@ function updateSeason(fn) {
 }
 function bindSeasonEvents() {
   $('#btnSeason').addEventListener('click', () => { save(); showTab(activeTab === 'saison' ? 'tournoi' : 'saison'); });
-  $('#seasonSelect').addEventListener('change', e => { currentSeasonId = e.target.value; openPlayerKey = null; try { localStorage.setItem('chipclock.season.current', currentSeasonId); } catch (er) { } renderSeason(); });
+  $('#seasonSelect').addEventListener('change', e => { currentSeasonId = e.target.value; try { localStorage.setItem('chipclock.season.current', currentSeasonId); } catch (er) { } renderSeason(); });
   $('#btnSeasonNew').addEventListener('click', () => {
     const name = prompt('Nom de la nouvelle saison :', `Saison ${new Date().getFullYear()}`);
     if (!name || !name.trim()) return;
@@ -1662,9 +1892,129 @@ function bindSeasonEvents() {
   });
   $('#standingsBody').addEventListener('click', e => {
     const r = e.target.closest('.st-row'); if (!r) return;
-    openPlayerKey = openPlayerKey === r.dataset.key ? null : r.dataset.key;
-    renderSeason();
+    openPlayerProfile(r.dataset.key, currentSeasonId);
   });
+}
+
+/* =========================================================
+   Fiche joueur : statistiques sur tous les tournois terminés
+   (clé du joueur = son identifiant mémorisé, ou son nom pour les très anciens tournois)
+   ========================================================= */
+const playerKey = e => e.pid || e.name.toLowerCase();
+function playerStats(key, seasonId = '') {
+  const list = allTournaments().filter(t => !seasonId || t.seasonId === seasonId);
+  const res = { name: '', played: 0, live: 0, wins: 0, podiums: 0, itm: 0, finals: 0, sumPlace: 0, best: Infinity,
+    spent: 0, won: 0, biggest: 0, rebuys: 0, withRebuy: 0, addons: 0, kos: 0, busted: 0, victims: {}, killers: {}, history: [] };
+  list.forEach(t => {
+    const e = t.entrants.find(x => playerKey(x) === key);
+    if (!e) return;
+    res.name = res.name || e.name;
+    if (!isFinished(t)) { res.live++; return; }
+    const pm = placesMap(t), place = pm[e.id], N = t.entrants.length, p = t.payout;
+    const fin = payoutCalc(t).final;
+    const bs = bountyOn(t) ? bountyState(t) : null;
+    const prize = prizeOf(e, place, fin, t) + (bs ? Math.round(bs.cash[e.id] * 100) : 0);
+    const spent = Math.round((p.buyin + e.rebuys * p.rebuyCost + e.addons * p.addonCost) * 100);
+    const nameOf = id => { const x = t.entrants.find(y => y.id === id); return x ? x.name : null; };
+    res.played++; res.sumPlace += place; res.best = Math.min(res.best, place);
+    if (place === 1) res.wins++;
+    if (place <= 3) res.podiums++;
+    if (prize > 0 || place <= p.places) res.itm++;
+    if (place <= Math.min(t.table.finalTable, N)) res.finals++;
+    res.spent += spent; res.won += prize; res.biggest = Math.max(res.biggest, prize);
+    res.rebuys += e.rebuys; res.addons += e.addons; if (e.rebuys) res.withRebuy++;
+    (t.kos || []).forEach(k => {
+      if (k.by === e.id) { res.kos++; const n = nameOf(k.victim); if (n) res.victims[n] = (res.victims[n] || 0) + 1; }
+      if (k.victim === e.id && k.type === 'elim') { res.busted++; const n = nameOf(k.by); if (n) res.killers[n] = (res.killers[n] || 0) + 1; }
+    });
+    res.history.push({ id: t.id, name: t.name, date: t.createdAt, place, N, rebuys: e.rebuys, addons: e.addons, spent, prize, itm: prize > 0 || place <= p.places });
+  });
+  res.history.sort((a, b) => b.date - a.date);
+  // Série en cours (à partir du tournoi le plus récent)
+  const h = res.history;
+  let streak = 0; const itmNow = h.length && h[0].itm;
+  for (const x of h) { if (x.itm === itmNow) streak++; else break; }
+  res.streak = h.length ? { n: streak, itm: itmNow } : null;
+  const top = o => { const e = Object.entries(o).sort((a, b) => b[1] - a[1])[0]; return e ? { name: e[0], n: e[1] } : null; };
+  res.victim = top(res.victims); res.killer = top(res.killers);
+  return res;
+}
+
+let profileKey = null, profileSeason = '';
+function openPlayerProfile(key, seasonId = '') {
+  profileKey = key; profileSeason = seasonId;
+  let ov = $('#profileOv');
+  if (!ov) {
+    ov = document.createElement('div'); ov.id = 'profileOv'; ov.className = 'modal-ov';
+    ov.addEventListener('click', e => {
+      if (e.target === ov || e.target.closest('[data-close]')) return closePlayerProfile();
+      const o = e.target.closest('[data-open-t]');
+      if (o) { const s = o.dataset.openT === S.id ? S : readTournament(o.dataset.openT); if (s) { closePlayerProfile(); openTournament(s); } }
+    });
+    ov.addEventListener('change', e => { if (e.target.id === 'profileSeason') { profileSeason = e.target.value; renderPlayerProfile(); } });
+    document.body.appendChild(ov);
+  }
+  renderPlayerProfile();
+}
+function closePlayerProfile() { const ov = $('#profileOv'); if (ov) ov.remove(); profileKey = null; }
+function renderPlayerProfile() {
+  const ov = $('#profileOv'); if (!ov) return;
+  const st = playerStats(profileKey, profileSeason);
+  const dbp = DB.find(p => p.id === profileKey);
+  const name = (dbp && dbp.name) || st.name || '?';
+  const seasons = readSeasons();
+  const pct = (a, b) => (b ? Math.round((a / b) * 100) + ' %' : '—');
+  const net = st.won - st.spent;
+  const card = (k, v, cls = '') => `<div class="pf-stat ${cls}"><div class="v">${v}</div><div class="k">${k}</div></div>`;
+  const ord = n => `${n}${n === 1 ? 'er' : 'e'}`;
+  const form = st.history.slice(0, 5).map(x => `<span class="pf-form ${x.place === 1 ? 'win' : x.itm ? 'itm' : ''}" title="${esc(x.name)}">${x.place}</span>`).join('');
+  const body = !st.played ? `<div class="notice">${st.live ? `${st.live} tournoi${st.live > 1 ? 's' : ''} en cours : les statistiques apparaîtront quand ${st.live > 1 ? 'ils seront terminés' : 'il sera terminé'}.` : 'Aucun tournoi terminé pour ce joueur' + (profileSeason ? ' dans cette saison.' : '.')}</div>` : `
+    <h4>Résultats</h4>
+    <div class="pf-grid">
+      ${card('Tournois', st.played)}
+      ${card('🏆 Victoires', st.wins, st.wins ? 'gold' : '')}
+      ${card('Podiums', st.podiums)}
+      ${card('Places payées', `${st.itm} <small>${pct(st.itm, st.played)}</small>`)}
+      ${card('Tables finales', st.finals)}
+      ${card('Place moyenne', (st.sumPlace / st.played).toFixed(1).replace('.', ','))}
+      ${card('Meilleure place', ord(st.best))}
+    </div>
+    <h4>Argent</h4>
+    <div class="pf-grid">
+      ${card('Misé', fmtMoney(st.spent))}
+      ${card('Gagné', fmtMoney(st.won))}
+      ${card('Bilan', (net > 0 ? '+' : net < 0 ? '−' : '') + fmtMoney(Math.abs(net)), net > 0 ? 'pos' : net < 0 ? 'neg' : '')}
+      ${card('ROI', st.spent ? (net > 0 ? '+' : '') + Math.round((net / st.spent) * 100) + ' %' : '—', net > 0 ? 'pos' : net < 0 ? 'neg' : '')}
+      ${card('Plus gros gain', st.biggest ? fmtMoney(st.biggest) : '—')}
+    </div>
+    <h4>Recaves & addons</h4>
+    <div class="pf-grid">
+      ${card('Recaves', st.rebuys)}
+      ${card('Par tournoi', (st.rebuys / st.played).toFixed(1).replace('.', ','))}
+      ${card('Tournois avec recave', pct(st.withRebuy, st.played))}
+      ${card('Addons', st.addons)}
+    </div>
+    <h4>Éliminations</h4>
+    <div class="pf-grid">
+      ${card('KO réalisés', st.kos)}
+      ${card('Éliminé', `${st.busted} fois`)}
+      ${card('Victime préférée', st.victim ? `${esc(st.victim.name)} <small>×${st.victim.n}</small>` : '—', 'wide')}
+      ${card('Bête noire', st.killer ? `${esc(st.killer.name)} <small>×${st.killer.n}</small>` : '—', 'wide')}
+    </div>
+    <h4>Forme</h4>
+    <div class="pf-formrow"><span class="muted">5 derniers :</span> ${form}
+      ${st.streak && st.streak.n >= 2 ? `<span class="pf-streak">${st.streak.itm ? '🔥' : '🧊'} ${st.streak.n} tournois de suite ${st.streak.itm ? 'dans l\'argent' : 'hors de l\'argent'}</span>` : ''}</div>
+    <div class="table-wrap pf-hist"><table class="grid"><thead><tr><th>Date</th><th>Tournoi</th><th class="right">Place</th><th class="right">Recaves</th><th class="right">Misé</th><th class="right">Gagné</th></tr></thead><tbody>
+      ${st.history.map(x => `<tr data-open-t="${x.id}" title="Ouvrir ce tournoi"><td>${new Date(x.date).toLocaleDateString('fr-FR')}</td><td><b>${esc(x.name)}</b></td>
+        <td class="right">${x.place === 1 ? '🏆 ' : ''}${x.place} / ${x.N}</td><td class="right">${x.rebuys || '—'}</td><td class="right">${fmtMoney(x.spent)}</td>
+        <td class="right ${x.prize ? 'pos' : ''}">${x.prize ? fmtMoney(x.prize) : '—'}</td></tr>`).join('')}
+    </tbody></table></div>
+    ${st.live ? `<p class="help">${st.live} tournoi${st.live > 1 ? 's' : ''} en cours non compté${st.live > 1 ? 's' : ''}.</p>` : ''}`;
+  ov.innerHTML = `<div class="modal profile" role="dialog" aria-modal="true">
+    <div class="pf-head"><div class="pf-avatar">${esc(initials(name))}</div><h3>${esc(name)}</h3>
+      <select id="profileSeason"><option value="">Toutes saisons</option>${seasons.map(s => `<option value="${s.id}" ${s.id === profileSeason ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
+      <button class="ibtn" data-close title="Fermer (Échap)">✕</button></div>
+    ${body}</div>`;
 }
 
 /* =========================================================
@@ -1727,7 +2077,9 @@ function bindEvents() {
     inputCheckpoint(el);
     let v = el.type === 'checkbox' ? el.checked : el.dataset.type === 'text' ? el.value : Math.max(0, num(el.value));
     if (path.startsWith('table.')) v = Math.max(2, Math.round(v));
+    if (path === 'settings.rebuyUntil') v = Math.round(v);
     setPath(path, v);
+    if (path === 'settings.rebuyUntil') renderPlayers();
     if (path === 'settings.antes' || path === 'settings.anteFrom') {
       if (path === 'settings.anteFrom') S.settings.anteFrom = Math.max(1, Math.round(v) || 1);
       if (S.settings.antes) applyAnteFrom();
@@ -1795,8 +2147,7 @@ function bindEvents() {
     const b = e.target.closest('[data-act="elim"]'); if (!b) return;
     const ent = S.entrants.find(x => x.id === b.dataset.id);
     if (!ent) return;
-    if (bountyOn()) requestEliminate(ent);
-    else if (confirm(`Éliminer ${ent.name} ?`)) eliminate(ent);
+    requestEliminate(ent);   // la fenêtre « Qui l'a éliminé ? » sert aussi de confirmation (bouton Annuler)
   });
 
   // ----- Mes tournois
@@ -1830,6 +2181,7 @@ function bindEvents() {
     const el = e.target, f = el.dataset.sfield; if (!f) return;
     const tr = el.closest('tr'), it = S.structure.find(x => x.id === tr.dataset.id); if (!it) return;
     inputCheckpoint(el);
+    if (f === 'note') { it.note = el.value.trim(); renderBoard(); save(); return; }
     let v = Math.max(0, num(el.value));
     if (f === 'min') {
       v = Math.max(1, v);
@@ -1885,6 +2237,7 @@ function bindEvents() {
     const b = e.target.closest('[data-db]'); if (!b) return;
     const p = DB.find(x => x.id === b.dataset.id); if (!p) return;
     if (b.dataset.db === 'reg') register(p);
+    if (b.dataset.db === 'ren') renamePlayer(p);
     if (b.dataset.db === 'del' && confirm(`Retirer ${p.name} de la liste des joueurs mémorisés ?`)) {
       DB = DB.filter(x => x.id !== p.id); saveDB(); renderPlayers();
     }
@@ -1928,14 +2281,8 @@ function bindEvents() {
   $('#btnBalance').addEventListener('click', balanceTables);
 
   // ----- Payouts
-  $('#placesInput').addEventListener('change', e => {
-    const n = Math.max(1, Math.min(50, Math.round(num(e.target.value, 1))));
-    e.target.value = n;
-    if (n === S.payout.places) return;
-    checkpoint('Nombre de places payées');
-    S.payout.places = n; S.payout.percents = presetPercents(n);
-    save(); renderPayoutTable(); renderBoard();
-  });
+  $('#placesInput').addEventListener('change', e => setPlaces(num(e.target.value, 1)));
+  $('#placesHint').addEventListener('click', e => { const b = e.target.closest('#btnPlacesSug'); if (b) { setPlaces(+b.dataset.n); toast(`${b.dataset.n} places payées`); } });
   $('#payoutBody').addEventListener('input', e => {
     const i = e.target.dataset.pct; if (i === undefined) return;
     inputCheckpoint(e.target);
@@ -1962,8 +2309,24 @@ function bindEvents() {
 
   // ----- Mode expert, ICM, saisons
   $('#expertToggle').addEventListener('change', e => setExpert(e.target.checked));
-  $('#icmBody').addEventListener('input', e => { if (e.target.dataset.icm !== undefined) { icmStacks[e.target.dataset.icm] = Math.max(0, num(e.target.value)); updateIcm(); } });
+  $('#icmBody').addEventListener('input', e => {
+    const d = e.target.dataset;
+    if (d.icm !== undefined) { icmStacks[d.icm] = Math.max(0, num(e.target.value)); updateIcm(); }
+    if (d.dealIn !== undefined) { dealIn[d.dealIn] = Math.round(Math.max(0, num(e.target.value)) * 100); dealTouched = true; updateDealTotals(); }
+  });
   $('#btnIcmReset').addEventListener('click', () => { icmStacks = {}; renderIcm(); });
+  $('#dealWrap').addEventListener('click', e => {
+    if (e.target.closest('[data-deal]')) return recordDeal();
+    const f = e.target.closest('[data-fill]');
+    if (f) return fillDeal(f.dataset.fill);
+    if (e.target.closest('#btnDealCancel') && confirm('Annuler le deal ? Les gains reviennent à la répartition normale par place.')) {
+      checkpoint('Annulation du deal');
+      // Si le deal avait terminé le tournoi, les joueurs classés aux tapis reviennent en jeu
+      (S.deal.endedIds || []).forEach(id => { const e = S.entrants.find(x => x.id === id); if (e) { e.eliminated = false; e.elimOrder = null; if (seatingExists()) seatPlayer(e); } });
+      S.deal = null; save(); refreshData(); renderDeal(); renderIcm(); toast('Deal annulé');
+    }
+    if (e.target.closest('#btnDealEnd')) endTournamentByDeal();
+  });
   bindSeasonEvents();
 
   window.addEventListener('beforeunload', save);
@@ -2018,6 +2381,12 @@ function initSettings() {
   $('#settingsOv').addEventListener('click', e => { if (e.target.id === 'settingsOv') closeSettings(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#settingsOv').hidden) closeSettings(); });
   $('#voiceToggle').addEventListener('change', e => { setVoice(e.target.checked); if (voiceOn) speak('Annonce vocale activée'); });
+  // Fiche joueur : Échap pour fermer, clic sur un nom pour l'ouvrir (partout dans l'appli)
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#profileOv') && !$('.modal-ov:not(#profileOv)')) { e.stopPropagation(); closePlayerProfile(); } }, true);
+  document.addEventListener('click', e => {
+    const p = e.target.closest('[data-profile]');
+    if (p && !e.target.closest('button')) { e.preventDefault(); openPlayerProfile(p.dataset.profile, p.dataset.season || ''); }
+  });
 }
 
 /* Menu auto-masqué en plein écran */

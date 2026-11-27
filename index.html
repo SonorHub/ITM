@@ -8,7 +8,9 @@
 <script>/* Applique le thème choisi avant l'affichage (évite un flash de couleur) */
 try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.documentElement.dataset.theme = 'emerald'; } catch (e) {}</script>
 <link rel="stylesheet" href="fonts/fonts.css">
-<link rel="stylesheet" href="styles.css">
+<!-- ?v= : numéro de version, à augmenter à chaque modification pour que les navigateurs rechargent les fichiers -->
+<link rel="stylesheet" href="styles.css?v=5">
+<meta http-equiv="Cache-Control" content="no-cache">
 </head>
 <body>
 
@@ -23,7 +25,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
     <button data-tab="tournoi" class="active"><span class="ico">◷</span>Horloge</button>
     <button data-tab="structure"><span class="ico">≡</span>Structure</button>
     <button data-tab="joueurs"><span class="ico">♣</span>Joueurs &amp; tables</button>
-    <button data-tab="payouts"><span class="ico">♦</span>Gains</button>
+    <button data-tab="payouts"><span class="ico">♦</span>Payout</button>
   </nav>
   <div class="top-actions">
     <button class="btn ghost icon-btn" id="btnUndo" title="Annuler (Ctrl+Z)" disabled>↶</button>
@@ -86,14 +88,14 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
         </div>
       </div>
 
-      <!-- Colonne gauche : jetons + gains -->
+      <!-- Colonne gauche : jetons + classement -->
       <div class="b-left">
         <div class="chips">
           <div class="chip"><div class="chip-in"><span class="chip-k">Joueurs</span><b id="infoPlayers">0/0</b></div></div>
           <div class="chip chip-b"><div class="chip-in"><span class="chip-k">Tapis moyen</span><b id="infoAvg">—</b><small id="infoAvgBB"></small></div></div>
           <div class="chip chip-c"><div class="chip-in"><span class="chip-k">Prizepool</span><b id="infoPool">0 €</b><small id="infoExtra"></small></div></div>
         </div>
-        <div class="card-panel grow"><h3>Gains</h3><div id="boardPayouts" class="scroll"></div></div>
+        <div class="card-panel grow"><h3>Classement</h3><div id="boardRank" class="scroll"></div></div>
       </div>
 
       <!-- Centre : la table -->
@@ -111,6 +113,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
                   <div class="ante" id="curAnte"></div>
                 </div>
                 <div class="next" id="nextLevel"></div>
+                <div class="rebuy-tag" id="rebuyTag"></div>
               </div>
             </div>
             <div id="boardSeats"></div>
@@ -135,10 +138,10 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
         </div>
       </div>
 
-      <!-- Colonne droite : niveaux + classement -->
+      <!-- Colonne droite : niveaux + payout -->
       <div class="b-right">
         <div class="card-panel half"><h3>Niveaux</h3><div id="boardStruct" class="scroll"></div></div>
-        <div class="card-panel half"><h3>Classement</h3><div id="boardRank" class="scroll"></div></div>
+        <div class="card-panel half"><h3>Payout</h3><div id="boardPayouts" class="scroll"></div></div>
       </div>
     </div>
   </section>
@@ -166,6 +169,13 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
             <div class="fmt-fields rebuy-only">
               <label>Prix<span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.rebuyCost"><i>€</i></span></label>
               <label>Jetons<input type="number" min="0" step="500" data-bind="settings.rebuyChips"></label>
+            </div>
+          </div>
+          <div class="fmt-row rebuy-only">
+            <span class="fmt-ico">⏱</span>
+            <div class="fmt-name"><b>Fin des recaves</b><small>0 = sans limite</small></div>
+            <div class="fmt-fields">
+              <label title="Dernier niveau où l'on peut recaver (la pause qui suit est comprise)">Jusqu'au niveau<input type="number" min="0" step="1" data-bind="settings.rebuyUntil"></label>
             </div>
           </div>
 
@@ -267,7 +277,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
         <h3>Joueurs enregistrés <span id="dbCount" class="pill"></span></h3>
         <input id="dbSearch" class="search" placeholder="Rechercher…">
         <ul id="dbList" class="dblist"></ul>
-        <p class="help">Chaque nouveau joueur est mémorisé pour les prochains tournois. Cliquez sur ＋ pour l'inscrire.</p>
+        <p class="help">Chaque nouveau joueur est mémorisé pour les prochains tournois. Cliquez sur ＋ pour l'inscrire, sur ✎ pour corriger un nom ou fusionner deux doublons.</p>
       </aside>
 
       <div class="main-col">
@@ -292,10 +302,11 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
   <section id="tab-payouts" class="tab">
     <div class="split">
       <aside class="side">
-        <h2>Gains<small>Répartition du prizepool</small></h2>
+        <h2>Payout<small>Répartition du prizepool</small></h2>
         <div class="form">
           <label>Places payées<input type="number" id="placesInput" min="1" max="50"></label>
         </div>
+        <div id="placesHint" class="places-hint"></div>
         <p class="help">Buy-in, recaves, addon, bounty et frais se règlent dans l'onglet <b>Structure</b>.</p>
 
         <h3 class="expert-only">Mode expert</h3>
@@ -332,14 +343,15 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
           <div class="spacer"></div>
           <button class="btn small-btn" id="btnIcmReset" title="Remet le tapis moyen pour tout le monde">Réinitialiser les tapis</button>
         </div>
-        <p class="help" style="margin:-4px 0 12px">L'ICM répartit les gains restants selon la valeur réelle des tapis (un gros tapis ne vaut pas proportionnellement plus d'argent). Le « chip chop » partage au prorata des jetons, pour comparer.</p>
+        <p class="help" style="margin:-4px 0 12px">L'ICM répartit les gains restants selon la valeur réelle des tapis (un gros tapis ne vaut pas proportionnellement plus d'argent). Le « chip chop » partage au prorata des jetons. La colonne <b>Deal</b> reprend l'ICM : modifiez les montants si les joueurs négocient autre chose.</p>
         <div class="table-wrap">
-          <table class="grid payout-table">
-            <thead><tr><th>Joueur</th><th>Tapis</th><th class="right">Part ICM</th><th class="right">Chip chop</th></tr></thead>
+          <table class="grid payout-table icm-table">
+            <thead><tr><th>Joueur</th><th>Tapis</th><th class="right">Part ICM</th><th class="right">Chip chop</th><th class="right">Deal</th></tr></thead>
             <tbody id="icmBody"></tbody>
             <tfoot id="icmFoot"></tfoot>
           </table>
         </div>
+        <div id="dealWrap"></div>
       </div>
     </div>
   </section>
@@ -442,6 +454,6 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
 <button class="tv-full" id="tvFull" title="Plein écran">⛶ Plein écran</button>
 <div class="fs-hint">Bougez la souris pour afficher le menu · Échap pour quitter le plein écran</div>
 <div id="toast" class="toast"></div>
-<script src="app.js"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>
