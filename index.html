@@ -9,35 +9,49 @@
 try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.documentElement.dataset.theme = 'emerald'; } catch (e) {}</script>
 <link rel="stylesheet" href="fonts/fonts.css">
 <!-- ?v= : numéro de version, à augmenter à chaque modification pour que les navigateurs rechargent les fichiers -->
-<link rel="stylesheet" href="styles.css?v=7">
+<link rel="stylesheet" href="styles.css?v=20">
 <meta http-equiv="Cache-Control" content="no-cache">
 </head>
 <body>
 
 <header class="topbar">
   <div class="top-left">
-    <a class="brand" href="#" id="brandLink" title="Mes tournois">
+    <a class="brand" href="#" id="brandLink" title="Accueil">
       <img src="logo.svg" alt="" class="brand-logo">
       <span class="wordmark wm-card"><span class="q-black">Q</span><span class="q-red">Qlock</span></span>
     </a>
+    <button class="btn ghost back-club" id="btnBackClub" title="Retour au club (l'horloge continue de tourner)">←<span class="lbl"> Club</span></button>
   </div>
-  <nav class="tabs">
+  <!-- Niveau « Club » (hors tournoi) -->
+  <nav class="tabs club-tabs">
+    <button data-tab="home"><span class="ico">⌂</span>Accueil</button>
+    <button data-tab="lobby"><span class="ico">♠</span>Tournois</button>
+    <button data-tab="club-players"><span class="ico">♣</span>Joueurs</button>
+    <button data-tab="saison"><span class="ico">♛</span>Saisons</button>
+    <button data-tab="templates"><span class="ico">≡</span>Modèles</button>
+  </nav>
+  <!-- Niveau « Tournoi » -->
+  <nav class="tabs t-tabs">
     <button data-tab="tournoi" class="active"><span class="ico">◷</span>Horloge</button>
     <button data-tab="structure"><span class="ico">≡</span>Structure</button>
     <button data-tab="joueurs"><span class="ico">♣</span>Joueurs &amp; tables</button>
     <button data-tab="payouts"><span class="ico">♦</span>Payout</button>
   </nav>
   <div class="top-actions">
-    <button class="btn ghost icon-btn" id="btnUndo" title="Annuler (Ctrl+Z)" disabled>↶</button>
-    <button class="btn ghost icon-btn" id="btnRedo" title="Rétablir (Ctrl+Y)" disabled>↷</button>
+    <button class="btn ghost icon-btn t-only" id="btnUndo" title="Annuler (Ctrl+Z)" disabled>↶</button>
+    <button class="btn ghost icon-btn t-only" id="btnRedo" title="Rétablir (Ctrl+Y)" disabled>↷</button>
     <button class="btn ghost icon-btn" id="btnSettings" title="Réglages : sons, voix, thème, mode expert">⚙</button>
-    <button class="btn ghost" id="btnSeason" title="Classement de saison">🏆<span class="lbl"> Saison</span></button>
-    <button class="btn ghost" id="btnLobby" title="Retrouver, ouvrir ou dupliquer vos tournois">📁<span class="lbl"> Mes tournois</span></button>
-    <button class="btn ghost" id="btnNew" title="Crée un nouveau tournoi avec la même structure et les mêmes réglages">＋<span class="lbl"> Nouveau</span></button>
+    <button class="btn primary club-only" id="btnNew" title="Créer un nouveau tournoi">＋<span class="lbl"> Nouveau tournoi</span></button>
   </div>
 </header>
 <div class="subbar">
-  <span class="subbar-side"></span>
+  <!-- Mini-horloge : reste visible sur Structure, Joueurs & tables et Payout -->
+  <span class="subbar-side mini-wrap">
+    <button class="mini-clock" id="miniClock" type="button" title="Revenir à l'horloge">
+      <span class="mc-level" id="mcLevel">Niveau 1</span><b class="mc-time" id="mcTime">--:--</b><span class="mc-blinds" id="mcBlinds"></span>
+    </button>
+    <button class="mini-play" id="mcPlay" type="button" title="Lecture / pause">▶</button>
+  </span>
   <input id="tournamentName" class="tname" data-bind="name" data-type="text" spellcheck="false" title="Cliquez pour renommer le tournoi">
   <span class="subbar-side right">
     <button class="btn small-btn tpl-save" id="btnTplSave" title="Enregistre tout le tournoi sauf les joueurs : format, niveaux, tables et répartition des gains">💾<span class="lbl"> Enregistrer comme modèle</span></button>
@@ -45,27 +59,59 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
 </div>
 
 <main>
-  <!-- ============ MES TOURNOIS ============ -->
+  <!-- ============ CLUB : ACCUEIL ============ -->
+  <section id="tab-home" class="tab">
+    <div class="lobby home">
+      <div id="homeHero" class="home-hero"></div>
+      <div id="homeClub" class="home-club"></div>
+    </div>
+  </section>
+
+  <!-- ============ CLUB : JOUEURS ============ -->
+  <section id="tab-club-players" class="tab">
+    <div class="lobby">
+      <div class="lobby-head">
+        <div>
+          <h2>Joueurs</h2>
+          <p class="muted">Tous les joueurs enregistrés et leur bilan (tournois terminés). Cliquez sur un joueur pour voir sa fiche complète.</p>
+        </div>
+        <div class="lobby-actions">
+          <input id="clubPlayerSearch" class="search" placeholder="Rechercher un joueur…">
+        </div>
+      </div>
+      <div id="clubPlayers"></div>
+    </div>
+  </section>
+
+  <!-- ============ CLUB : MODÈLES ============ -->
+  <section id="tab-templates" class="tab">
+    <div class="lobby">
+      <div class="lobby-head">
+        <div>
+          <h2>Modèles <span class="pill" id="tplCount"></span></h2>
+          <p class="muted">Un modèle garde tout le réglage d'un tournoi (format, niveaux, tables, payout) sans les joueurs, pour le relancer en un clic.</p>
+        </div>
+      </div>
+      <div id="tplList" class="tpl-list"></div>
+    </div>
+  </section>
+
+  <!-- ============ CLUB : TOURNOIS ============ -->
   <section id="tab-lobby" class="tab">
     <div class="lobby">
       <div class="lobby-head">
         <div>
-          <h2>Mes tournois</h2>
+          <h2>Tournois</h2>
           <p class="muted">Chaque tournoi est enregistré automatiquement dans ce navigateur. Ouvrez-le pour reprendre là où vous en étiez.</p>
         </div>
         <div class="lobby-actions">
           <input id="lobbySearch" class="search" placeholder="Rechercher un tournoi…">
           <button class="btn" id="btnImport" title="Charger un fichier .json exporté depuis QQlock">⬆ Importer</button>
           <button class="btn" id="btnExportAll" title="Sauvegarder tous les tournois dans un fichier">⬇ Tout exporter</button>
-          <button class="btn primary" id="btnLobbyNew">＋ Nouveau tournoi</button>
+          <button class="btn primary" id="btnLobbyNew" hidden>＋ Nouveau tournoi</button>
           <input type="file" id="importFile" accept=".json,application/json" hidden>
         </div>
       </div>
-      <div class="lobby-section">
-        <h3 class="lobby-sub">📋 Mes modèles <span class="pill" id="tplCount"></span></h3>
-        <div id="tplList" class="tpl-list"></div>
-      </div>
-      <h3 class="lobby-sub">♠ Mes tournois</h3>
       <div id="lobbyList" class="lobby-list"></div>
     </div>
   </section>
@@ -114,6 +160,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
                 </div>
                 <div class="next" id="nextLevel"></div>
                 <div class="rebuy-tag" id="rebuyTag"></div>
+                <div class="h4h" id="h4h"></div>
               </div>
             </div>
             <div id="boardSeats"></div>
@@ -132,6 +179,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
             <button class="ctl" id="btnNext" title="Niveau suivant (→)">⏭</button>
           </div>
           <div class="ctl-side">
+            <button class="ctl" id="btnH4h" title="Main par main (bulle) : horloge en pause, temps retiré à chaque tour">✋</button>
             <button class="ctl" id="btnTv" title="Ouvrir l'écran TV (fenêtre séparée pour les joueurs)">📺</button>
             <button class="ctl" id="btnFull" title="Plein écran (F)">⛶</button>
           </div>
@@ -188,18 +236,17 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
             </div>
           </div>
 
-          <div class="fmt-row">
-            <span class="fmt-ico">🎯</span>
+          <div class="fmt-row bounty-row">
+            <label class="fmt-switch"><input type="checkbox" id="bountyToggle"><span></span></label>
             <div class="fmt-name"><b>Bounty</b></div>
-            <div class="fmt-fields">
+            <div class="fmt-fields bounty-only">
               <label>Type
                 <select data-bind="payout.bountyMode" data-type="text">
-                  <option value="none">Aucun</option>
                   <option value="ko">Classique (KO)</option>
                   <option value="pko">Progressif (PKO)</option>
                 </select>
               </label>
-              <label class="bounty-only">Prime<span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.bounty"><i>€</i></span></label>
+              <label>Prime<span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.bounty"><i>€</i></span></label>
             </div>
           </div>
           <p class="help bounty-only">Inclus dans le buy-in et chaque recave (retiré du prizepool). <b>KO</b> : l'éliminateur empoche la prime. <b>PKO</b> : la moitié, l'autre moitié s'ajoute à sa tête. QQlock demande qui a éliminé qui.</p>
@@ -223,8 +270,26 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
           <div class="fmt-summary" id="fmtSummary"></div>
         </div>
 
+        <details class="gen-box assist-box" id="assistBox" open>
+          <summary>🪄 Assistant de structure <span class="muted">— combien de joueurs, combien de temps ?</span></summary>
+          <div class="form assist-form">
+            <label>Joueurs<input type="number" min="2" max="500" id="asPlayers"></label>
+            <label>Durée max (h)<input type="number" min="0.5" max="24" step="0.5" id="asHours"></label>
+            <label>Rythme
+              <select id="asPace">
+                <option value="turbo">Turbo (rapide)</option>
+                <option value="normal">Normal</option>
+                <option value="deep">Profond (plus de jeu)</option>
+              </select>
+            </label>
+          </div>
+          <div id="assistPreview" class="assist-preview"></div>
+          <button class="btn primary wide" id="btnAssist">🪄 Appliquer cette structure</button>
+          <p class="help">Le tapis de départ, les recaves, l'addon et les antes réglés plus haut sont pris en compte. Vous pouvez ensuite tout retoucher dans le tableau.</p>
+        </details>
+
         <details class="gen-box" id="genBox">
-          <summary>Générateur automatique <span class="muted">— créer une structure en un clic</span></summary>
+          <summary>Générateur manuel <span class="muted">— vous choisissez blindes et durées</span></summary>
           <div class="form">
             <label>Petite blinde initiale<input type="number" min="1" data-bind="settings.gen.sbStart"></label>
             <label>Durée d'un niveau (min)<input type="number" min="1" data-bind="settings.gen.minutes"></label>
@@ -445,6 +510,14 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
     </section>
 
     <section class="set-block">
+      <h4>Main par main (bulle)</h4>
+      <label class="set-line">Temps retiré à chaque tour complet
+        <select id="h4hMin"><option value="1">1 min</option><option value="2">2 min</option><option value="3">3 min</option></select>
+      </label>
+      <p class="help">L'horloge est en pause pendant le main par main. Le temps est retiré une seule fois par tour, quand toutes les tables ont fini leur main, sans jamais toucher au niveau suivant.</p>
+    </section>
+
+    <section class="set-block">
       <h4>Mode expert</h4>
       <label class="set-line"><span class="fmt-switch"><input type="checkbox" id="expertToggle"><span></span></span> Afficher les réglages avancés (prizepool forcé…)</label>
     </section>
@@ -454,6 +527,6 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
 <button class="tv-full" id="tvFull" title="Plein écran">⛶ Plein écran</button>
 <div class="fs-hint">Bougez la souris pour afficher le menu · Échap pour quitter le plein écran</div>
 <div id="toast" class="toast"></div>
-<script src="app.js?v=5"></script>
+<script src="app.js?v=18"></script>
 </body>
 </html>

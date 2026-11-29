@@ -97,8 +97,12 @@ h2, h3 { margin: 0; }
 .subbar { display: flex; justify-content: center; padding: 8px 18px 0; }
 .tname { background: transparent; border: 1px solid transparent; border-radius: 8px; text-align: center; font-family: var(--title); font-size: 18px; font-weight: 600; letter-spacing: 1px; padding: 4px 12px; width: min(520px, 90vw); color: var(--accent-2); }
 .tname:hover, .tname:focus { border-color: var(--line-2); outline: none; background: var(--panel); }
-body.in-lobby .tabs, body.in-lobby .subbar { visibility: hidden; }
-body.in-lobby #btnLobby { border-color: var(--accent); color: var(--accent-2); }
+/* Deux niveaux : « Club » (accueil, tournois, joueurs, saisons, modèles) et « Tournoi » (horloge, structure…) */
+body.in-club .t-tabs, body.in-club .subbar, body.in-club .t-only, body.in-club #btnBackClub { display: none !important; }
+body:not(.in-club) .club-tabs, body:not(.in-club) .club-only { display: none !important; }
+.top-left { gap: 12px; }
+.back-club { font-weight: 700; color: var(--accent-2); border-color: var(--line-2); white-space: nowrap; }
+.back-club:hover { border-color: var(--accent); }
 body.on-board .subbar { display: none; }
 
 .tab { display: none; }
@@ -452,8 +456,6 @@ tr.out td.acts { opacity: 1; }
 /* ---------- En-tête : boutons icône ---------- */
 .icon-btn { width: 36px; padding: 6px 0 !important; font-size: 17px; line-height: 1; }
 .icon-btn:disabled { opacity: .3; cursor: default; border-color: transparent; }
-body.in-season #btnSeason { border-color: var(--accent); color: var(--accent-2); }
-body.in-season .tabs, body.in-season .subbar { visibility: hidden; }
 .ctl-side { display: flex; gap: 8px; }
 
 /* ---------- Fenêtre « Qui l'a éliminé ? » ---------- */
@@ -496,7 +498,7 @@ body.in-season .tabs, body.in-season .subbar { visibility: hidden; }
 .fmt-switch input:checked + span { background: var(--accent); }
 .fmt-switch input:checked + span::after { transform: translateX(18px); background: #1c1503; }
 .fmt-switch input:focus-visible + span { outline: 2px solid var(--accent-2); outline-offset: 2px; }
-body.no-rebuy .rebuy-row .fmt-name, body.no-addon .addon-row .fmt-name { opacity: .5; }
+body.no-rebuy .rebuy-row .fmt-name, body.no-addon .addon-row .fmt-name, body.no-bounty .bounty-row .fmt-name { opacity: .5; }
 .fmt-summary { margin-top: 6px; padding: 12px 14px; border-radius: 10px; background: var(--accent-soft); color: var(--accent-2); font-weight: 600; line-height: 1.5; }
 .tpl-list { display: grid; gap: 10px; margin-top: 14px; }
 .tpl { border: 1px solid var(--line-2); border-radius: 12px; padding: 12px 14px; background: var(--panel-2); }
@@ -721,3 +723,122 @@ body.display.fs .tv-full { display: none; }
   .tables { grid-template-columns: 1fr; }
   .form label { grid-template-columns: 1fr 110px; }
 }
+
+/* ---------- Accueil ---------- */
+.home-hero:empty { display: none; }
+.home-hero { margin-bottom: 30px; }
+.lobby.is-empty .lobby-head, .lobby.is-empty .lobby-section, .lobby.is-empty .lobby-sub, .lobby.is-empty .lobby-list { display: none; }
+.home-welcome { display: flex; gap: 34px; align-items: center; padding: 34px 36px; border: 1px solid var(--line-2); border-radius: 20px;
+  background: radial-gradient(ellipse at 20% 0%, var(--board-glow), transparent 60%), linear-gradient(180deg, var(--panel), var(--panel-end)); }
+.home-logo { width: 150px; height: 150px; flex: none; filter: drop-shadow(0 8px 24px rgba(0,0,0,.6)); }
+.home-welcome-txt { min-width: 0; }
+.home-welcome h2 { font-family: var(--title); font-size: 32px; font-weight: 700; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.home-welcome h2 .wm-card { font-size: 30px; }
+.home-welcome > div > p { margin: 8px 0 18px; font-size: 15px; }
+.home-steps { list-style: none; counter-reset: st; padding: 0; margin: 0 0 22px; display: grid; gap: 10px; }
+.home-steps li { counter-increment: st; display: grid; grid-template-columns: 34px 1fr; column-gap: 12px; align-items: center; }
+.home-steps li::before { content: counter(st); grid-row: span 2; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+  font-family: var(--title); font-weight: 700; color: var(--accent-2); border: 1px solid var(--accent); background: var(--accent-soft); }
+.home-steps b { font-size: 15px; }
+.home-steps span { color: var(--muted); font-size: 13px; }
+.home-cta { font-size: 16px; padding: 12px 22px; }
+.home-import { margin: 14px 0 0; font-size: 13px; color: var(--muted); }
+.home-import a { color: var(--accent-2); }
+.home-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+.home-card { border: 1px solid var(--line-2); border-radius: 18px; padding: 20px 22px; display: flex; flex-direction: column; gap: 6px;
+  background: linear-gradient(180deg, var(--panel), var(--panel-end)); }
+.home-card .home-cta { margin-top: auto; align-self: flex-start; }
+.home-card h3 { font-family: var(--title); font-size: 22px; font-weight: 700; overflow-wrap: anywhere; }
+.home-kicker { font-size: 12px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; color: var(--accent-2); }
+.home-meta { color: var(--muted); margin-bottom: 12px; }
+.home-resume { border-color: var(--accent); background: radial-gradient(ellipse at 100% 0%, var(--accent-soft), transparent 60%), linear-gradient(180deg, var(--panel), var(--panel-end)); }
+.home-pod { display: grid; grid-template-columns: 28px 1fr auto; align-items: center; gap: 6px; font-size: 15px; }
+.home-pod b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-pod em { font-style: normal; font-family: var(--num); color: var(--good); font-weight: 600; }
+.home-season .btn { margin-top: 10px; align-self: flex-start; }
+@media (max-width: 700px) {
+  .home-welcome { flex-direction: column; text-align: left; padding: 24px 20px; gap: 18px; align-items: flex-start; }
+  .home-logo { width: 96px; height: 96px; }
+  .home-welcome h2 { font-size: 24px; }
+  .home-welcome h2 .wm-card { font-size: 22px; }
+}
+.lobby-tpl { margin-top: 34px; }
+
+/* ---------- Club : accueil (chiffres, derniers tournois) et page Joueurs ---------- */
+.home-club:empty { display: none; }
+.home-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 28px; }
+.home-stat { border: 1px solid var(--line-2); border-radius: 14px; padding: 14px 18px; background: linear-gradient(180deg, var(--panel), var(--panel-end)); min-width: 0; }
+.home-stat b { display: block; font-family: var(--num); font-size: 24px; font-weight: 600; color: var(--good); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-stat span { color: var(--muted); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .6px; }
+.home-recents-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.home-recent { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 14px; align-items: center; padding: 11px 14px; border: 1px solid var(--line); border-radius: 10px;
+  margin-bottom: 8px; cursor: pointer; background: var(--panel); }
+.home-recent:hover { border-color: var(--accent); }
+.home-recent .nm { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.club-players tbody tr { cursor: pointer; }
+.club-players tbody tr:hover td { background: var(--accent-soft); }
+.club-players td b { vertical-align: middle; }
+.club-players .pos { color: var(--good); font-weight: 700; }
+.club-players .neg { color: var(--bad); font-weight: 700; }
+.club-players [data-profile]:hover, tr[data-profile]:hover { text-decoration: none; color: inherit; }
+.cp-av { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; margin-right: 10px; vertical-align: middle;
+  font-family: var(--title); font-weight: 700; font-size: 12px; color: var(--accent-2); background: var(--accent-soft); border: 1px solid var(--accent); }
+@media (max-width: 640px) {
+  .home-recent { grid-template-columns: minmax(0, 1fr) auto; }
+  .home-recent .muted { display: none; }
+  .club-players th:nth-child(5), .club-players td:nth-child(5), .club-players th:nth-child(7), .club-players td:nth-child(7) { display: none; }
+}
+@media (min-width: 641px) { #btnNew .lbl { display: inline !important; } }
+@media (max-width: 640px) { .home-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .home-stat { padding: 10px 12px; } .home-stat b { font-size: 19px; } .home-stat span { font-size: 10px; } }
+@media (max-width: 640px) { body:not(.in-club) .brand .wordmark { display: none; } .back-club { padding: 6px 10px; } }
+
+/* ---------- Assistant de structure ---------- */
+.assist-box { border-color: var(--accent); background: radial-gradient(ellipse at 100% 0%, var(--accent-soft), transparent 70%); }
+.assist-preview { margin: 12px 0; padding: 10px 12px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line-2); font-size: 13px; line-height: 1.6; }
+.assist-preview b { color: var(--accent-2); }
+.assist-seq { font-family: var(--num); font-size: 12px; color: var(--text-2); margin: 4px 0; word-spacing: 2px; }
+
+/* ---------- Mini-horloge (onglets Structure, Joueurs & tables, Payout) ---------- */
+.subbar { position: sticky; top: 0; z-index: 30; background: var(--bg); padding-bottom: 8px; border-bottom: 1px solid transparent; }
+.mini-wrap { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.mini-clock { display: inline-flex; align-items: baseline; gap: 10px; padding: 5px 14px; border-radius: 999px; cursor: pointer; min-width: 0;
+  border: 1px solid var(--accent); background: linear-gradient(180deg, var(--panel), var(--panel-end)); color: var(--text); white-space: nowrap; }
+.mini-clock:hover { background: var(--accent-soft); }
+.mc-level { font-size: 11px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: var(--accent-2); }
+.mc-time { font-family: var(--num); font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.mc-blinds { font-family: var(--num); font-size: 13px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; }
+.mini-clock.warn .mc-time { color: var(--bad); }
+.mini-clock.paused .mc-time { opacity: .55; }
+.mini-clock.brk .mc-level { color: var(--good); }
+.mini-play { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--accent); cursor: pointer; flex: none;
+  background: linear-gradient(180deg, var(--accent-2), var(--accent)); color: #1c1503; font-size: 13px; font-weight: 800; }
+@media (max-width: 640px) {
+  .subbar { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "mini mini" "name save"; row-gap: 6px; }
+  .subbar .mini-wrap { display: flex !important; grid-area: mini; justify-content: center; }
+  .subbar .tname { grid-area: name; }
+  .subbar .subbar-side.right { grid-area: save; }
+  .mc-time { font-size: 16px; }
+}
+.assist-warn { margin: 6px 0; padding: 6px 10px; border-radius: 8px; border-left: 3px solid var(--bad); background: rgba(255,107,107,.08); color: var(--text); }
+/* Petits écrans : la colonne unique ne doit jamais dépasser la largeur de l écran (les tableaux défilent dans leur cadre) */
+@media (max-width: 1100px) { .split, #tab-structure .split { grid-template-columns: minmax(0, 1fr); } .split > * { min-width: 0; } }
+.pick-grid .pick { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+/* ---------- Main par main ---------- */
+.h4h:empty { display: none; }
+.h4h { margin-top: 1cqw; display: flex; flex-direction: column; align-items: center; gap: .5cqw; }
+.h4h.on .h4h-title { font-family: var(--title); font-weight: 700; letter-spacing: .25em; text-transform: uppercase; font-size: max(15px, 2.4cqw);
+  color: #1a0a0f; background: var(--accent-2); padding: .3cqw 1.6cqw; border-radius: 99px; animation: rebuyPulse 1.6s ease-in-out infinite; }
+.h4h-rule { font-size: max(12px, 1.4cqw); font-weight: 700; color: #fff; }
+.h4h-tables { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.h4h-t { border: 1px solid rgba(255,255,255,.35); background: rgba(0,0,0,.25); color: #fff; border-radius: 99px; padding: .25cqw 1.1cqw; font-weight: 700; font-size: max(11px, 1.2cqw); cursor: pointer; }
+.h4h-t.ok { background: var(--good); color: #1a0a0f; border-color: var(--good); }
+span.h4h-t { cursor: default; }
+.h4h-help { font-size: max(10px, 1cqw); color: rgba(255,255,255,.65); }
+.h4h-next, .h4h-offer { border: 0; border-radius: 99px; padding: .5cqw 1.8cqw; font-weight: 800; font-size: max(12px, 1.35cqw); cursor: pointer;
+  background: linear-gradient(180deg, var(--accent-2), var(--accent)); color: #1c1503; box-shadow: 0 3px 10px rgba(0,0,0,.4); }
+.h4h-offer { animation: rebuyPulse 1.6s ease-in-out infinite; }
+.h4h.itm .h4h-title { font-family: var(--title); font-weight: 700; letter-spacing: .15em; font-size: max(16px, 2.6cqw); color: var(--good); }
+/* Pendant le main par main, le tapis ne garde que l'essentiel */
+.felt-content:has(.h4h.on) .next, .felt-content:has(.h4h.on) .rebuy-tag { display: none; }
+#btnH4h.on { border-color: var(--accent); background: var(--accent-soft); }

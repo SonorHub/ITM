@@ -1,0 +1,785 @@
+<title>QQlock Pilotage</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Manrope:wght@400;500;600;700;800&family=Sora:wght@500;600&display=swap">
+<style>
+/* Layout : en-tête + chiffres ; puis deux colonnes (pilotage à gauche, QQlock en direct à droite, collant) ; une colonne sur téléphone */
+:root {
+  --bg: #120709; --bg-2: #1c0b10; --panel: #22101a; --line: #3a1a24; --line-2: #57283a;
+  --fg: #f8f0ef; --muted: #b59ca0; --gold: #e9b949; --gold-2: #f6d77e; --gold-soft: rgba(233,185,73,.13);
+  --wine: #8e1d38; --good: #7fd6a3; --warn: #f0b45a; --bad: #ff7a7a;
+  --display: 'Cinzel', Georgia, serif; --body: 'Manrope', 'Segoe UI', system-ui, sans-serif; --num: 'Sora', 'Segoe UI', system-ui, sans-serif;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) {
+  --bg: #f7f1ea; --bg-2: #efe5d8; --panel: #fffaf3; --line: #e3d3c0; --line-2: #cdb39a;
+  --fg: #2a1016; --muted: #7b5f63; --gold: #a8761c; --gold-2: #8a5d0c; --gold-soft: rgba(168,118,28,.12);
+  --wine: #8e1d38; --good: #1f8a52; --warn: #a86510; --bad: #c0392b; color-scheme: light; } }
+:root[data-theme="light"] {
+  --bg: #f7f1ea; --bg-2: #efe5d8; --panel: #fffaf3; --line: #e3d3c0; --line-2: #cdb39a;
+  --fg: #2a1016; --muted: #7b5f63; --gold: #a8761c; --gold-2: #8a5d0c; --gold-soft: rgba(168,118,28,.12);
+  --wine: #8e1d38; --good: #1f8a52; --warn: #a86510; --bad: #c0392b; color-scheme: light; }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 14px; line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 20px 40px; }
+button, input, select, textarea { font: inherit; color: inherit; }
+a { color: var(--gold-2); }
+.wrap { max-width: 1500px; margin: 0 auto; display: grid; gap: 22px; }
+h1, h2, h3 { margin: 0; text-wrap: balance; }
+h2 { font-family: var(--display); font-size: 18px; letter-spacing: 1.5px; color: var(--gold-2); }
+.muted { color: var(--muted); }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+/* En-tête */
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; }
+.mark { display: inline-block; font-family: var(--display); font-weight: 700; font-size: 26px; padding: .1em .45em .04em; border-radius: 8px;
+  background: linear-gradient(160deg, #fbe7a6, #eec865 45%, #d6a443); border: 1px solid #a8792a; color: #7e1530; box-shadow: 0 2px 10px rgba(0,0,0,.35); }
+.mark b { color: #15100f; font-weight: 700; }
+.top h1 { font-family: var(--display); font-size: 22px; letter-spacing: 2px; }
+.top .links { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+.pill { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line-2); border-radius: 999px; padding: 5px 12px; text-decoration: none; color: var(--fg); background: var(--panel); font-weight: 600; font-size: 13px; }
+.pill:hover { border-color: var(--gold); }
+
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.stat { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; min-width: 0; }
+.stat b { display: block; font-family: var(--num); font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--gold-2); }
+.stat span { font-size: 11px; font-weight: 800; letter-spacing: .8px; text-transform: uppercase; color: var(--muted); }
+.bar { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; margin-top: 8px; }
+.bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--gold), var(--gold-2)); width: 0; transition: width .4s; }
+
+.main { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+.col { display: grid; gap: 22px; min-width: 0; }
+.box { background: var(--bg-2); border: 1px solid var(--line); border-radius: 16px; padding: 18px; min-width: 0; }
+.box-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+.box-head .grow { flex: 1; }
+.note { font-size: 12px; color: var(--muted); }
+
+.btn { border: 1px solid var(--line-2); background: var(--panel); border-radius: 9px; padding: 7px 12px; cursor: pointer; font-weight: 700; font-size: 13px; }
+.btn:hover { border-color: var(--gold); }
+.btn.primary { background: linear-gradient(180deg, var(--gold-2), var(--gold)); color: #1c1503; border-color: transparent; }
+.btn.ghost { background: transparent; }
+.btn.small { padding: 4px 9px; font-size: 12px; }
+.btn:disabled { opacity: .45; cursor: default; }
+input[type=text], textarea, select { background: var(--panel); border: 1px solid var(--line-2); border-radius: 9px; padding: 8px 10px; width: 100%; min-width: 0; }
+textarea { resize: vertical; min-height: 64px; }
+
+/* Feuille de route */
+.add { display: grid; grid-template-columns: minmax(0, 1fr) 140px 120px auto; gap: 8px; margin-bottom: 14px; }
+.kanban { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.lane { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px; min-width: 0; display: grid; gap: 8px; align-content: start; min-height: 120px; }
+.lane h3 { font-size: 12px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; display: flex; justify-content: space-between; color: var(--muted); }
+.lane[data-s="doing"] h3 { color: var(--warn); }
+.lane[data-s="done"] h3 { color: var(--good); }
+.card { border: 1px solid var(--line-2); border-radius: 10px; padding: 9px 10px; background: var(--bg-2); display: grid; gap: 6px; min-width: 0; }
+.card .t { font-weight: 700; overflow-wrap: anywhere; }
+.card .d { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.card .meta { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.chip { font-size: 10px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase; border-radius: 99px; padding: 2px 8px; border: 1px solid var(--line-2); color: var(--muted); }
+.chip.haute { color: var(--bad); border-color: var(--bad); }
+.chip.agent { color: var(--gold-2); border-color: var(--gold); }
+.card .acts { display: flex; gap: 4px; justify-content: flex-end; flex-wrap: wrap; }
+.ib { border: 1px solid transparent; background: none; border-radius: 7px; cursor: pointer; padding: 2px 7px; color: var(--muted); font-weight: 700; }
+.ib:hover { border-color: var(--line-2); color: var(--fg); }
+.ib.del.armed { color: #fff; background: var(--bad); }
+.empty { color: var(--muted); font-size: 12px; text-align: center; padding: 14px 6px; border: 1px dashed var(--line-2); border-radius: 10px; }
+.lane[data-s="done"] .card .t { text-decoration: line-through; text-decoration-color: var(--line-2); }
+
+/* Idées + agent */
+.agent { display: grid; gap: 10px; }
+.presets { display: flex; gap: 6px; flex-wrap: wrap; }
+.preset { border: 1px dashed var(--line-2); border-radius: 99px; padding: 4px 11px; background: none; cursor: pointer; font-size: 12px; font-weight: 600; color: var(--muted); }
+.preset:hover { color: var(--gold-2); border-color: var(--gold); }
+.agent-row { display: flex; gap: 8px; align-items: flex-start; }
+.agent-row textarea { flex: 1; }
+.status { font-size: 13px; color: var(--muted); min-height: 1.5em; }
+.ideas { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.idea { border: 1px solid var(--line-2); border-radius: 12px; padding: 12px; background: var(--panel); display: grid; gap: 6px; align-content: start; min-width: 0; }
+.idea.proposal { border-style: dashed; border-color: var(--gold); }
+.idea .t { font-weight: 800; overflow-wrap: anywhere; }
+.idea .d, .idea .w { font-size: 13px; overflow-wrap: anywhere; }
+.idea .w { color: var(--muted); }
+.idea .acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+.idea.rejected { opacity: .55; }
+.filters { display: flex; gap: 6px; flex-wrap: wrap; }
+.filters button { border: 1px solid var(--line-2); background: none; border-radius: 99px; padding: 3px 10px; cursor: pointer; font-size: 12px; font-weight: 700; color: var(--muted); }
+.filters button.on { color: #1c1503; background: var(--gold); border-color: var(--gold); }
+
+/* QQlock en direct */
+.live { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 12px); }
+.frame-wrap { border: 1px solid var(--line-2); border-radius: 12px; overflow: hidden; background: #0d0507; height: min(78vh, 860px); display: flex; justify-content: center; }
+.frame-wrap iframe { border: 0; width: 100%; height: 100%; background: #120709; }
+.frame-wrap.phone iframe { width: 390px; max-width: 100%; border-left: 1px solid var(--line-2); border-right: 1px solid var(--line-2); }
+.seg { display: inline-flex; border: 1px solid var(--line-2); border-radius: 9px; overflow: hidden; }
+.seg button { border: 0; background: none; padding: 5px 10px; cursor: pointer; font-weight: 700; font-size: 12px; color: var(--muted); }
+.seg button.on { background: var(--gold-soft); color: var(--gold-2); }
+
+/* Journal */
+.log { display: grid; gap: 0; }
+.log div { display: grid; grid-template-columns: 92px 70px minmax(0, 1fr); gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.log div:last-child { border-bottom: 0; }
+.log code { font-family: var(--num); font-size: 12px; color: var(--muted); }
+.log .dt { font-variant-numeric: tabular-nums; color: var(--muted); }
+
+/* Équipe */
+.team-grid { display: grid; grid-template-columns: 230px minmax(0, 1fr) 300px; gap: 14px; }
+.memos { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); padding: 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; height: min(68vh, 620px); }
+.memos-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.memos-head h3 { font-size: 14px; color: var(--gold-2); }
+.memo-list { overflow-y: auto; display: grid; gap: 8px; align-content: start; flex: 1; }
+.memo { border: 1px solid var(--line-2); border-left: 3px solid var(--gold); border-radius: 10px; padding: 8px 10px; background: var(--bg-2); font-size: 13px; display: grid; gap: 4px; }
+.memo.done { opacity: .5; border-left-color: var(--line-2); }
+.memo-top { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.memo-top b { color: var(--gold-2); }
+.memo-top .muted { margin-left: auto; }
+.memo ul { margin: 2px 0; padding-left: 18px; } .memo p { margin: 0; }
+.memo-acts { display: flex; gap: 6px; justify-content: flex-end; }
+.memo-tools { display: flex; justify-content: center; }
+@media (max-width: 1250px) { .team-grid { grid-template-columns: 230px minmax(0, 1fr); } .memos { grid-column: 1 / -1; height: auto; max-height: 420px; } }
+.agents { display: grid; gap: 6px; align-content: start; }
+.agent-btn { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 10px; align-items: center; text-align: left; padding: 9px 10px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--panel); cursor: pointer; }
+.agent-btn:hover { border-color: var(--line-2); }
+.agent-btn.on { border-color: var(--gold); background: var(--gold-soft); }
+.agent-btn b { display: block; font-size: 14px; }
+.agent-btn small { display: block; color: var(--muted); font-size: 11.5px; line-height: 1.35; }
+.agent-btn .count { color: var(--gold-2); font-weight: 700; }
+.agent-btn .working { color: var(--warn); font-weight: 700; }
+.av { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-family: var(--display); font-weight: 700; font-size: 17px;
+  color: #1c1503; background: linear-gradient(160deg, #fbe7a6, #eec865 45%, #d6a443); border: 1px solid #a8792a; flex: none; }
+.chat { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto auto; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); min-width: 0; height: min(68vh, 620px); }
+.chat-head { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.chat-who { flex: 1; min-width: 0; display: grid; }
+.chat-who span { font-size: 12px; }
+.msgs { overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.msg { max-width: 88%; padding: 9px 12px; border-radius: 12px; overflow-wrap: anywhere; line-height: 1.55; }
+.msg.user { align-self: flex-end; background: var(--gold-soft); border: 1px solid var(--line-2); white-space: pre-wrap; }
+.msg.assistant { align-self: flex-start; background: var(--bg-2); border: 1px solid var(--line); }
+.msg.assistant p { margin: 0 0 6px; } .msg.assistant p:last-child { margin-bottom: 0; }
+.msg.assistant ul { margin: 4px 0 6px; padding-left: 20px; }
+.msg.assistant h4 { margin: 8px 0 4px; font-size: 13.5px; color: var(--gold-2); }
+.msg.assistant code { font-family: var(--num); font-size: 12px; background: var(--panel); padding: 1px 4px; border-radius: 4px; }
+.msg.tool { align-self: flex-start; font-size: 12px; color: var(--muted); background: none; padding: 2px 4px; }
+.msg.err { align-self: center; font-size: 12.5px; color: var(--bad); }
+.chat-empty { margin: auto; text-align: center; color: var(--muted); max-width: 420px; }
+.examples { display: flex; gap: 6px; flex-wrap: wrap; padding: 0 12px 8px; }
+.composer { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--line); align-items: flex-end; }
+.composer textarea { flex: 1; min-height: 44px; max-height: 160px; resize: none; }
+.chat-foot { font-size: 11.5px; color: var(--muted); padding: 0 12px 10px; }
+
+.banner { border: 1px solid var(--line-2); border-radius: 10px; padding: 8px 12px; font-size: 13px; color: var(--muted); background: var(--panel); }
+
+@media (max-width: 1150px) { .main { grid-template-columns: minmax(0, 1fr); } .live { position: static; } .frame-wrap { height: 70vh; } }
+@media (max-width: 860px) {
+  .team-grid { grid-template-columns: minmax(0, 1fr); }
+  .agents { grid-auto-flow: column; grid-auto-columns: minmax(170px, 1fr); overflow-x: auto; padding-bottom: 4px; }
+  .chat { height: 72vh; }
+}
+@media (max-width: 700px) {
+  .kanban { grid-template-columns: minmax(0, 1fr); }
+  .add { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .add input[type=text] { grid-column: 1 / -1; }
+  .top .links { margin-left: 0; }
+  .agent-row { flex-direction: column; } .agent-row .btn { align-self: stretch; }
+  .log div { grid-template-columns: 80px minmax(0, 1fr); } .log code { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <span class="mark" aria-label="QQlock"><b>Q</b>Qlock</span>
+    <h1>Pilotage du projet</h1>
+    <div class="links">
+      <a class="pill" href="https://github.com/SonorHub/QQlock" target="_blank" rel="noopener">Code sur GitHub ↗</a>
+      <a class="pill" href="#live">Voir QQlock en direct</a>
+    </div>
+  </header>
+
+  <div id="banner" class="banner" hidden></div>
+
+  <section class="stats" aria-label="Avancement">
+    <div class="stat"><b id="stTodo">–</b><span>À faire</span></div>
+    <div class="stat"><b id="stDoing">–</b><span>En cours</span></div>
+    <div class="stat"><b id="stDone">–</b><span>Terminé</span><div class="bar"><i id="stBar"></i></div></div>
+    <div class="stat"><b id="stIdeas">–</b><span>Idées en réserve</span></div>
+    <div class="stat"><b>4</b><span>Versions publiées</span></div>
+  </section>
+
+  <!-- Équipe : une conversation par agent -->
+  <section class="box team" id="team" aria-labelledby="hTeam">
+    <div class="box-head"><h2 id="hTeam">L'équipe</h2><span class="grow"></span>
+      <span class="note">Une conversation par agent, gardée d'une visite à l'autre. Ils lisent le code de QQlock et la fiche projet.</span></div>
+    <div class="team-grid">
+      <nav class="agents" id="agentList" aria-label="Agents"></nav>
+      <div class="chat" id="chat">
+        <div class="chat-head">
+          <span class="av" id="chatAv"></span>
+          <div class="chat-who"><b id="chatName"></b><span id="chatRole" class="muted"></span></div>
+          <button class="btn small ghost" type="button" id="chatClear">Nouvelle conversation</button>
+        </div>
+        <div class="msgs" id="msgs" aria-live="polite"></div>
+        <div class="examples" id="examples"></div>
+        <form class="composer" id="composer" autocomplete="off">
+          <textarea id="chatInput" rows="2" maxlength="4000" placeholder="Écris ton message… (Entrée pour envoyer, Maj+Entrée pour aller à la ligne)"></textarea>
+          <button class="btn primary" type="submit" id="chatSend">Envoyer</button>
+        </form>
+        <div class="chat-foot" id="chatFoot"></div>
+      </div>
+      <!-- Les résumés que les agents rédigent pour Claude -->
+      <aside class="memos" aria-labelledby="hMemos">
+        <div class="memos-head"><h3 id="hMemos">📌 À transmettre à Claude</h3>
+          <button class="btn small" type="button" id="memoCopyAll">Copier tout</button></div>
+        <p class="note">Le résumé de chaque réponse importante. Copie-le pour Claude, ou dis-lui simplement : « lis les mémos de l'équipe ».</p>
+        <div id="memoList" class="memo-list"></div>
+        <div class="memo-tools"><button class="btn small ghost" type="button" id="memoShowDone">Voir les mémos transmis</button></div>
+      </aside>
+    </div>
+  </section>
+
+  <div class="main">
+    <div class="col">
+      <!-- Feuille de route -->
+      <section class="box" aria-labelledby="hRoad">
+        <div class="box-head"><h2 id="hRoad">Feuille de route</h2><span class="grow"></span><span class="note" id="roadNote">Chargement…</span></div>
+        <form class="add" id="addTask" autocomplete="off">
+          <input type="text" id="tTitle" placeholder="Nouvelle tâche (ex. Tester en vraie soirée)" maxlength="120" required>
+          <select id="tArea" aria-label="Domaine">
+            <option>Horloge</option><option>Structure</option><option>Joueurs</option><option>Payout</option><option>Club</option><option>Mise en ligne</option><option>Business</option><option>Autre</option>
+          </select>
+          <select id="tPrio" aria-label="Priorité"><option value="haute">Haute</option><option value="normale" selected>Normale</option><option value="basse">Basse</option></select>
+          <button class="btn primary" type="submit">Ajouter</button>
+        </form>
+        <div class="kanban">
+          <div class="lane" data-s="todo"><h3>À faire <span data-count="todo"></span></h3></div>
+          <div class="lane" data-s="doing"><h3>En cours <span data-count="doing"></span></h3></div>
+          <div class="lane" data-s="done"><h3>Terminé <span data-count="done"></span></h3></div>
+        </div>
+      </section>
+
+      <!-- Agent + idées -->
+      <section class="box" aria-labelledby="hIdeas">
+        <div class="box-head"><h2 id="hIdeas">Agent idées</h2><span class="grow"></span>
+          <span class="note">Claude propose, tu gardes ou tu écartes.</span></div>
+        <div class="agent">
+          <div class="presets" id="presets">
+            <button class="preset" type="button" data-q="Quelles fonctionnalités proposent les autres applis de tournoi de poker (Blind Valet, The Tournament Director, Poker Timer…) que QQlock n'a pas encore ?">Ce que font les concurrents</button>
+            <button class="preset" type="button" data-q="Comment rendre QQlock plus agréable et plus fluide pour l'organisateur pendant une vraie soirée (rapidité, erreurs à éviter, téléphone) ?">Pendant la soirée</button>
+            <button class="preset" type="button" data-q="Qu'est-ce qui ferait revenir les joueurs et animerait la vie du club (classements, stats, défis, partage) ?">Animer le club</button>
+            <button class="preset" type="button" data-q="Comment mettre QQlock en ligne et le faire connaître, et quelles offres payantes seraient raisonnables sans gêner l'usage gratuit ?">Lancement et offres</button>
+          </div>
+          <div class="agent-row">
+            <textarea id="askBox" placeholder="Pose une question à l'agent, ou choisis un thème ci-dessus…" maxlength="600"></textarea>
+            <button class="btn primary" id="askBtn" type="button">Proposer des idées</button>
+          </div>
+          <div class="status" id="askStatus" aria-live="polite"></div>
+          <div class="ideas" id="proposals"></div>
+        </div>
+        <div class="box-head" style="margin-top:18px"><h2>Idées en réserve</h2><span class="grow"></span>
+          <div class="filters" id="ideaFilters">
+            <button type="button" data-f="open" class="on">À étudier</button>
+            <button type="button" data-f="kept">Retenues</button>
+            <button type="button" data-f="rejected">Écartées</button>
+          </div>
+        </div>
+        <div class="ideas" id="ideas"><div class="empty">Chargement des idées…</div></div>
+        <p class="note">Pour une vraie recherche sur le web (sites, avis, prix des concurrents), demande à Claude Code : « lance l'agent qqlock-idees ». Ses idées arrivent ensuite ici.</p>
+      </section>
+    </div>
+
+    <div class="col">
+      <!-- QQlock en direct -->
+      <section class="box live" id="live" aria-labelledby="hLive">
+        <div class="box-head"><h2 id="hLive">QQlock en direct</h2><span class="grow"></span>
+          <div class="seg" role="group" aria-label="Taille d'écran">
+            <button type="button" id="vDesk" class="on">Ordinateur</button><button type="button" id="vPhone">Téléphone</button>
+          </div>
+          <button class="btn small" type="button" id="reloadApp">Recharger</button>
+          <a class="btn small" href="app/index.html" target="_blank" rel="noopener">Plein écran ↗</a>
+        </div>
+        <div class="frame-wrap" id="frameWrap"><iframe id="appFrame" src="app/index.html" title="QQlock"></iframe></div>
+        <p class="note">Version publiée avec ce tableau de bord : elle se met à jour à chaque fois que Claude republie la page. Les tournois créés ici restent dans ce navigateur et sont séparés de ceux de ton QQlock habituel.</p>
+      </section>
+
+      <!-- Journal -->
+      <section class="box" aria-labelledby="hLog">
+        <div class="box-head"><h2 id="hLog">Journal des versions</h2></div>
+        <div class="log" id="log"></div>
+        <p class="note">En préparation (pas encore sur GitHub) : navigation en deux niveaux Club / Tournoi, page Joueurs du club, bounty On/Off, tournois neufs en freezeout, assistant de structure.</p>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* Journal des versions (repris de l'historique Git au moment de la publication) */
+const LOG = [
+  ['c5e535f', '2026-11-28', 'Nom QQlock façon carte dorée : Q noir + Qlock bordeaux'],
+  ['d136704', '2026-11-28', 'Recaves, deal, fiches joueurs et améliorations diverses'],
+  ['9bf5344', '2026-11-27', "Antes : choix du niveau de départ, texte d'aide retiré"],
+  ['1db27c5', '2026-11-27', 'QQlock : première version complète'],
+];
+/* Ce que QQlock sait déjà faire : donné à l'agent pour qu'il ne propose pas l'existant */
+const FEATURES = `QQlock (appli web de tournois de poker, 100 % dans le navigateur, sans comptes) sait déjà :
+- Horloge façon table de poker vue de dessus, sons (1 min, compte à rebours, niveau, pause), annonces vocales en français, écran TV séparé, plein écran, anti-veille, Ctrl+Z.
+- Structure : niveaux et pauses éditables, notes de pause (color-up), antes à partir d'un niveau, générateur manuel, assistant (joueurs + durée max + rythme).
+- Format : buy-in, tapis, recaves (avec fin des recaves à un niveau), addon, bounty KO/PKO (On/Off), frais, prix ajouté.
+- Joueurs : base de joueurs mémorisés (renommer, fusionner), placement aléatoire multi-tables, rééquilibrage, table finale, « qui l'a éliminé ? ».
+- Payout : pourcentages, places conseillées (~15 %), arrondi au multiple de 5 € qui respecte le prizepool, deal ICM / chip chop / négocié, fin du tournoi aux tapis.
+- Club : accueil (reprendre, chiffres du club, derniers tournois), liste des tournois, page Joueurs avec bilans, fiches joueurs (victoires, ITM, ROI, recaves, KO, bête noire, forme), saisons avec barèmes de points, modèles de tournoi, export/import JSON.
+- Identité : bordeaux et or, logo horloge aux deux dames, thème émeraude en option. Ne pas copier le look de Blind Valet.`;
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const STATUS = ['todo', 'doing', 'done'];
+let tasks = [], ideas = [], proposals = [], filter = 'open', canWrite = true, db = null;
+
+/* Journal */
+$('#log').innerHTML = LOG.map(([h, d, m]) => `<div><span class="dt">${new Date(d).toLocaleDateString('fr-FR')}</span><code>${h}</code><span>${esc(m)}</span></div>`).join('');
+
+/* Aperçu de l'appli */
+$('#vDesk').onclick = () => { $('#frameWrap').classList.remove('phone'); $('#vDesk').classList.add('on'); $('#vPhone').classList.remove('on'); };
+$('#vPhone').onclick = () => { $('#frameWrap').classList.add('phone'); $('#vPhone').classList.add('on'); $('#vDesk').classList.remove('on'); };
+$('#reloadApp').onclick = () => { const f = $('#appFrame'); f.src = 'app/index.html?r=' + Date.now(); };
+
+/* Suppression en deux temps (les dialogues du navigateur sont désactivés ici) */
+function armDelete(btn, run) {
+  if (btn.classList.contains('armed')) { run(); return; }
+  btn.classList.add('armed'); btn.textContent = 'Supprimer ?';
+  setTimeout(() => { btn.classList.remove('armed'); btn.textContent = '🗑'; }, 3000);
+}
+
+function showBanner(msg) { const b = $('#banner'); b.textContent = msg; b.hidden = !msg; }
+
+/* ---------- Rendu ---------- */
+function renderTasks() {
+  STATUS.forEach(s => {
+    const lane = document.querySelector(`.lane[data-s="${s}"]`);
+    lane.querySelectorAll('.card, .empty').forEach(n => n.remove());
+    const list = tasks.filter(t => t.status === s)
+      .sort((a, b) => (a.priority === 'haute' ? 0 : a.priority === 'basse' ? 2 : 1) - (b.priority === 'haute' ? 0 : b.priority === 'basse' ? 2 : 1) || (b.createdAt || 0) - (a.createdAt || 0));
+    lane.querySelector(`[data-count="${s}"]`).textContent = list.length;
+    if (!list.length) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = s === 'todo' ? 'Rien à faire : ajoute une tâche ci-dessus.' : s === 'doing' ? 'Aucune tâche en cours.' : 'Pas encore de tâche terminée.'; lane.append(e); return; }
+    list.forEach(t => {
+      const c = document.createElement('div'); c.className = 'card';
+      const i = STATUS.indexOf(s);
+      c.innerHTML = `<div class="t">${esc(t.title)}</div>${t.note ? `<div class="d">${esc(t.note)}</div>` : ''}
+        <div class="meta"><span class="chip">${esc(t.area || 'Autre')}</span>${t.priority === 'haute' ? '<span class="chip haute">Priorité</span>' : ''}${t.source === 'agent' ? '<span class="chip agent">Agent</span>' : ''}</div>
+        ${canWrite ? `<div class="acts">${i > 0 ? `<button class="ib" data-mv="-1" title="Reculer">←</button>` : ''}${i < 2 ? `<button class="ib" data-mv="1" title="${i === 0 ? 'Commencer' : 'Marquer comme terminé'}">${i === 0 ? 'Commencer →' : 'Terminé ✓'}</button>` : ''}<button class="ib del" title="Supprimer">🗑</button></div>` : ''}`;
+      c.querySelectorAll('[data-mv]').forEach(b => b.onclick = () => saveTask(t.id, { status: STATUS[i + Number(b.dataset.mv)] }));
+      const del = c.querySelector('.del'); if (del) del.onclick = () => armDelete(del, () => removeDoc('tasks', t.id));
+      lane.append(c);
+    });
+  });
+  const n = s => tasks.filter(t => t.status === s).length;
+  $('#stTodo').textContent = n('todo'); $('#stDoing').textContent = n('doing'); $('#stDone').textContent = n('done');
+  $('#stBar').style.width = tasks.length ? Math.round((n('done') / tasks.length) * 100) + '%' : '0%';
+}
+
+function ideaCard(x, isProposal) {
+  const c = document.createElement('div');
+  c.className = 'idea' + (isProposal ? ' proposal' : '') + (x.status === 'rejected' ? ' rejected' : '');
+  c.innerHTML = `<div class="t">${esc(x.title)}</div><div class="d">${esc(x.detail)}</div>${x.why ? `<div class="w">${esc(x.why)}</div>` : ''}
+    <div class="meta" style="display:flex;gap:6px;flex-wrap:wrap">${x.effort ? `<span class="chip">Effort ${esc(x.effort)}</span>` : ''}${x.source ? `<span class="chip agent">${esc(x.source)}</span>` : ''}</div>
+    <div class="acts"></div>`;
+  const acts = c.querySelector('.acts');
+  const btn = (label, cls, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn small ' + cls; b.textContent = label; b.onclick = fn; acts.append(b); return b; };
+  if (!canWrite) return c;
+  if (isProposal) {
+    btn('Garder', 'primary', () => { keepProposal(x, 'open'); c.remove(); });
+    btn('→ Feuille de route', '', () => { toRoadmap(x); keepProposal(x, 'kept'); c.remove(); });
+    btn('Écarter', 'ghost', () => { proposals = proposals.filter(p => p !== x); c.remove(); });
+  } else {
+    if (x.status !== 'kept') btn('Retenir', '', () => saveIdea(x.id, { status: 'kept' }));
+    btn('→ Feuille de route', '', () => { toRoadmap(x); saveIdea(x.id, { status: 'kept' }); });
+    if (x.status !== 'rejected') btn('Écarter', 'ghost', () => saveIdea(x.id, { status: 'rejected' }));
+    else btn('Remettre', 'ghost', () => saveIdea(x.id, { status: 'open' }));
+    const d = document.createElement('button'); d.type = 'button'; d.className = 'ib del'; d.textContent = '🗑'; d.title = 'Supprimer';
+    d.onclick = () => armDelete(d, () => removeDoc('ideas', x.id)); acts.append(d);
+  }
+  return c;
+}
+function renderIdeas() {
+  const box = $('#ideas'); box.textContent = '';
+  const list = ideas.filter(x => (x.status || 'open') === filter).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  if (!list.length) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = filter === 'open' ? "Aucune idée à étudier. Demande des propositions à l'agent ci-dessus." : filter === 'kept' ? 'Aucune idée retenue pour l\'instant.' : 'Aucune idée écartée.'; box.append(e); }
+  list.forEach(x => box.append(ideaCard(x, false)));
+  $('#stIdeas').textContent = ideas.filter(x => (x.status || 'open') === 'open').length;
+}
+document.querySelectorAll('#ideaFilters button').forEach(b => b.onclick = () => {
+  filter = b.dataset.f; document.querySelectorAll('#ideaFilters button').forEach(x => x.classList.toggle('on', x === b)); renderIdeas();
+});
+
+/* ---------- Données (db partagée, lue aussi par Claude) ---------- */
+async function saveTask(id, patch) { try { await db.doc('tasks/' + id).update(patch); } catch (e) { writeFailed(e); } }
+async function saveIdea(id, patch) { try { await db.doc('ideas/' + id).update(patch); } catch (e) { writeFailed(e); } }
+async function removeDoc(col, id) { try { await db.doc(col + '/' + id).delete(); } catch (e) { writeFailed(e); } }
+async function keepProposal(x, status) {
+  proposals = proposals.filter(p => p !== x);
+  try { await db.collection('ideas').add({ title: x.title, detail: x.detail, why: x.why || '', effort: x.effort || '', source: x.source || 'Agent', status, createdAt: Date.now() }); } catch (e) { writeFailed(e); }
+}
+async function toRoadmap(x) {
+  try { await db.collection('tasks').add({ title: x.title, note: x.detail || '', area: 'Autre', priority: 'normale', status: 'todo', source: 'agent', createdAt: Date.now() }); } catch (e) { writeFailed(e); }
+}
+function writeFailed(e) {
+  if (e && e.code === 'invalid_argument') { canWrite = false; renderTasks(); renderIdeas(); showBanner('Tu peux consulter ce tableau mais pas le modifier.'); }
+  else if (e && e.code === 'quota_exceeded') showBanner('Le tableau est plein : supprime quelques idées ou tâches terminées.');
+  else showBanner("L'enregistrement n'a pas abouti. Réessaie dans un instant.");
+}
+
+$('#addTask').addEventListener('submit', async e => {
+  e.preventDefault();
+  const title = $('#tTitle').value.trim(); if (!title || !db) return;
+  $('#tTitle').value = '';
+  try { await db.collection('tasks').add({ title, note: '', area: $('#tArea').value, priority: $('#tPrio').value, status: 'todo', createdAt: Date.now() }); }
+  catch (er) { writeFailed(er); }
+});
+
+/* ---------- Agent idées (Claude, sur le compte de la personne qui regarde) ---------- */
+let sample = null, ctl = null;
+document.querySelectorAll('.preset').forEach(b => b.onclick = () => { $('#askBox').value = b.dataset.q; $('#askBox').focus(); });
+$('#askBtn').onclick = async () => {
+  if (!sample) return;
+  if (ctl) { ctl.abort(); return; }
+  const q = $('#askBox').value.trim() || "Propose les idées les plus utiles pour la suite de QQlock.";
+  const known = [...tasks.map(t => '- (tâche) ' + t.title), ...ideas.map(i => '- (idée) ' + i.title)].slice(0, 80).join('\n');
+  const prompt = `Tu es le conseiller produit de QQlock. Réponds en français simple, pour un organisateur non développeur.
+${FEATURES}
+
+Déjà prévu ou déjà proposé (ne pas reproposer) :
+${known || '- rien'}
+
+Demande de l'organisateur : ${q}
+
+Appuie-toi sur ce que tu sais des applications et sites de tournoi de poker existants (Blind Valet, The Tournament Director, Poker Timer, Blinds Are Up, PokerClock, applis de ligues…) et des attentes des organisateurs. Inspire-toi des fonctionnalités, jamais de l'apparence d'un concurrent.
+Réponds uniquement avec un tableau JSON de 4 à 6 objets : {"title": "titre court", "detail": "ce que ça fait, 1 à 2 phrases", "why": "ce que ça apporte et d'où vient l'idée", "effort": "petit" | "moyen" | "gros", "source": "nom du concurrent ou « Réflexion »"}.
+Exemple : [{"title":"Rappel de fin des recaves","detail":"…","why":"…","effort":"petit","source":"The Tournament Director"}]`;
+  ctl = new AbortController();
+  $('#askBtn').textContent = 'Arrêter'; $('#askStatus').textContent = "L'agent réfléchit… (cela peut prendre jusqu'à une minute)";
+  try {
+    const out = await sample.json(prompt, { signal: ctl.signal, cache: false });
+    const list = (Array.isArray(out) ? out : []).filter(x => x && x.title).slice(0, 6)
+      .map(x => ({ title: String(x.title).slice(0, 120), detail: String(x.detail || '').slice(0, 400), why: String(x.why || '').slice(0, 400), effort: String(x.effort || '').slice(0, 10), source: String(x.source || 'Agent').slice(0, 60) }));
+    proposals = list;
+    const box = $('#proposals'); box.textContent = '';
+    list.forEach(x => box.append(ideaCard(x, true)));
+    $('#askStatus').textContent = list.length ? `${list.length} propositions : garde celles qui t'intéressent.` : "L'agent n'a rien proposé. Reformule la question.";
+  } catch (e) {
+    const code = e && e.code;
+    $('#askStatus').textContent = code === 'cancelled' ? 'Demande arrêtée.'
+      : code === 'not_granted' || code === 'sampling_disabled' ? "L'agent n'est pas autorisé dans cette vue."
+      : code === 'rate_limited' ? "Trop de demandes d'un coup : réessaie un peu plus tard."
+      : code === 'invalid_json' ? "La réponse n'était pas dans le bon format. Réessaie."
+      : "L'agent n'a pas pu répondre. Réessaie dans un instant.";
+    if (code === 'not_granted' || code === 'sampling_disabled') $('#askBtn').disabled = true;
+  } finally { ctl = null; $('#askBtn').textContent = 'Proposer des idées'; }
+};
+
+/* ---------- L'équipe : un chat par agent ----------
+   Les consignes de chaque agent et la fiche projet sont les MÊMES fichiers que ceux de Claude Code,
+   publiés avec la page (agents/*.md, docs/fiche-projet.md). Les conversations sont dans la base (chats/<agent>). */
+const AGENTS = [
+  { id: 'poker', file: 'qqlock-poker', name: 'Fiffou', job: 'Expert poker', av: '♠', role: 'Expert poker · règles, structures, payout, ICM',
+    ex: ['Que penses-tu de la structure générée par l\'assistant pour 12 joueurs en 4 h ?', 'Comment gérer correctement la bulle et le main par main ?', 'Ma répartition des gains est-elle réaliste pour 15 joueurs ?'] },
+  { id: 'juriste', file: 'qqlock-juriste', name: 'Maître Armor', job: 'Juriste', av: '§', role: 'Juriste · jeux d\'argent, marque, RGPD, CGU',
+    ex: ['Ai-je le droit de vendre QQlock alors qu\'il calcule des prizepools en euros ?', 'Que faut-il pour déposer la marque QQlock à l\'INPI ?', 'Quelles mentions légales pour la mise en ligne ?'] },
+  { id: 'business', file: 'qqlock-business', name: 'Elon', job: 'Business', av: '€', role: 'Business · prix, offres, concurrence, lancement',
+    ex: ['Chiffre l\'offre QQlock Club avec trois scénarios.', 'Comment trouver mes 20 premiers clubs utilisateurs ?', 'Quel message mettre sur la page vitrine ?'] },
+  { id: 'testeur', file: 'qqlock-testeur', name: 'Vince', job: 'Testeur', av: '✓', role: 'Testeur · teste l\'aperçu de QQlock', tester: true,
+    ex: ['Teste une soirée de 10 joueurs avec recaves jusqu\'au niveau 4 et un deal à 3.', 'Vérifie que l\'arrondi du payout respecte toujours le prizepool.', 'Teste l\'assistant de structure avec plusieurs durées.'] },
+  { id: 'idees', file: 'qqlock-idees', name: 'Jeff', job: 'Idées produit', av: '✦', role: 'Idées produit · fonctions, ergonomie, veille',
+    ex: ['Quelles sont les 3 fonctions qui manquent le plus pour une vraie soirée ?', 'Comment rendre l\'écran TV plus spectaculaire ?', 'Que pourrait-on ajouter pour animer une saison ?'] },
+];
+const WEB_NOTE = `\n\n## Dans le tableau de bord (important)
+Tu discutes ici avec l'organisateur, en direct, dans une conversation suivie. Contrairement à ta version Claude Code :
+- tu n'as **pas accès au web** : appuie-toi sur tes connaissances, signale quand une information mérite d'être vérifiée, et propose de « demander une recherche web à Claude Code » quand c'est vraiment nécessaire ;
+- tu peux lire le code de QQlock avec les outils lireFichier et chercherCode (fichiers app/index.html, app/app.js, app/styles.css, docs/fiche-projet.md) ;
+- **QQlock évolue entre deux messages** : avant de recommander ou de signaler quelque chose (y compris un point que tu as toi-même signalé plus tôt dans cette conversation), vérifie que ce n'est pas déjà fait — dans la fiche projet ci-dessous, dans le code (chercherCode) et dans la feuille de route (voirTableau, colonne « Terminé »). Ne répète jamais une recommandation déjà réalisée ; dis plutôt « c'est fait » ;
+- tu peux voir la feuille de route et les idées (voirTableau) et en ajouter (ajouterIdee, ajouterTache) quand l'organisateur est d'accord ou quand c'est clairement utile — dis-le dans ta réponse ;
+- réponds de façon concise et conversationnelle (pas de longs rapports sauf si on te le demande), en français, en tutoyant ;
+- tu as droit à **peu d'allers-retours d'outils par message (environ 4)** : regroupe ton travail (par exemple UN seul appel qui joue tout un scénario et renvoie un résumé chiffré), et si tu n'as pas fini, termine par ce qu'il reste à faire : l'organisateur cliquera sur « Continuer » ;
+- **résumé pour Claude** : à la fin de CHAQUE réponse qui apporte quelque chose d'important (bug trouvé, résultat de test, recommandation, décision, demande de modification), ajoute un résumé destiné à Claude, le développeur, entre les balises <<<RESUME>>> et <<<FIN>>> : 2 à 6 puces très courtes, factuelles et actionnables, chacune commençant par « Bug : », « À faire : », « Validé : », « Idée : » ou « Question : ». Ce bloc est affiché à part, ne le mentionne pas dans ta réponse. Pas de résumé pour une simple discussion ou une question de l'organisateur.`;
+const TESTER_NOTE = `\n\nTu peux tester la copie de QQlock affichée dans le tableau de bord (ses données sont séparées de celles de l'organisateur, inutile de sauvegarder/restaurer) :
+- executerDansQQlock({code}) exécute du JavaScript dans la page de QQlock (fonctions globales disponibles : newTournament, registerByName, eliminate, generateSeating, balanceTables, payoutCalc, planStructure, showTab, S (état du tournoi), etc. ; window.confirm est déjà neutralisé) et renvoie la valeur de la dernière instruction \`return …\` ;
+- rechargerQQlock() recharge la page de QQlock ; reinitialiserQQlock() efface ses données de test.
+Repères utiles : \`eliminate(joueur, idEliminateur)\` prend l'OBJET joueur (élément de S.entrants) et l'IDENTIFIANT (e.id) de l'éliminateur, pas son nom — ex. \`const j = n => S.entrants.find(e => e.name === n); eliminate(j('Bob'), j('Alice').id)\`. Les KO sont dans S.kos ; les fiches joueurs se calculent avec playerStats(cleJoueur) où cleJoueur = e.pid ; le classement de saison avec seasonStandings(saison).
+Lis d'abord le code (chercherCode) pour connaître les noms exacts des fonctions. Rapporte les problèmes par gravité.`;
+
+let team = { current: 'poker', chats: {}, run: {}, errors: {}, instructions: {}, files: {}, canTools: false };   // run[agent] = conversation en cours (plusieurs agents peuvent travailler en même temps)
+
+async function loadText(path) {
+  if (team.files[path] != null) return team.files[path];
+  try { const r = await fetch(path); team.files[path] = r.ok ? await r.text() : ''; } catch (e) { team.files[path] = ''; }
+  return team.files[path];
+}
+async function agentPrompt(a) {
+  if (!team.instructions[a.id]) {
+    const raw = await loadText('agents/' + a.file + '.md');
+    team.instructions[a.id] = raw.replace(/^---[\s\S]*?---\s*/, '').trim() || `Tu es l'agent « ${a.name} » de QQlock.`;
+  }
+  const fiche = await loadText('docs/fiche-projet.md');
+  return team.instructions[a.id] + WEB_NOTE + (a.tester ? TESTER_NOTE : '') + `\n\n## Fiche projet (à jour)\n${fiche}`;
+}
+
+/* Outils proposés aux agents (exécutés ici, dans la page) */
+const READABLE = ['app/index.html', 'app/app.js', 'app/styles.css', 'docs/fiche-projet.md'];
+function agentTools(a) {
+  const log = t => logTool(a.id, t);
+  const tools = [
+    { name: 'lireFichier', description: 'Lit des lignes d\'un fichier du projet (app/index.html, app/app.js, app/styles.css, docs/fiche-projet.md). Renvoie au plus 250 lignes numérotées. Utilise chercherCode d\'abord pour trouver les numéros de ligne.',
+      inputSchema: { type: 'object', properties: { chemin: { type: 'string' }, debut: { type: 'number' }, fin: { type: 'number' } }, required: ['chemin'] },
+      async execute(i) {
+        const p = String(i.chemin || ''); if (!READABLE.includes(p)) throw new Error('Fichier non autorisé. Fichiers possibles : ' + READABLE.join(', '));
+        log(`Lit ${p}`);
+        const lines = (await loadText(p)).split('\n'); const d = Math.max(1, Number(i.debut) || 1), f = Math.min(lines.length, Number(i.fin) || d + 249, d + 249);
+        return lines.slice(d - 1, f).map((l, k) => `${d + k}: ${l}`).join('\n').slice(0, 30000);
+      } },
+    { name: 'chercherCode', description: 'Cherche un texte (sans tenir compte des majuscules) dans les fichiers de QQlock et renvoie au plus 40 lignes trouvées sous la forme fichier:ligne: texte.',
+      inputSchema: { type: 'object', properties: { texte: { type: 'string' } }, required: ['texte'] },
+      async execute(i) {
+        const q = String(i.texte || '').toLowerCase(); if (!q) throw new Error('texte vide');
+        log(`Cherche « ${String(i.texte).slice(0, 40)} »`);
+        const out = [];
+        for (const p of READABLE) { (await loadText(p)).split('\n').forEach((l, k) => { if (out.length < 40 && l.toLowerCase().includes(q)) out.push(`${p}:${k + 1}: ${l.trim().slice(0, 200)}`); }); }
+        return out.length ? out.join('\n') : 'Aucun résultat.';
+      } },
+    { name: 'voirTableau', description: 'Renvoie la feuille de route (tâches avec leur statut) et les idées en réserve du tableau de bord.',
+      async execute() { log('Regarde le tableau de bord');
+        return { taches: tasks.map(t => ({ titre: t.title, statut: t.status, domaine: t.area, priorite: t.priority })), idees: ideas.map(x => ({ titre: x.title, statut: x.status || 'open', effort: x.effort })) }; } },
+    { name: 'ajouterIdee', description: 'Ajoute une idée dans « Idées en réserve » du tableau de bord (à étudier). À utiliser quand l\'organisateur le demande ou accepte.',
+      inputSchema: { type: 'object', properties: { titre: { type: 'string' }, detail: { type: 'string' }, pourquoi: { type: 'string' }, effort: { type: 'string', enum: ['petit', 'moyen', 'gros'] } }, required: ['titre', 'detail'] },
+      async execute(i) {
+        if (!db || !canWrite) throw new Error('Écriture impossible ici.');
+        await db.collection('ideas').add({ title: String(i.titre).slice(0, 120), detail: String(i.detail || '').slice(0, 500), why: String(i.pourquoi || '').slice(0, 500), effort: String(i.effort || ''), source: `${a.name} (${a.job})`, status: 'open', createdAt: Date.now() });
+        log(`Idée ajoutée : ${String(i.titre).slice(0, 60)}`); return 'Idée ajoutée au tableau de bord.';
+      } },
+    { name: 'ajouterTache', description: 'Ajoute une tâche « À faire » dans la feuille de route du tableau de bord. À utiliser quand l\'organisateur le demande ou accepte.',
+      inputSchema: { type: 'object', properties: { titre: { type: 'string' }, note: { type: 'string' }, domaine: { type: 'string', enum: ['Horloge', 'Structure', 'Joueurs', 'Payout', 'Club', 'Mise en ligne', 'Business', 'Autre'] }, priorite: { type: 'string', enum: ['haute', 'normale', 'basse'] } }, required: ['titre'] },
+      async execute(i) {
+        if (!db || !canWrite) throw new Error('Écriture impossible ici.');
+        await db.collection('tasks').add({ title: String(i.titre).slice(0, 120), note: String(i.note || '').slice(0, 400), area: String(i.domaine || 'Autre'), priority: String(i.priorite || 'normale'), status: 'todo', source: 'agent', createdAt: Date.now() });
+        log(`Tâche ajoutée : ${String(i.titre).slice(0, 60)}`); return 'Tâche ajoutée à la feuille de route.';
+      } },
+  ];
+  if (a.tester) tools.push(
+    { name: 'executerDansQQlock', description: 'Exécute du JavaScript dans la copie de QQlock du tableau de bord et renvoie le résultat (utilise `return` pour renvoyer une valeur ; `await` est permis). Les données sont des données de test.',
+      inputSchema: { type: 'object', properties: { code: { type: 'string' } }, required: ['code'] },
+      async execute(i) {
+        const w = $('#appFrame').contentWindow; if (!w || !w.document) throw new Error('QQlock n\'est pas chargé.');
+        w.confirm = () => true; w.alert = () => {}; w.prompt = () => null;
+        log('Teste dans QQlock');
+        try {
+          const fn = new w.Function('return (async () => {' + String(i.code) + '\n})()');
+          const res = await fn();
+          let s; try { s = JSON.stringify(res, null, 1); } catch (e) { s = String(res); }
+          return (s === undefined ? 'undefined' : s).slice(0, 8000);
+        } catch (e) { throw new Error(String(e && e.message || e)); }
+      } },
+    { name: 'rechargerQQlock', description: 'Recharge la page de QQlock (comme un F5) et attend qu\'elle soit prête.',
+      async execute() { log('Recharge QQlock'); await reloadFrame(); return 'Rechargé.'; } },
+    { name: 'reinitialiserQQlock', description: 'Efface toutes les données de test de la copie de QQlock puis la recharge (première visite).',
+      async execute() { log('Réinitialise QQlock'); try { $('#appFrame').contentWindow.localStorage.clear(); } catch (e) { } await reloadFrame(); return 'QQlock réinitialisé.'; } },
+  );
+  return tools;
+}
+function reloadFrame() {
+  return new Promise(res => { const f = $('#appFrame'); const done = () => { f.removeEventListener('load', done); setTimeout(res, 400); }; f.addEventListener('load', done); f.src = 'app/index.html?r=' + Date.now(); setTimeout(res, 8000); });
+}
+const agentById = id => AGENTS.find(a => a.id === id) || AGENTS[0];
+function logTool(id, t) { const r = team.run[id]; if (r) { r.toolLog.push(t); if (id === team.current) renderMsgs(); } }
+
+/* Petit rendu Markdown sûr (tout est échappé avant) */
+function md(src) {
+  const inline = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/(https:\/\/[^\s<)]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+  const out = []; let list = null;
+  String(src).split('\n').forEach(line => {
+    const m = line.match(/^\s*(?:[-*•]|\d+[.)])\s+(.*)$/);
+    if (m) { if (!list) { list = []; } list.push('<li>' + inline(m[1]) + '</li>'); return; }
+    if (list) { out.push('<ul>' + list.join('') + '</ul>'); list = null; }
+    const h = line.match(/^#{1,4}\s+(.*)$/);
+    if (h) out.push('<h4>' + inline(h[1]) + '</h4>');
+    else if (line.trim()) out.push('<p>' + inline(line) + '</p>');
+  });
+  if (list) out.push('<ul>' + list.join('') + '</ul>');
+  return out.join('');
+}
+
+function renderAgents() {
+  const nav = $('#agentList'); nav.textContent = '';
+  AGENTS.forEach(a => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'agent-btn' + (a.id === team.current ? ' on' : '');
+    const n = (team.chats[a.id] || []).filter(m => m.role === 'user').length;
+    const working = !!team.run[a.id];
+    b.innerHTML = `<span class="av">${esc(a.av)}</span><span><b>${esc(a.name)}</b><small>${working ? '<span class="working">● travaille…</span>' : esc(a.role) + (n ? ` · <span class="count">${n} message${n > 1 ? 's' : ''}</span>` : '')}</small></span>`;
+    b.onclick = () => { team.current = a.id; try { localStorage.setItem('qqp.agent', a.id); } catch (e) { } renderAgents(); renderChat(); };
+    nav.append(b);
+  });
+}
+function renderChat() {
+  const a = agentById(team.current);
+  $('#chatAv').textContent = a.av; $('#chatName').textContent = a.name; $('#chatRole').textContent = a.role;
+  const ex = $('#examples'); ex.textContent = '';
+  const msgs = team.chats[a.id] || [];
+  if (!msgs.length) a.ex.forEach(q => { const b = document.createElement('button'); b.type = 'button'; b.className = 'preset'; b.textContent = q; b.onclick = () => { $('#chatInput').value = q; $('#chatInput').focus(); }; ex.append(b); });
+  else if (!team.run[a.id] && msgs[msgs.length - 1].role === 'assistant') {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'preset'; b.textContent = 'Continuer là où tu t\'es arrêté';
+    b.onclick = () => { $('#chatInput').value = 'Continue là où tu t\'es arrêté.'; sendChat(); }; ex.append(b);
+  }
+  renderMsgs();
+}
+function renderMsgs() {
+  const box = $('#msgs'), a = agentById(team.current), msgs = team.chats[a.id] || [], run = team.run[a.id];
+  const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+  box.textContent = '';
+  if (!msgs.length && !run) { const e = document.createElement('div'); e.className = 'chat-empty'; e.textContent = `Pose ta première question à ${a.name}, ou choisis un exemple ci-dessous.`; box.append(e); }
+  msgs.forEach(m => { const d = document.createElement('div'); d.className = 'msg ' + m.role; if (m.role === 'assistant') d.innerHTML = md(m.content); else d.textContent = m.content; box.append(d); });
+  if (run) {
+    run.toolLog.forEach(t => { const d = document.createElement('div'); d.className = 'msg tool'; d.textContent = '↳ ' + t; box.append(d); });
+    const d = document.createElement('div'); d.className = 'msg assistant';
+    if (run.liveText) d.innerHTML = md(run.liveText); else d.textContent = 'Réfléchit…';
+    box.append(d);
+  }
+  if (team.errors[a.id]) { const d = document.createElement('div'); d.className = 'msg err'; d.textContent = team.errors[a.id]; box.append(d); }
+  if (atBottom || run) box.scrollTop = box.scrollHeight;
+  $('#chatSend').textContent = run ? 'Arrêter' : 'Envoyer';
+  $('#chatClear').disabled = !!run || !msgs.length;
+}
+
+async function saveChat(id) {
+  if (!db || !canWrite) return;
+  const msgs = (team.chats[id] || []).slice(-60).map(m => ({ role: m.role, content: String(m.content).slice(0, 8000), at: m.at || Date.now() }));
+  try { await db.doc('chats/' + id).set({ messages: msgs, updatedAt: Date.now() }); } catch (e) { writeFailed(e); }
+}
+
+/* Chaque agent a sa propre conversation en cours : on peut en lancer plusieurs et passer de l'un à l'autre */
+async function sendChat() {
+  const a = agentById(team.current), id = a.id;
+  if (team.run[id]) { team.run[id].ctl.abort(); return; }
+  const text = $('#chatInput').value.trim(); if (!text || !sample) return;
+  $('#chatInput').value = '';
+  team.chats[id] = [...(team.chats[id] || []), { role: 'user', content: text, at: Date.now() }];
+  const run = team.run[id] = { ctl: new AbortController(), liveText: '', toolLog: [] };
+  team.errors[id] = '';
+  renderAgents(); renderChat();
+  await saveChat(id);
+  const history = team.chats[id].slice(-24).map(m => ({ role: m.role, content: m.content }));
+  while (history.length && history[0].role !== 'user') history.shift();
+  const input = [{ role: 'user', content: 'CONSIGNES (rôle permanent pour toute la conversation, ne pas y répondre) :\n\n' + await agentPrompt(a) }, ...history];
+  const opts = { signal: run.ctl.signal, onText: ({ text }) => { run.liveText = text.split('<<<RESUME')[0]; if (team.current === id) renderMsgs(); } };
+  if (team.canTools) opts.tools = agentTools(a); else opts.cache = false;
+  try {
+    const { text: raw, truncated } = await sample(input, opts);
+    const { body: answer, memo } = splitMemo(raw);
+    const tools = run.toolLog.length ? `(${run.toolLog.join(' · ')})\n\n` : '';
+    team.chats[id] = [...team.chats[id], { role: 'assistant', content: tools + answer + (truncated ? '\n\n(Réponse coupée : clique sur « Continuer ».)' : ''), at: Date.now() }];
+    if (memo) addMemo(id, memo);
+  } catch (e) {
+    const code = e && e.code;
+    if (e && e.text) team.chats[id] = [...team.chats[id], { role: 'assistant', content: e.text + '\n\n(Réponse interrompue.)', at: Date.now() }];
+    team.errors[id] = code === 'cancelled' ? '' : code === 'not_granted' || code === 'sampling_disabled' ? "Les agents ne sont pas autorisés dans cette vue."
+      : code === 'rate_limited' ? "Trop de demandes en même temps : réessaie un peu plus tard." : code === 'prompt_too_large' ? 'La conversation est trop longue : commence une nouvelle conversation.'
+      : "L'agent n'a pas pu répondre. Renvoie ton message dans un instant.";
+  } finally {
+    delete team.run[id];
+    renderAgents(); if (team.current === id) renderChat();
+    saveChat(id);
+  }
+}
+$('#composer').addEventListener('submit', e => { e.preventDefault(); sendChat(); });
+$('#chatInput').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat(); } });
+$('#chatClear').addEventListener('click', () => {
+  const b = $('#chatClear');
+  if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = 'Effacer la conversation ?'; setTimeout(() => { b.classList.remove('armed'); b.textContent = 'Nouvelle conversation'; }, 3000); return; }
+  b.classList.remove('armed'); b.textContent = 'Nouvelle conversation';
+  team.chats[team.current] = []; team.errors[team.current] = ''; renderAgents(); renderChat(); saveChat(team.current);
+});
+/* ---------- Mémos « À transmettre à Claude » (base : memos/<agent> = { items: [{ text, at, done }] }) ---------- */
+team.memos = {}; let showDoneMemos = false;
+function splitMemo(t) {
+  const m = String(t).match(/<<<RESUME>>>([\s\S]*?)(?:<<<FIN>>>|$)/);
+  if (!m) return { body: String(t).trim(), memo: '' };
+  return { body: String(t).replace(m[0], '').trim(), memo: m[1].trim() };
+}
+async function addMemo(id, text) {
+  const items = [{ text: text.slice(0, 2000), at: Date.now(), done: false }, ...(team.memos[id] || [])].slice(0, 15);
+  team.memos[id] = items; renderMemos();
+  if (!db || !canWrite) return;
+  try { await db.doc('memos/' + id).set({ items, updatedAt: Date.now() }); } catch (e) { writeFailed(e); }
+}
+async function setMemoDone(id, at, done) {
+  const items = (team.memos[id] || []).map(m => (m.at === at ? { ...m, done } : m));
+  team.memos[id] = items; renderMemos();
+  if (!db || !canWrite) return;
+  try { await db.doc('memos/' + id).set({ items, updatedAt: Date.now() }); } catch (e) { writeFailed(e); }
+}
+const memoText = (a, m) => `Mémo de ${a.name} (${a.job}), ${new Date(m.at).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} :\n${m.text}`;
+async function copyText(txt, btn) {
+  try { await navigator.clipboard.writeText(txt); const o = btn.textContent; btn.textContent = 'Copié ✓'; setTimeout(() => { btn.textContent = o; }, 1500); }
+  catch (e) { showBanner('Copie impossible dans cette vue : sélectionne le texte du mémo à la main.'); }
+}
+function renderMemos() {
+  const box = $('#memoList'); box.textContent = '';
+  const all = [];
+  AGENTS.forEach(a => (team.memos[a.id] || []).forEach(m => all.push({ a, m })));
+  all.sort((x, y) => y.m.at - x.m.at);
+  const list = all.filter(x => showDoneMemos || !x.m.done);
+  if (!list.length) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = all.length ? 'Tout a été transmis.' : 'Aucun mémo pour l\'instant. Les agents en rédigent un après chaque réponse importante.'; box.append(e); }
+  list.forEach(({ a, m }) => {
+    const c = document.createElement('div'); c.className = 'memo' + (m.done ? ' done' : '');
+    c.innerHTML = `<div class="memo-top"><span class="av" style="width:22px;height:22px;font-size:11px">${esc(a.av)}</span><b>${esc(a.name)}</b><span class="muted">${new Date(m.at).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span></div>
+      <div class="memo-body">${md(m.text)}</div><div class="memo-acts"></div>`;
+    const acts = c.querySelector('.memo-acts');
+    const cp = document.createElement('button'); cp.type = 'button'; cp.className = 'btn small'; cp.textContent = 'Copier'; cp.onclick = () => copyText(memoText(a, m), cp); acts.append(cp);
+    if (canWrite) { const d = document.createElement('button'); d.type = 'button'; d.className = 'btn small ghost'; d.textContent = m.done ? 'Remettre' : '✓ Transmis'; d.onclick = () => setMemoDone(a.id, m.at, !m.done); acts.append(d); }
+    box.append(c);
+  });
+  $('#memoCopyAll').disabled = !all.some(x => !x.m.done);
+  $('#memoShowDone').textContent = showDoneMemos ? 'Masquer les mémos transmis' : 'Voir les mémos transmis';
+}
+$('#memoCopyAll').addEventListener('click', e => {
+  const parts = []; AGENTS.forEach(a => (team.memos[a.id] || []).filter(m => !m.done).forEach(m => parts.push(memoText(a, m))));
+  if (parts.length) copyText(parts.join('\n\n'), e.currentTarget);
+});
+$('#memoShowDone').addEventListener('click', () => { showDoneMemos = !showDoneMemos; renderMemos(); });
+renderMemos();
+
+try { const s = localStorage.getItem('qqp.agent'); if (AGENTS.some(a => a.id === s)) team.current = s; } catch (e) { }
+renderAgents(); renderChat();
+
+/* ---------- Démarrage ---------- */
+(async () => {
+  const use = n => (window.claude && window.claude.use ? window.claude.use(n) : Promise.resolve(null));
+  const [dbNs, userNs, sampleNs] = await Promise.all([use('db'), use('user'), use('sample')]);
+  sample = sampleNs;
+  if (!sample) {
+    $('#askBtn').disabled = true; $('#askStatus').textContent = "L'agent n'est pas disponible dans cette vue.";
+    $('#chatSend').disabled = true; $('#chatFoot').textContent = "Les agents ne sont pas disponibles dans cette vue (ouvre la page sur claude.ai, connecté).";
+  } else {
+    try { const lim = await sample.limits(); team.canTools = !!(lim && lim.tools); } catch (e) { team.canTools = false; }
+    $('#chatFoot').textContent = team.canTools ? 'Les agents peuvent lire le code de QQlock et ajouter des idées ou des tâches. Chaque message utilise ton usage Claude.'
+      : 'Dans cette vue, les agents répondent sans lire le code (outils indisponibles). Chaque message utilise ton usage Claude.';
+  }
+  if (!dbNs) { $('#roadNote').textContent = 'Connecte-toi à Claude pour voir et modifier la feuille de route.'; $('#ideas').innerHTML = '<div class="empty">Idées indisponibles hors connexion.</div>'; renderTasks(); return; }
+  db = dbNs;
+  if (userNs) { const w = await userNs.can('data.write'); if (w === false) { canWrite = false; $('#addTask').hidden = true; showBanner('Tu peux consulter ce tableau mais pas le modifier.'); } }
+  let tReady = false, iReady = false;
+  const timer = setTimeout(() => { if (!tReady) $('#roadNote').textContent = 'Les données tardent à arriver…'; }, 10000);
+  db.collection('tasks').onSnapshot(s => {
+    tasks = s.docs.map(d => ({ id: d.id, ...d.data() })); if (!s.metadata.fromCache) { tReady = true; clearTimeout(timer); }
+    $('#roadNote').textContent = `${tasks.length} tâche${tasks.length > 1 ? 's' : ''}`; renderTasks();
+  }, () => { clearTimeout(timer); $('#roadNote').textContent = 'Feuille de route indisponible pour le moment.'; });
+  db.collection('memos').onSnapshot(s => {
+    s.docs.forEach(d => { team.memos[d.id] = Array.isArray(d.data().items) ? d.data().items : []; });
+    renderMemos();
+  }, () => {});
+  db.collection('chats').onSnapshot(s => {
+    s.docs.forEach(d => { if (!team.run[d.id]) team.chats[d.id] = Array.isArray(d.data().messages) ? d.data().messages : []; });
+    renderAgents(); renderChat();
+  }, () => {});
+  db.collection('ideas').onSnapshot(s => { ideas = s.docs.map(d => ({ id: d.id, ...d.data() })); iReady = true; renderIdeas(); },
+    () => { $('#ideas').innerHTML = '<div class="empty">Idées indisponibles pour le moment.</div>'; });
+})();
+renderTasks();
+</script>
