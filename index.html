@@ -9,7 +9,7 @@
 try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.documentElement.dataset.theme = 'emerald'; } catch (e) {}</script>
 <link rel="stylesheet" href="fonts/fonts.css">
 <!-- ?v= : numéro de version, à augmenter à chaque modification pour que les navigateurs rechargent les fichiers -->
-<link rel="stylesheet" href="styles.css?v=20">
+<link rel="stylesheet" href="styles.css?v=22">
 <meta http-equiv="Cache-Control" content="no-cache">
 </head>
 <body>
@@ -253,7 +253,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
 
           <div class="fmt-row">
             <label class="fmt-switch"><input type="checkbox" data-bind="settings.antes"><span></span></label>
-            <div class="fmt-name"><b>Antes</b></div>
+            <div class="fmt-name"><b>BB Ante</b><small>une ante par table, payée par la grosse blinde</small></div>
             <div class="fmt-fields antes-only">
               <label>À partir du niveau<input type="number" min="1" step="1" data-bind="settings.anteFrom"></label>
             </div>
@@ -285,7 +285,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
           </div>
           <div id="assistPreview" class="assist-preview"></div>
           <button class="btn primary wide" id="btnAssist">🪄 Appliquer cette structure</button>
-          <p class="help">Le tapis de départ, les recaves, l'addon et les antes réglés plus haut sont pris en compte. Vous pouvez ensuite tout retoucher dans le tableau.</p>
+          <p class="help">Le tapis de départ, les recaves, l'addon et la BB Ante réglés plus haut sont pris en compte. Vous pouvez ensuite tout retoucher dans le tableau.</p>
         </details>
 
         <details class="gen-box" id="genBox">
@@ -312,7 +312,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
           <table class="grid struct-table" id="structTable">
             <thead><tr>
               <th>Niv.</th><th>Durée (min)</th><th>Petite blinde</th><th>Grosse blinde</th>
-              <th class="col-ante">Ante</th><th>Début</th><th class="right">Actions</th>
+              <th class="col-ante">BB Ante</th><th>Début</th><th class="right">Actions</th>
             </tr></thead>
             <tbody id="structBody"></tbody>
           </table>
@@ -527,6 +527,6 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
 <button class="tv-full" id="tvFull" title="Plein écran">⛶ Plein écran</button>
 <div class="fs-hint">Bougez la souris pour afficher le menu · Échap pour quitter le plein écran</div>
 <div id="toast" class="toast"></div>
-<script src="app.js?v=18"></script>
+<script src="app.js?v=21"></script>
 </body>
 </html>

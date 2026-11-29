@@ -1,7 +1,7 @@
 # Fiche projet QQlock
 
 > À lire en premier par tous les agents. À tenir à jour quand une décision importante est prise.
-> Dernière mise à jour : 29/11/2026 (mini-horloge, main par main, corrections des tests de Vince).
+> Dernière mise à jour : 29/11/2026 (BB Ante, main par main : proposé à 2 tables ou plus, départage d'une même main).
 
 ## En une phrase
 QQlock est une application web pour **organiser des tournois de poker entre amis et en club** : horloge des blindes, structure, inscriptions et placement aux tables, répartition des gains, saisons et statistiques des joueurs.
@@ -22,10 +22,10 @@ QQlock est une application web pour **organiser des tournois de poker entre amis
   - écran TV séparé, plein écran, anti-veille ;
   - annuler / rétablir (Ctrl+Z) ;
   - **mini-horloge fixe** (niveau, temps, blindes, bouton pause) en haut des onglets Structure, Joueurs & tables et Payout : l'organisateur garde l'horloge sous les yeux ;
-  - **main par main à la bulle** : proposé automatiquement à la bulle (ou bouton ✋), horloge en pause, temps retiré une fois par tour complet (1 min par défaut, réglable 1/2/3 min dans ⚙ Réglages), une case par table, sortie automatique « Dans l'argent ! » quand la bulle éclate. Pas encore fait : l'égalité si deux joueurs sautent dans la même main.
+  - **main par main à la bulle** : proposé automatiquement à la bulle s'il reste au moins 2 tables (à une seule table il ne sert à rien ; le bouton ✋ reste disponible), horloge en pause, temps retiré une fois par tour complet (1 min par défaut, réglable 1/2/3 min dans ⚙ Réglages), une case par table. Quand la bulle éclate, l'horloge reste arrêtée le temps de régler la main (« Reprendre l'horloge »). Si deux joueurs ou plus sautent pendant le même tour, QQlock demande si c'était la même main, puis qui avait le plus de jetons au début de la main : il finit devant (même table ou non, règle maison simple).
 - **Structure :**
   - niveaux et pauses modifiables, notes de pause (retrait des jetons) ;
-  - antes à partir d'un niveau ;
+  - **BB Ante** (une ante par table, payée par la grosse blinde, égale à la BB) à partir d'un niveau ;
   - générateur manuel, et assistant qui part du nombre de joueurs, de la durée maximale et du rythme, avec une alerte si la durée est trop courte ou trop longue.
 - **Format :**
   - buy-in, tapis, frais, prix ajouté ;
@@ -41,7 +41,8 @@ QQlock est une application web pour **organiser des tournois de poker entre amis
   - arrondi au multiple de 5 € qui respecte exactement le prizepool, le 1er touchant toujours au moins autant que le 2e ;
   - deal ICM (jusqu'à 18 joueurs restants), chip chop ou négocié, avec fin du tournoi aux tapis.
 - **Club :**
-  - accueil (reprendre, chiffres du club, derniers tournois) et liste des tournois ;
+  - accueil (reprendre, chiffres du club, derniers tournois) ;
+  - liste des tournois : « En cours et à venir » en blocs, « Terminés » dans un tableau compact (date, joueurs, prizepool, vainqueur, saison ; clic sur la ligne pour ouvrir) ;
   - page Joueurs avec bilans, et fiches joueurs (victoires, places payées, ROI, recaves, KO, bête noire, forme) ;
   - saisons avec barèmes de points (les KO comptent même sans bounty) ;
   - modèles de tournoi ;
@@ -63,7 +64,8 @@ QQlock est une application web pour **organiser des tournois de poker entre amis
 
 ## Décisions déjà prises
 - Les termes poker restent en français, sauf « Payout » (préféré à « Gains »). Buy-in, Prizepool, Addon et Bounty restent en anglais.
-- **Big Blind Ante et « somme laissée en jeu » après un deal : mis de côté** tant qu'il n'y a pas de demande.
+- L'ante de QQlock est une **BB Ante**, affichée comme telle. La « somme laissée en jeu » après un deal reste mise de côté.
+- Égalité au main par main : départage au plus gros tapis de début de main, même à des tables différentes. La TDA n'a pas de règle pour deux tables différentes ; les WSOP et l'APL font un ex æquo avec partage des gains, gardé pour plus tard si on le demande. Blind Valet ne semble pas gérer ce cas.
 - Après un deal, le choix par défaut est de terminer le tournoi avec un classement selon les tapis.
 - Navigation en deux niveaux : **Club** (Accueil, Tournois, Joueurs, Saisons, Modèles) et **Tournoi** (Horloge, Structure, Joueurs & tables, Payout).
 

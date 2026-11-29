@@ -5,3 +5,6 @@ desktop.ini
 
 # Réglages locaux (propres à cet ordinateur)
 .claude/settings.local.json
+
+# Fichiers de test (données fictives)
+tests/

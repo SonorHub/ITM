@@ -109,7 +109,27 @@ textarea { resize: vertical; min-height: 64px; }
 .live { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 12px); }
 .frame-wrap { border: 1px solid var(--line-2); border-radius: 12px; overflow: hidden; background: #0d0507; height: min(78vh, 860px); display: flex; justify-content: center; }
 .frame-wrap iframe { border: 0; width: 100%; height: 100%; background: #120709; }
-.frame-wrap.phone iframe { width: 390px; max-width: 100%; border-left: 1px solid var(--line-2); border-right: 1px solid var(--line-2); }
+.device, .screen { width: 100%; height: 100%; }
+.screen { display: flex; flex-direction: column; }
+.sbar, .island, .home-ind, .hw { display: none; }
+/* Format téléphone : un vrai téléphone dessiné autour de l'appli (écran 390 × 844, mis à l'échelle pour tenir) */
+.frame-wrap.phone { align-items: center; background: radial-gradient(ellipse at 50% 40%, #2a1016 0%, #0d0507 70%); }
+.frame-wrap.phone .device { flex: none; width: 414px; height: 868px; padding: 12px; position: relative; border-radius: 60px;
+  background: linear-gradient(145deg, #2b2326, #0b0809 55%, #1d1719); box-shadow: 0 0 0 2px #6b5a3a, 0 0 0 3px #1a1213, 0 30px 60px rgba(0,0,0,.6), inset 0 0 0 2px #3a3033;
+  transform-origin: center center; }
+.frame-wrap.phone .screen { border-radius: 48px; overflow: hidden; background: #120709; position: relative; }
+.frame-wrap.phone .sbar { display: flex; flex: none; height: 50px; align-items: center; justify-content: space-between; padding: 6px 30px 0 34px; color: #f3e9dc; font: 600 15px/1 -apple-system, system-ui, sans-serif; background: #120709; }
+.sbar .ic { display: inline-flex; gap: 6px; align-items: center; }
+.sbar .bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 11px; }
+.sbar .bars i { width: 3px; background: #f3e9dc; border-radius: 1px; }
+.sbar .batt { width: 24px; height: 11px; border: 1.5px solid rgba(243,233,220,.6); border-radius: 3.5px; padding: 1.5px; position: relative; }
+.sbar .batt::before { content: ''; display: block; height: 100%; width: 78%; background: #f3e9dc; border-radius: 1.5px; }
+.sbar .batt::after { content: ''; position: absolute; right: -4px; top: 3px; width: 2px; height: 4px; background: rgba(243,233,220,.6); border-radius: 0 1px 1px 0; }
+.frame-wrap.phone .island { display: block; position: absolute; top: 11px; left: 50%; transform: translateX(-50%); width: 120px; height: 34px; border-radius: 20px; background: #000; z-index: 2; }
+.frame-wrap.phone .home-ind { display: block; position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); width: 134px; height: 5px; border-radius: 3px; background: rgba(243,233,220,.75); z-index: 2; pointer-events: none; }
+.frame-wrap.phone iframe { flex: 1; height: auto; padding-bottom: 0; }
+.frame-wrap.phone .hw { display: block; position: absolute; width: 4px; background: linear-gradient(90deg, #5a4a30, #2a2224); border-radius: 2px; }
+.hw.mute { left: -4px; top: 150px; height: 32px; } .hw.volu { left: -4px; top: 210px; height: 62px; } .hw.vold { left: -4px; top: 286px; height: 62px; } .hw.power { right: -4px; top: 240px; height: 96px; }
 .seg { display: inline-flex; border: 1px solid var(--line-2); border-radius: 9px; overflow: hidden; }
 .seg button { border: 0; background: none; padding: 5px 10px; cursor: pointer; font-weight: 700; font-size: 12px; color: var(--muted); }
 .seg button.on { background: var(--gold-soft); color: var(--gold-2); }
@@ -203,7 +223,7 @@ textarea { resize: vertical; min-height: 64px; }
     <div class="stat"><b id="stDoing">–</b><span>En cours</span></div>
     <div class="stat"><b id="stDone">–</b><span>Terminé</span><div class="bar"><i id="stBar"></i></div></div>
     <div class="stat"><b id="stIdeas">–</b><span>Idées en réserve</span></div>
-    <div class="stat"><b>4</b><span>Versions publiées</span></div>
+    <div class="stat"><b>5</b><span>Versions publiées</span></div>
   </section>
 
   <!-- Équipe : une conversation par agent -->
@@ -297,7 +317,13 @@ textarea { resize: vertical; min-height: 64px; }
           <button class="btn small" type="button" id="reloadApp">Recharger</button>
           <a class="btn small" href="app/index.html" target="_blank" rel="noopener">Plein écran ↗</a>
         </div>
-        <div class="frame-wrap" id="frameWrap"><iframe id="appFrame" src="app/index.html" title="QQlock"></iframe></div>
+        <div class="frame-wrap" id="frameWrap"><div class="device" id="device">
+          <span class="hw mute"></span><span class="hw volu"></span><span class="hw vold"></span><span class="hw power"></span>
+          <div class="screen"><div class="island"></div>
+            <div class="sbar" aria-hidden="true"><span id="sbTime">21:00</span><span class="ic"><span class="bars"><i style="height:4px"></i><i style="height:6px"></i><i style="height:8px"></i><i style="height:11px"></i></span><span class="batt"></span></span></div>
+            <iframe id="appFrame" src="app/index.html" title="QQlock"></iframe>
+            <div class="home-ind"></div>
+          </div></div></div>
         <p class="note">Version publiée avec ce tableau de bord : elle se met à jour à chaque fois que Claude republie la page. Les tournois créés ici restent dans ce navigateur et sont séparés de ceux de ton QQlock habituel.</p>
       </section>
 
@@ -305,7 +331,7 @@ textarea { resize: vertical; min-height: 64px; }
       <section class="box" aria-labelledby="hLog">
         <div class="box-head"><h2 id="hLog">Journal des versions</h2></div>
         <div class="log" id="log"></div>
-        <p class="note">En préparation (pas encore sur GitHub) : navigation en deux niveaux Club / Tournoi, page Joueurs du club, bounty On/Off, tournois neufs en freezeout, assistant de structure.</p>
+        <p class="note">Tout est sauvegardé sur GitHub au 29/11/2026.</p>
       </section>
     </div>
   </div>
@@ -315,6 +341,7 @@ textarea { resize: vertical; min-height: 64px; }
 'use strict';
 /* Journal des versions (repris de l'historique Git au moment de la publication) */
 const LOG = [
+  ['5477478', '2026-11-29', "Club / Tournoi, assistant de structure, main par main, mini-horloge, équipe d'agents"],
   ['c5e535f', '2026-11-28', 'Nom QQlock façon carte dorée : Q noir + Qlock bordeaux'],
   ['d136704', '2026-11-28', 'Recaves, deal, fiches joueurs et améliorations diverses'],
   ['9bf5344', '2026-11-27', "Antes : choix du niveau de départ, texte d'aide retiré"],
@@ -339,8 +366,32 @@ let tasks = [], ideas = [], proposals = [], filter = 'open', canWrite = true, db
 $('#log').innerHTML = LOG.map(([h, d, m]) => `<div><span class="dt">${new Date(d).toLocaleDateString('fr-FR')}</span><code>${h}</code><span>${esc(m)}</span></div>`).join('');
 
 /* Aperçu de l'appli */
-$('#vDesk').onclick = () => { $('#frameWrap').classList.remove('phone'); $('#vDesk').classList.add('on'); $('#vPhone').classList.remove('on'); };
-$('#vPhone').onclick = () => { $('#frameWrap').classList.add('phone'); $('#vPhone').classList.add('on'); $('#vDesk').classList.remove('on'); };
+/* Format téléphone : le téléphone garde sa taille réelle (390 px d'écran) et se réduit pour tenir dans le cadre */
+function fitPhone() {
+  const wrap = $('#frameWrap'), dev = $('#device');
+  if (!wrap.classList.contains('phone')) { dev.style.transform = ''; phoneScroll(); return; }
+  const s = Math.min(1, (wrap.clientHeight - 28) / 868, (wrap.clientWidth - 28) / 414);
+  dev.style.transform = `scale(${s})`;
+  phoneScroll();
+  $('#sbTime').textContent = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+}
+/* Comme sur un vrai téléphone : pas de barre de défilement d'ordinateur dans l'écran */
+function phoneScroll() {
+  try {
+    const d = $('#appFrame').contentDocument; if (!d || !d.head) return;
+    if (!d.getElementById('phoneScroll')) {
+      const st = d.createElement('style'); st.id = 'phoneScroll';
+      st.textContent = 'html.in-phone, html.in-phone * { scrollbar-width: none; } html.in-phone ::-webkit-scrollbar { display: none; }';
+      d.head.appendChild(st);
+    }
+    d.documentElement.classList.toggle('in-phone', $('#frameWrap').classList.contains('phone'));
+  } catch (e) { }
+}
+$('#appFrame').addEventListener('load', phoneScroll);
+new ResizeObserver(fitPhone).observe($('#frameWrap'));
+setInterval(fitPhone, 30000);
+$('#vDesk').onclick = () => { $('#frameWrap').classList.remove('phone'); $('#vDesk').classList.add('on'); $('#vPhone').classList.remove('on'); fitPhone(); };
+$('#vPhone').onclick = () => { $('#frameWrap').classList.add('phone'); $('#vPhone').classList.add('on'); $('#vDesk').classList.remove('on'); fitPhone(); };
 $('#reloadApp').onclick = () => { const f = $('#appFrame'); f.src = 'app/index.html?r=' + Date.now(); };
 
 /* Suppression en deux temps (les dialogues du navigateur sont désactivés ici) */
