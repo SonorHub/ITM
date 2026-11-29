@@ -842,3 +842,18 @@ span.h4h-t { cursor: default; }
 /* Pendant le main par main, le tapis ne garde que l'essentiel */
 .felt-content:has(.h4h.on) .next, .felt-content:has(.h4h.on) .rebuy-tag { display: none; }
 #btnH4h.on { border-color: var(--accent); background: var(--accent-soft); }
+
+/* ---------- Tournois : en cours (blocs) / terminés (tableau) ---------- */
+#lobbyList { display: block; }
+#lobbyList .lobby-sub { margin-top: 18px; display: flex; align-items: center; gap: 8px; }
+#lobbyList .lobby-sub:first-child { margin-top: 0; }
+.lobby-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+.lobby-empty.small { padding: 22px 16px; }
+.done-table tbody tr { cursor: pointer; }
+.done-table tbody tr:hover td { background: var(--accent-soft); }
+.done-table tbody tr.current td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+.done-table .dt { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--muted); }
+.done-table .c-win { white-space: nowrap; }
+.done-table .acts { white-space: nowrap; text-align: right; width: 1%; }
+@media (max-width: 760px) { .done-table .c-season, .done-table .c-pool { display: none; } }
+@media (max-width: 480px) { .done-table .c-players { display: none; } .lobby-grid { grid-template-columns: minmax(0, 1fr); } }

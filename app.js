@@ -406,7 +406,7 @@ function sayNumber(n) {
 /* Texte libre (note de pause) : les nombres sont dits en toutes lettres */
 const sayText = t => String(t).replace(/\d+/g, m => sayNumber(+m));
 function levelSpeech(n, sb, bb, ante) {
-  return `Niveau ${sayNumber(n)}. Blindes ${sayNumber(sb)}, ${sayNumber(bb)}.` + (ante ? ` Ante ${sayNumber(ante)}.` : '');
+  return `Niveau ${sayNumber(n)}. Blindes ${sayNumber(sb)}, ${sayNumber(bb)}.` + (ante ? ` Big blind ante ${sayNumber(ante)}.` : '');
 }
 function announceLevel() {
   const it = cur(); if (!it) return;
@@ -646,7 +646,7 @@ function nextLevelAfter(index) {
   for (let i = index + 1; i < S.structure.length; i++) if (S.structure[i].type === 'level') return { it: S.structure[i], i };
   return null;
 }
-const blindTxt = it => `${fmtBlind(it.sb)} / ${fmtBlind(it.bb)}${S.settings.antes && it.ante ? ` <small>ante ${fmtBlind(it.ante)}</small>` : ''}`;
+const blindTxt = it => `${fmtBlind(it.sb)} / ${fmtBlind(it.bb)}${S.settings.antes && it.ante ? ` <small>BB ante ${fmtBlind(it.ante)}</small>` : ''}`;
 
 function renderBoard() {
   renderedIndex = S.clock.index;
@@ -682,7 +682,7 @@ function renderBoard() {
     $('#levelLabel').textContent = `Niveau ${ln[S.clock.index]}`;
     $('#curSB').textContent = fmtBlind(it.sb);
     $('#curBB').textContent = fmtBlind(it.bb);
-    $('#curAnte').textContent = S.settings.antes && it.ante ? `Ante ${fmtBlind(it.ante)}` : '';
+    $('#curAnte').textContent = S.settings.antes && it.ante ? `BB Ante ${fmtBlind(it.ante)}` : '';
   }
 
   // Prochain niveau
@@ -1222,15 +1222,70 @@ function mergePlayers(from, into) {
 function eliminate(e, by = null) {
   if (e.eliminated || active().length < 2) return;   // jamais 0 joueur en jeu : le dernier est le vainqueur
   checkpoint(`Élimination de ${e.name}`);
+  const fromTable = e.table;
   e.eliminated = true; e.elimOrder = ++S.elimSeq; e.table = null; e.seat = null;
+  // Main par main : on note la main jouée, pour repérer deux joueurs sautés sur la même main
+  const h = S.h4h && S.h4h.on ? S.h4h : null;
+  if (h) { e.h4hHand = `${h.sid || 0}:${h.hands}`; e.h4hTable = fromTable; }
   S.kos.push({ victim: e.id, by, type: 'elim', at: Date.now() });   // toujours noté (bounty et statistiques)
   const pm = placesMap(), act = active();
   save(); refreshData();
   const killer = by && S.entrants.find(x => x.id === by);
   if (act.length === 1 && S.entrants.length > 1) { toast(`🏆 ${act[0].name} remporte le tournoi !`); speak(`${act[0].name} remporte le tournoi !`); }
   else toast(`${e.name} éliminé(e) — ${pm[e.id]}e place${killer ? ` · KO par ${killer.name}` : ''}`);
-  // La bulle vient d'éclater pendant le main par main : on sort du mode et l'horloge repart
-  if (S.h4h && S.h4h.on && act.length <= S.payout.places && act.length > 1) endH4hInMoney();
+  // La bulle vient d'éclater pendant le main par main : l'horloge reste arrêtée le temps de régler la main
+  // (un autre joueur a pu sauter sur la même main) ; l'organisateur relance avec « Reprendre l'horloge »
+  if (h && !h.burst && act.length <= S.payout.places && act.length > 1) {
+    S.h4h = { ...S.h4h, burst: true }; save(); renderBoard();
+    speak("Fin de la bulle. Tous les joueurs restants sont dans l'argent.");
+  }
+  if (h) {
+    const same = S.entrants.filter(x => x.eliminated && x.id !== e.id && x.h4hHand === e.h4hHand);
+    if (same.length) askSameHand(e, same);
+  }
+}
+/* Deux joueurs (ou plus) sautés pendant le même tour de main par main.
+   Règle retenue (version simple) : celui qui avait le plus de jetons au début de la main finit devant,
+   qu'ils soient à la même table ou non. On demande d'abord si c'était bien la même main. */
+function askSameHand(e, others) {
+  const group = [...others, e];
+  const names = others.map(x => x.name).join(', ');
+  const ov = document.createElement('div');
+  ov.className = 'modal-ov';
+  const close = () => { ov.remove(); document.removeEventListener('keydown', onKey, true); };
+  const onKey = ev => { if (ev.key === 'Escape') { ev.stopPropagation(); close(); } };
+  const ranked = [];   // du plus gros au plus petit tapis de début de main
+  const draw = () => {
+    const left = group.filter(x => !ranked.includes(x));
+    const step = ranked.length
+      ? `<p>Ensuite, qui avait le plus de jetons parmi les joueurs restants ?</p>`
+      : `<p><b>${esc(names)}</b> ${others.length > 1 ? 'ont' : 'a'} déjà sauté pendant ce tour. Si <b>${esc(e.name)}</b> a sauté sur la <b>même main</b>, qui avait le plus de jetons <b>au début de la main</b> ?</p>`;
+    ov.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><h3>✋ Même main ?</h3>${step}
+      <p class="muted">Celui qui avait le plus gros tapis au début de la main finit devant.</p>
+      <div class="pick-grid">${left.map(c => `<button class="btn pick" data-sh="${c.id}" title="${esc(c.name)}">${esc(c.name)}${c.h4hTable ? ` <small>T${c.h4hTable}</small>` : ''}</button>`).join('')}</div>
+      <div class="modal-actions">${ranked.length ? '' : '<button class="btn ghost" data-sh-no>Non, ce n’était pas la même main</button>'}</div></div>`;
+  };
+  ov.addEventListener('click', ev => {
+    if (ev.target.closest('[data-sh-no]')) { delete e.h4hHand; save(); return close(); }
+    const b = ev.target.closest('[data-sh]'); if (!b) return;
+    ranked.push(group.find(x => x.id === b.dataset.sh));
+    const left = group.filter(x => !ranked.includes(x));
+    if (left.length > 1) return draw();
+    ranked.push(left[0]);
+    close(); applySameHand(ranked);
+  });
+  draw();
+  document.addEventListener('keydown', onKey, true);
+  document.body.appendChild(ov);
+}
+function applySameHand(ranked) {
+  checkpoint('Départage : même main');
+  // le plus gros tapis reçoit le plus grand numéro d'élimination, donc la meilleure place
+  const orders = ranked.map(x => x.elimOrder).sort((a, b) => b - a);
+  ranked.forEach((x, i) => { x.elimOrder = orders[i]; });
+  save(); refreshData();
+  const pm = placesMap();
+  toast(`Même main : ${ranked.map(x => `${x.name} ${pm[x.id]}e`).join(' · ')}`);
 }
 
 /* =========================================================
@@ -1244,7 +1299,7 @@ const isBubble = () => S.entrants.length > S.payout.places && active().length ==
 function startH4h() {
   if (S.h4h && S.h4h.on) return;
   checkpoint('Main par main', 'all');
-  S.h4h = { on: true, hands: 0, done: {}, min: h4hPref(), wasRunning: S.clock.running };
+  S.h4h = { on: true, sid: Date.now(), hands: 0, done: {}, min: h4hPref(), wasRunning: S.clock.running };
   S.clock.running = false;
   save(); renderClock(); renderBoard(); scheduleClockSounds(); updateWakeLock();
   speak(`Main par main. Moins ${sayNumber(S.h4h.min)} minute${S.h4h.min > 1 ? 's' : ''} à chaque tour.`);
@@ -1260,10 +1315,10 @@ function stopH4h() {
   toast('Main par main terminé');
 }
 function endH4hInMoney() {
-  S.h4h = { ...S.h4h, on: false, itmAt: Date.now() };
+  checkpoint("Fin de la bulle", 'all');
+  S.h4h = { ...S.h4h, on: false, burst: false, itmAt: Date.now() };
   S.clock.running = true; lastTick = Date.now();
   save(); renderClock(); renderBoard(); scheduleClockSounds(); updateWakeLock();
-  speak("Fin de la bulle. Tous les joueurs restants sont dans l'argent.");
   toast("💰 Dans l'argent ! L'horloge repart.");
   setTimeout(renderBoard, 12000);
 }
@@ -1290,7 +1345,13 @@ function renderH4h() {
   const h = S.h4h;
   $('#btnH4h') && $('#btnH4h').classList.toggle('on', !!(h && h.on));
   el.className = 'h4h';
-  if (h && h.on) {
+  if (h && h.on && h.burst) {
+    el.classList.add('on', 'burst');
+    el.innerHTML = `<div class="h4h-title">💰 La bulle a éclaté</div>
+      ${DISPLAY ? '<div class="h4h-rule">Tous les joueurs restants sont dans l’argent</div>'
+        : `<div class="h4h-rule">Un autre joueur a sauté sur cette main ? Éliminez-le maintenant.</div>
+      <button type="button" class="h4h-next" data-h4="itm">Reprendre l'horloge ▶</button>`}`;
+  } else if (h && h.on) {
     el.classList.add('on');
     const tables = Object.keys(tableGroups()).map(Number).sort((a, b) => a - b);
     const many = tables.length > 1;
@@ -1303,7 +1364,7 @@ function renderH4h() {
         : DISPLAY ? '' : `<button type="button" class="h4h-next" data-h4="next">Main terminée · −${h.min} min</button>`}`;
   } else if (h && h.itmAt && Date.now() - h.itmAt < 12000) {
     el.classList.add('itm'); el.innerHTML = `<div class="h4h-title">💰 Dans l'argent !</div>`;
-  } else if (!DISPLAY && isBubble()) {
+  } else if (!DISPLAY && isBubble() && Object.keys(tableGroups()).length > 1) {   // à une seule table, le main par main ne sert à rien
     el.classList.add('offer');
     el.innerHTML = `<button type="button" class="h4h-offer" data-h4="start">Bulle ! ✋ Passer en main par main</button>`;
   } else el.innerHTML = '';
@@ -1485,7 +1546,7 @@ function tplSummary(d) {
   if (d.settings.addonsOn) opts.push('addon');
   if (d.payout.bountyMode === 'ko') opts.push('bounty KO');
   if (d.payout.bountyMode === 'pko') opts.push('bounty PKO');
-  if (d.settings.antes) opts.push((d.settings.anteFrom || 1) > 1 ? `antes dès niv. ${d.settings.anteFrom}` : 'antes');
+  if (d.settings.antes) opts.push((d.settings.anteFrom || 1) > 1 ? `BB ante dès niv. ${d.settings.anteFrom}` : 'BB ante');
   parts.push(opts.length ? opts.join(', ') : 'freezeout');
   return parts.join(' · ');
 }
@@ -1759,9 +1820,12 @@ function renderLobby() {
     return;
   }
   const seasonNames = Object.fromEntries(readSeasons().map(s => [s.id, s.name]));
-  $('#lobbyList').innerHTML = list.map(m => {
-    const status = m.status === 'done' ? `<span class="status done">Terminé</span>`
-      : m.status === 'live' ? `<span class="status live">En cours · ${m.onBreak ? 'pause' : 'niv. ' + m.level}${m.running ? ' ⏵' : ''}</span>`
+  const money = m => fmtMoney(Math.round((m.pool || 0) * 100));
+  const open = list.filter(m => m.status !== 'done');
+  const done = list.filter(m => m.status === 'done').sort((a, b) => b.createdAt - a.createdAt);
+  // En cours et à venir : un bloc par tournoi
+  const cards = open.map(m => {
+    const status = m.status === 'live' ? `<span class="status live">En cours · ${m.onBreak ? 'pause' : 'niv. ' + m.level}${m.running ? ' ⏵' : ''}</span>`
       : `<span class="status new">Pas commencé</span>`;
     return `<div class="t-card ${m.id === S.id ? 'current' : ''}" data-id="${m.id}">
       <div class="t-top"><h4 data-lob="open" title="Ouvrir">${esc(m.name)}</h4>${status}</div>
@@ -1769,8 +1833,7 @@ function renderLobby() {
       <div class="t-stats">
         <span><b>${m.entries}</b>joueur${m.entries > 1 ? 's' : ''}</span>
         ${m.status === 'live' ? `<span><b>${m.active}</b>en jeu</span>` : ''}
-        <span><b>${fmtMoney(Math.round((m.pool || 0) * 100))}</b>prizepool</span>
-        ${m.winner ? `<span>🏆 <b>${esc(m.winner)}</b></span>` : ''}
+        <span><b>${money(m)}</b>prizepool</span>
       </div>
       ${m.seasonId && seasonNames[m.seasonId] ? `<div class="t-season">Saison : ${esc(seasonNames[m.seasonId])}</div>` : ''}
       <div class="t-actions">
@@ -1782,6 +1845,26 @@ function renderLobby() {
       </div>
     </div>`;
   }).join('');
+  // Terminés : un tableau compact, une ligne par tournoi (un clic sur la ligne l'ouvre)
+  const rows = done.map(m => `<tr data-id="${m.id}" class="${m.id === S.id ? 'current' : ''}" title="Ouvrir ce tournoi">
+      <td class="dt">${new Date(m.createdAt).toLocaleDateString('fr-FR')}</td>
+      <td><b>${esc(m.name)}</b>${m.id === S.id ? ' <small class="muted">· ouvert</small>' : ''}</td>
+      <td class="right c-players">${m.entries}</td>
+      <td class="right c-pool">${money(m)}</td>
+      <td class="c-win">${m.winner ? `🏆 ${esc(m.winner)}` : '—'}</td>
+      <td class="c-season muted">${m.seasonId && seasonNames[m.seasonId] ? esc(seasonNames[m.seasonId]) : '—'}</td>
+      <td class="acts">
+        <button class="ibtn" data-lob="dup" title="Dupliquer : nouveau tournoi avec la même structure">⧉</button>
+        <button class="ibtn" data-lob="export" title="Exporter (.json)">⬇</button>
+        <button class="ibtn danger" data-lob="del" title="Supprimer">🗑</button>
+      </td></tr>`).join('');
+  $('#lobbyList').innerHTML = `
+    <h3 class="lobby-sub">En cours et à venir <span class="pill">${open.length}</span></h3>
+    ${open.length ? `<div class="lobby-grid">${cards}</div>` : `<div class="lobby-empty small">Aucun tournoi en cours. Cliquez sur « ＋ Nouveau tournoi » pour en lancer un.</div>`}
+    ${done.length ? `<h3 class="lobby-sub">Terminés <span class="pill">${done.length}</span></h3>
+      <div class="table-wrap"><table class="grid done-table"><thead><tr>
+        <th>Date</th><th>Tournoi</th><th class="right c-players">Joueurs</th><th class="right c-pool">Prizepool</th><th class="c-win">Vainqueur</th><th class="c-season">Saison</th><th class="right">Actions</th>
+      </tr></thead><tbody>${rows}</tbody></table></div>` : ''}`;
 }
 
 /* =========================================================
@@ -2403,6 +2486,7 @@ function bindEvents() {
     const b = e.target.closest('[data-h4]'); if (!b) return;
     if (b.dataset.h4 === 'start') startH4h();
     if (b.dataset.h4 === 'next') nextH4hRound();
+    if (b.dataset.h4 === 'itm') endH4hInMoney();
   });
   $('#h4hMin').addEventListener('change', e => {
     try { localStorage.setItem('chipclock.h4hMin', e.target.value); } catch (er) { }
@@ -2490,8 +2574,9 @@ function bindEvents() {
     e.target.value = '';
   });
   $('#lobbyList').addEventListener('click', e => {
-    const b = e.target.closest('[data-lob]'); if (!b) return;
-    const id = b.closest('.t-card').dataset.id;
+    const b = e.target.closest('[data-lob]') || (e.target.closest('.done-table tbody tr') && { dataset: { lob: 'open' } });
+    if (!b) return;
+    const id = e.target.closest('[data-id]').dataset.id;
     const get = () => (id === S.id ? (save(), S) : readTournament(id));
     switch (b.dataset.lob) {
       case 'open': { const s = get(); if (s) openTournament(s); break; }
