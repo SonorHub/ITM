@@ -17,7 +17,7 @@
 try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.documentElement.dataset.theme = 'emerald'; } catch (e) {}</script>
 <link rel="stylesheet" href="fonts/fonts.css">
 <!-- ?v= : numéro de version, à augmenter à chaque modification pour que les navigateurs rechargent les fichiers -->
-<link rel="stylesheet" href="styles.css?v=55">
+<link rel="stylesheet" href="styles.css?v=56">
 <meta http-equiv="Cache-Control" content="no-cache">
 </head>
 <body>
@@ -466,7 +466,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
           <div class="lobby-actions"><button class="btn primary" id="btnSeasonNew">＋ Préparer une nouvelle saison</button></div>
         </div>
         <div id="groupChips" class="group-chips" hidden></div>
-        <div id="seasonCards" class="lobby-list season-cards"></div>
+        <div id="seasonSections"></div>
         <div id="seasonOther" class="season-other"></div>
       </div>
 
@@ -479,10 +479,10 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
             <span id="seasonBadge"></span>
             <span class="muted" id="seasonSummary"></span>
           </div>
-          <div class="sb-pick" id="seasonSubtabs">
-            <button type="button" class="btn small-btn" data-sv="tournaments">≡ Tournois <span id="stCount"></span></button>
-            <button type="button" class="btn small-btn" data-sv="settings">🛠 Configurer</button>
-          </div>
+        </div>
+        <div class="season-actbar" id="seasonSubtabs">
+          <button type="button" class="btn cfg-btn" data-sv="settings">🛠 Configurer la saison</button>
+          <button type="button" class="btn" data-sv="tournaments">≡ Tournois de la saison <span id="stCount"></span></button>
         </div>
 
         <!-- Classement -->
@@ -662,6 +662,6 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
 <button class="tv-full" id="tvFull" title="Plein écran">⛶ Plein écran</button>
 <div class="fs-hint">Bougez la souris pour afficher le menu · Échap pour quitter le plein écran</div>
 <div id="toast" class="toast"></div>
-<script src="app.js?v=51"></script>
+<script src="app.js?v=52"></script>
 </body>
 </html>
