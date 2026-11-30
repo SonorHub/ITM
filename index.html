@@ -17,7 +17,7 @@
 try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.documentElement.dataset.theme = 'emerald'; } catch (e) {}</script>
 <link rel="stylesheet" href="fonts/fonts.css">
 <!-- ?v= : numéro de version, à augmenter à chaque modification pour que les navigateurs rechargent les fichiers -->
-<link rel="stylesheet" href="styles.css?v=49">
+<link rel="stylesheet" href="styles.css?v=55">
 <meta http-equiv="Cache-Control" content="no-cache">
 </head>
 <body>
@@ -456,35 +456,40 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
   <!-- ============ SAISON ============ -->
   <section id="tab-saison" class="tab">
     <div class="lobby season-page">
-      <div id="groupBar" class="group-bar" hidden></div>
-      <div class="season-bar">
-        <div class="sb-title">
-          <h2 id="seasonTitle">Saisons</h2>
-          <span id="seasonBadge"></span>
-          <span class="muted" id="seasonSummary"></span>
+      <!-- Liste des saisons (cartes) -->
+      <div id="seasonList">
+        <div class="lobby-head">
+          <div>
+            <h2>Saisons</h2>
+            <p class="muted" id="seasonListSub">Vos championnats : le classement se calcule tout seul, soirée après soirée.</p>
+          </div>
+          <div class="lobby-actions"><button class="btn primary" id="btnSeasonNew">＋ Préparer une nouvelle saison</button></div>
         </div>
-        <div class="sb-pick">
-          <span id="groupPick" class="group-pick"></span>
-          <select id="seasonSelect"></select>
-          <button class="btn primary small-btn" id="btnSeasonNew">＋ Nouvelle</button>
-        </div>
+        <div id="groupChips" class="group-chips" hidden></div>
+        <div id="seasonCards" class="lobby-list season-cards"></div>
+        <div id="seasonOther" class="season-other"></div>
       </div>
 
-      <div id="seasonEmpty" class="lobby-empty">
-        <b>Aucune saison pour l'instant.</b><br>Créez une saison (« ＋ Nouvelle ») : tous les tournois créés ensuite en feront partie automatiquement.<br>Le classement se calcule tout seul à chaque tournoi terminé.
-      </div>
-
-      <div id="seasonMain">
-        <div class="season-subtabs" id="seasonSubtabs" role="tablist">
-          <button type="button" data-sv="rank">🏆 Classement</button>
-          <button type="button" data-sv="settings">⚙ Réglages</button>
-          <button type="button" data-sv="tournaments">≡ Tournois inclus <span id="stCount"></span></button>
+      <!-- Une saison -->
+      <div id="seasonMain" hidden>
+        <button type="button" class="back-link" id="btnSeasonBack">← Mes saisons</button>
+        <div class="season-bar">
+          <div class="sb-title">
+            <h2 id="seasonTitle">Saisons</h2>
+            <span id="seasonBadge"></span>
+            <span class="muted" id="seasonSummary"></span>
+          </div>
+          <div class="sb-pick" id="seasonSubtabs">
+            <button type="button" class="btn small-btn" data-sv="tournaments">≡ Tournois <span id="stCount"></span></button>
+            <button type="button" class="btn small-btn" data-sv="settings">🛠 Configurer</button>
+          </div>
         </div>
 
         <!-- Classement -->
         <div class="sv-pane" data-pane="rank">
           <p class="help" id="virtualNote" hidden>Classement en lecture seule, calculé sur tous les tournois terminés de la période (avec ou sans saison), avec le barème « nombre de joueurs − place + 1 ».</p>
           <div id="seasonNext"></div>
+          <div id="seasonNights" class="season-nights"></div>
           <div id="seasonPodium" class="season-podium"></div>
           <div class="table-wrap">
             <table class="grid standings">
@@ -499,79 +504,79 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
           <p class="help">Cliquez sur un titre de colonne pour trier, et sur un joueur pour voir sa fiche.</p>
         </div>
 
-        <!-- Réglages -->
+        <!-- Configuration -->
         <div class="sv-pane" data-pane="settings" id="seasonSettings">
-          <div class="season-state-row">
-            <div class="season-state" id="seasonState"></div>
-            <div class="season-actions">
+          <div class="cfg-tabs" id="cfgTabs" role="tablist">
+            <button type="button" data-cfg="season">1. La saison</button>
+            <button type="button" data-cfg="nights">2. Les soirées</button>
+            <button type="button" data-cfg="points">3. Les points</button>
+            <button type="button" data-cfg="lots">4. Les lots</button>
+          </div>
+
+          <!-- 1. La saison -->
+          <div class="cfg-pane" data-cfgp="season">
+            <h3>La saison</h3>
+            <div class="form">
+              <label class="cfg-wide">Nom<input type="text" id="cfgName" maxlength="60"></label>
+              <label id="cfgGroupRow">Groupe de joueurs<span id="cfgGroup" class="cfg-val"></span></label>
+            </div>
+            <div class="season-state-row">
+              <div class="season-state" id="seasonState"></div>
               <button class="btn small-btn" id="btnSeasonClose">🏁 Terminer la saison</button>
-              <button class="btn small-btn" id="btnSeasonRename">Renommer</button>
-              <button class="btn small-btn" id="btnSeasonDel">Supprimer</button>
+            </div>
+            <div class="cfg-danger">
+              <button class="btn small-btn" id="btnSeasonDel">🗑 Supprimer la saison</button>
+              <span class="help">Les tournois ne sont pas supprimés : ils sont seulement retirés de la saison.</span>
             </div>
           </div>
-          <div class="sv-cols">
-            <div class="sv-col">
-              <h4 class="sv-col-h">🃏 Les soirées</h4>
-            <div class="sv-card">
-              <h3>📅 Calendrier</h3>
-              <div class="form">
-                <label>Tournois prévus<input type="number" id="spPlanned" min="0" placeholder="ex. 16"></label>
-                <label>Jour des soirées
-                  <select id="spDay">
-                    <option value="">— pas de jour fixe —</option>
-                    <option value="1">Lundi</option><option value="2">Mardi</option><option value="3">Mercredi</option><option value="4">Jeudi</option>
-                    <option value="5">Vendredi</option><option value="6">Samedi</option><option value="0">Dimanche</option>
-                  </select>
-                </label>
-                <label>Heure<input type="time" id="spTime"></label>
-                <label>Première soirée le<input type="date" id="spStart" min="2000-01-01" max="2100-12-31"></label>
-              </div>
-              <div id="spDates" class="sp-dates"></div>
-              <p class="help">Les dates s'affichent toutes seules. Bar fermé ou jour férié ? Cliquez sur une date pour la sauter : la soirée est repoussée d'une semaine et ne compte pas. L'accueil propose alors « Lancer la soirée ».</p>
+
+          <!-- 2. Les soirées -->
+          <div class="cfg-pane" data-cfgp="nights">
+            <h3>Quand jouez-vous ?</h3>
+            <div class="form">
+              <label>Jour des soirées
+                <select id="spDay">
+                  <option value="">— pas de jour fixe —</option>
+                  <option value="1">Lundi</option><option value="2">Mardi</option><option value="3">Mercredi</option><option value="4">Jeudi</option>
+                  <option value="5">Vendredi</option><option value="6">Samedi</option><option value="0">Dimanche</option>
+                </select>
+              </label>
+              <label>Heure<input type="time" id="spTime"></label>
+              <label>Première soirée le<input type="date" id="spStart" min="2000-01-01" max="2100-12-31"></label>
+              <label>Nombre de soirées prévues<input type="number" id="spPlanned" min="0" max="100" placeholder="ex. 16"></label>
             </div>
-            <div class="sv-card">
-              <h3>🃏 Soirée type</h3>
-              <p class="help sv-sub">Le format repris par chaque soirée de la saison : tapis, structure des blindes, fin des inscriptions…</p>
-              <div id="spTpl"></div>
+            <div id="spDates" class="sp-dates"></div>
+            <p class="help" id="spDatesHelp">Bar fermé ou jour férié ? Cliquez sur une date pour la sauter : la soirée est repoussée d'une semaine et ne compte pas.</p>
+            <div id="spCal" class="cfg-cal"></div>
+            <h3 class="cfg-h2">Format des soirées</h3>
+            <div class="form"><label class="cfg-wide">Chaque soirée reprend<select id="spFormat"></select></label></div>
+            <p class="sp-tpl-sum" id="spFormatSum"></p>
+            <p class="help" id="spFormatHelp"></p>
+          </div>
+
+          <!-- 3. Les points -->
+          <div class="cfg-pane" data-cfgp="points">
+            <h3>Comment gagne-t-on des points ?</h3>
+            <div class="choice-list" id="scChoices"></div>
+            <div class="form">
+              <label id="scCustomRow">Points (1er, 2e…)<input type="text" id="scCustom" placeholder="30, 20, 15, 10"></label>
+              <label>Points par KO<input type="number" id="scKo" min="0"></label>
+              <label>Bonus de participation<input type="number" id="scPart" min="0"></label>
+              <label><span id="scItmLbl">Bonus places payées</span><input type="number" id="scItm" min="0"></label>
+              <label>Meilleurs résultats comptés<input type="number" id="scBest" min="0" placeholder="tous"></label>
             </div>
-            <div class="sv-card">
-              <h3>🎁 Lots de chaque soirée</h3>
-              <p class="help sv-sub">Repris automatiquement par chaque nouveau tournoi de la saison.</p>
-              <div id="spNight"></div>
-            </div>
-            </div>
-            <div class="sv-col">
-              <h4 class="sv-col-h">🏆 Le classement</h4>
-            <div class="sv-card">
-              <h3>Barème de points</h3>
-              <div class="form">
-                <label>Points de place
-                  <select id="scMode">
-                    <option value="linear">Nb joueurs − place + 1</option>
-                    <option value="f1">Barème F1 (25, 18, 15…)</option>
-                    <option value="custom">Personnalisé</option>
-                  </select>
-                </label>
-                <label id="scCustomRow">Points (1er, 2e…)<input type="text" id="scCustom" placeholder="30, 20, 15, 10"></label>
-                <label>Bonus participation<input type="number" id="scPart" min="0"></label>
-                <label>Points par KO<input type="number" id="scKo" min="0"></label>
-                <label><span id="scItmLbl">Bonus places payées</span><input type="number" id="scItm" min="0"></label>
-                <label>Meilleurs résultats comptés<input type="number" id="scBest" min="0" placeholder="tous"></label>
-              </div>
-              <p class="help" id="scHelp"></p>
-              <p class="help">Les KO sont comptés dans tous les tournois (QQlock demande toujours qui a éliminé qui).</p>
-              <p class="help">Meilleurs résultats : avec 8, seuls les 8 meilleurs tournois de chaque joueur comptent (ses plus mauvaises soirées et ses absences ne le pénalisent pas). Laissez vide pour tout compter.</p>
-            </div>
-            <div class="sv-card">
-              <h3>🏆 Lots de fin de saison</h3>
-              <p class="help sv-sub">Pour les premiers du classement de la saison.</p>
-              <div class="form">
-                <label>Places récompensées<input type="number" id="spPlaces" min="0" max="50" placeholder="ex. 3"></label>
-              </div>
-              <div id="spLots" class="sp-lots"></div>
-              <p class="help">Le classement les affiche dès maintenant (« si la saison finissait aujourd'hui »).</p>
-            </div>
-            </div>
+            <p class="help">Les KO sont comptés dans tous les tournois (QQlock demande toujours qui a éliminé qui).</p>
+            <p class="help">Meilleurs résultats : avec 8, seuls les 8 meilleurs tournois de chaque joueur comptent (ses plus mauvaises soirées et ses absences ne le pénalisent pas). Laissez vide pour tout compter.</p>
+          </div>
+
+          <!-- 4. Les lots -->
+          <div class="cfg-pane" data-cfgp="lots">
+            <h3>🏆 Lots de fin de saison</h3>
+            <p class="help sv-sub">Pour les premiers du classement de la saison. Le classement les affiche dès maintenant (« si la saison finissait aujourd'hui »).</p>
+            <div class="form"><label>Places récompensées<input type="number" id="spPlaces" min="0" max="50" placeholder="aucune"></label></div>
+            <div id="spLots" class="sp-lots"></div>
+            <h3 class="cfg-h2">🎁 Lots de chaque soirée</h3>
+            <div id="spNight"></div>
           </div>
         </div>
 
@@ -657,6 +662,6 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
 <button class="tv-full" id="tvFull" title="Plein écran">⛶ Plein écran</button>
 <div class="fs-hint">Bougez la souris pour afficher le menu · Échap pour quitter le plein écran</div>
 <div id="toast" class="toast"></div>
-<script src="app.js?v=45"></script>
+<script src="app.js?v=51"></script>
 </body>
 </html>
