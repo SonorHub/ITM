@@ -325,9 +325,10 @@ function setClubMode(m) {
 const isFreeroll = (s = S) => freeClub() || !!(s && s.payout && s.payout.freeroll);
 const lotOf = (s, place) => String(((s.payout && s.payout.lots) || [])[place - 1] || '').trim();
 /* Freeroll sans aucun lot de soirée (lots seulement en fin de saison) : ni bulle, ni main par main, ni « dans les lots » */
-const nightLots = (s = S) => !(s.payout && s.payout.freeroll) ||   // drapeau du tournoi lui-même : un ancien tournoi avec argent garde ses places payées
-   Array.from({ length: s.payout.places || 0 }, (_, i) => lotOf(s, i + 1)).some(Boolean);
-const prizePlaces = (s = S) => nightLots(s) ? s.payout.places : 0;
+/* Freeroll : places récompensées = jusqu'au dernier lot écrit (une place sans lot ne déclenche pas la bulle) */
+const lastLot = s => { let n = 0; for (let i = 1; i <= (s.payout.places || 0); i++) if (lotOf(s, i)) n = i; return n; };
+const nightLots = (s = S) => !(s.payout && s.payout.freeroll) || lastLot(s) > 0;   // drapeau du tournoi lui-même : un ancien tournoi avec argent garde ses places payées
+const prizePlaces = (s = S) => !(s.payout && s.payout.freeroll) ? s.payout.places : lastLot(s);
 function stats(s = S) {
   const e = s.entrants, p = s.payout, st = s.settings;
   const entries = e.length;
@@ -739,7 +740,8 @@ function renderBoard() {
     $('#infoAvg').textContent = fmtChips(avg);
     $('#infoAvgBB').textContent = lvl ? `${(avg / lvl.bb).toFixed(1).replace('.', ',')} BB` : '';
   } else { $('#infoAvg').textContent = '—'; $('#infoAvgBB').textContent = ''; }
-  $('#infoPool').textContent = fmtMoney(Math.round(st.pool * 100));
+  if (isFreeroll()) { $('#infoPoolK').textContent = T('Lots', 'Prizes', 'Premios'); $('#infoPool').textContent = '🎁 ' + prizePlaces(); }
+  else { $('#infoPoolK').textContent = 'Prizepool'; $('#infoPool').textContent = fmtMoney(Math.round(st.pool * 100)); }
   const extra = [];
   if (S.settings.rebuysOn && st.rebuys) extra.push(`${st.rebuys} rec.`);
   if (S.settings.addonsOn && st.addons) extra.push(`${st.addons} add.`);
@@ -811,7 +813,7 @@ function renderBoardSeats() {
 }
 
 function renderBoardPayouts() {
-  const c = payoutCalc(), act = active().length, n = S.payout.places;
+  const c = payoutCalc(), act = active().length, n = isFreeroll() ? prizePlaces() : S.payout.places;
   const pm = placesMap();
   if (!nightLots()) {   // freeroll sans lot ce soir : seulement les points de saison
     $('#boardPayouts').innerHTML = `<div class="empty">${T('Pas de lot ce soir : on joue pour le classement de saison', 'No prizes tonight: playing for the season standings', 'Sin premios esta noche: se juega por la clasificación de temporada')}</div>`;
@@ -1208,7 +1210,8 @@ function pickPlayer(title, sub, candidates, cb) {
   const ov = document.createElement('div');
   ov.className = 'modal-ov';
   ov.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><h3>${esc(title)}</h3><p class="muted">${sub}</p>
-    <div class="pick-grid">${candidates.map(c => `<button class="btn pick" data-pick="${c.id}" title="${esc(c.name)}">${esc(c.name)}${c.table ? ` <small>T${c.table}</small>` : ''}</button>`).join('') || '<span class="muted">Aucun autre joueur en jeu</span>'}</div>
+    <div class="pick-grid">${candidates.map((c, i) => (c.other && (i === 0 || !candidates[i - 1].other) && i > 0 ? `<div class="pick-sep">${T('Autres tables', 'Other tables', 'Otras mesas')}</div>` : '')
+      + `<button class="btn pick" data-pick="${c.id}" title="${esc(c.name)}">${esc(c.name)}${c.table ? ` <small>T${c.table}</small>` : ''}</button>`).join('') || '<span class="muted">Aucun autre joueur en jeu</span>'}</div>
     <div class="modal-actions"><button class="btn" data-pick="">Je ne sais pas</button><button class="btn ghost" data-cancel>Annuler</button></div></div>`;
   const close = () => { ov.remove(); document.removeEventListener('keydown', onKey, true); };
   const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
@@ -1222,7 +1225,8 @@ function pickPlayer(title, sub, candidates, cb) {
 }
 function eliminatorCandidates(victim) {
   return active().filter(x => x.id !== victim.id)
-    .sort((a, b) => (a.table === victim.table ? 0 : 1) - (b.table === victim.table ? 0 : 1) || a.name.localeCompare(b.name, 'fr'));
+    .sort((a, b) => (a.table === victim.table ? 0 : 1) - (b.table === victim.table ? 0 : 1) || a.name.localeCompare(b.name, 'fr'))
+    .map(x => ({ id: x.id, name: x.name, table: x.table, other: !!(victim.table && x.table && x.table !== victim.table) }));
 }
 /* Élimination : on demande toujours qui a éliminé le joueur (bounty + statistiques des joueurs) */
 function requestEliminate(e) {
@@ -1341,7 +1345,7 @@ function eliminate(e, by = null) {
   else toast(`${e.name} éliminé(e) — ${pm[e.id]}e place${killer ? ` · KO par ${killer.name}` : ''}`);
   // La bulle vient d'éclater pendant le main par main : l'horloge reste arrêtée le temps de régler la main
   // (un autre joueur a pu sauter sur la même main) ; l'organisateur relance avec « Reprendre l'horloge »
-  if (h && !h.burst && nightLots() && act.length <= S.payout.places && act.length > 1) {
+  if (h && !h.burst && nightLots() && act.length <= prizePlaces() && act.length > 1) {
     S.h4h = { ...S.h4h, burst: true }; save(); renderBoard();
     speak(isFreeroll() ? T('Fin de la bulle. Tous les joueurs restants ont gagné un lot.', 'The bubble has burst. All remaining players win a prize.', 'Se rompió la burbuja. Todos los jugadores restantes ganan un premio.') : "Fin de la bulle. Tous les joueurs restants sont dans l'argent.");
   }
@@ -1401,7 +1405,7 @@ function applySameHand(ranked) {
    - dès que la bulle éclate, on sort du mode et le décompte repart normalement
    ========================================================= */
 const h4hPref = () => { try { return [1, 2, 3].includes(+localStorage.getItem('chipclock.h4hMin')) ? +localStorage.getItem('chipclock.h4hMin') : 1; } catch (e) { return 1; } };
-const isBubble = () => nightLots() && S.entrants.length > S.payout.places && active().length === S.payout.places + 1;
+const isBubble = () => { const n = prizePlaces(); return n > 0 && S.entrants.length > n && active().length === n + 1; };
 function startH4h() {
   if (S.h4h && S.h4h.on) return;
   checkpoint('Main par main', 'all');
@@ -1449,8 +1453,14 @@ function toggleH4hTable(t) {
 function renderH4h() {
   const el = $('#h4h'); if (!el) return;
   const h = S.h4h;
-  $('#btnH4h') && $('#btnH4h').classList.toggle('on', !!(h && h.on));
+  $('#btnH4h') && $('#btnH4h').classList.toggle('on', !!(h && h.on && !isFinished()));
   el.className = 'h4h';
+  if (isFinished()) {   // tournoi terminé (vainqueur ou deal) : plus de bulle, plus de « Reprendre l'horloge »
+    const w = active()[0];
+    el.classList.add('itm');
+    el.innerHTML = `<div class="h4h-title">🏆 ${T('Tournoi terminé', 'Tournament over', 'Torneo terminado')}</div><div class="h4h-rule">${esc(w ? w.name : '')}${S.deal && S.deal.ended ? ' · 🤝 ' + T('deal', 'deal', 'trato') : ''}</div>`;
+    return;
+  }
   if (h && h.on && h.burst) {
     el.classList.add('on', 'burst');
     el.innerHTML = `<div class="h4h-title">💰 La bulle a éclaté</div>
@@ -1528,8 +1538,8 @@ function renderLotSeason() {
       <button type="button" class="btn small-btn" data-ls="struct">${T('Choisir sa saison (Structure)', 'Choose its season (Structure)', 'Elegir su temporada (Estructura)')}</button>`;
     return;
   }
-  const pz = seasonPrizes(x), cur = (S.payout.lots || []).slice(0, S.payout.places).map(v => String(v || '').trim());
-  const nl = x.nightLots, same = nl && nl.places === S.payout.places && nl.lots.join('|') === cur.join('|');
+  const pz = seasonPrizes(x), cur = Array.from({ length: S.payout.places }, (_, i) => lotOf(S, i + 1));
+  const nl = x.nightLots, same = nl && nl.places === S.payout.places && Array.from({ length: nl.places }, (_, i) => String(nl.lots[i] || '').trim()).join('|') === cur.join('|');
   const endLots = pz.places ? Array.from({ length: pz.places }, (_, i) => `<li><b>${i + 1}${i ? 'e' : 'er'}</b> ${esc((pz.lots[i] || '').trim() || T('lot à définir', 'prize to set', 'premio por definir'))}</li>`).join('') : '';
   el.innerHTML = `<div class="ls-head">🏆 ${T('Saison', 'Season', 'Temporada')} : <b>${esc(x.name)}</b>${x.closed ? T(' (terminée)', ' (ended)', ' (terminada)') : ''}</div>
     <div class="ls-sub">${T('Lots de fin de saison', 'End-of-season prizes', 'Premios de fin de temporada')}</div>
@@ -1885,6 +1895,24 @@ function importData(obj) {
 }
 
 /* Accueil : bienvenue (première visite) ou « Reprendre » + Nouveau tournoi + podium de la saison */
+/* Accueil : une carte « prochaine soirée » par groupe qui a une saison en cours avec un calendrier */
+function homeNights(res) {
+  let night = '';
+  const allS = readSeasons();
+  allGroupIds().forEach(g => {
+    const actS = activeSeason(allS, g); if (!actS) return;
+    const nx = nextNight(actS), pl = seasonPrizes(actS).planned, time = (actS.schedule || {}).time;
+    if (nx && !(res && nx.t && nx.t.id === res.id)) {
+      const isToday = nx.date === isoDay(new Date());
+      night += `<div class="home-card home-night">
+      <div class="home-kicker">🃏 ${hasGroups() ? esc(groupName(g)) + ' · ' : ''}${esc(actS.name)} · ${T('Soirée', 'Night', 'Noche')} ${nx.n}${pl ? ' / ' + pl : ''}</div>
+      <h3>${isToday ? T('Ce soir', 'Tonight', 'Esta noche') : esc(cap(fmtDay(nx.date)))}${time ? ' · ' + esc(time.replace(/^0/, '').replace(':00', ' h').replace(':', ' h ')) : ''}</h3>
+      <div class="home-meta">${nx.t ? T('Tournoi déjà créé : il attend les joueurs', 'Tournament already created: waiting for players', 'Torneo ya creado: esperando jugadores') : actS.template ? esc(tplSummary(actS.template)) : T('Format du dernier tournoi (pas encore de soirée type)', 'Format of the last tournament (no standard night yet)', 'Formato del último torneo (aún sin noche tipo)')}</div>
+      <button class="btn primary home-cta" data-home="night" data-group="${g}">▶ ${nx.t ? T('Ouvrir la soirée', 'Open the night', 'Abrir la noche') : T('Lancer la soirée', 'Start the night', 'Iniciar la noche')}</button></div>`;
+    }
+  });
+  return night;
+}
 function renderHome() {
   const el = $('#homeHero'); if (!el) return;
   const all = readIndex().sort((a, b) => b.updatedAt - a.updatedAt);
@@ -1901,6 +1929,13 @@ function renderHome() {
         </div>
         <p class="help">${T('Vous pourrez changer plus tard dans ⚙ Réglages.', 'You can change this later in ⚙ Settings.', 'Podrás cambiarlo más tarde en ⚙ Ajustes.')}</p>
       </div></div>`;
+    return;
+  }
+  if (!all.length && readSeasons().some(x => !x.closed && nextNight(x))) {
+    el.innerHTML = `<div class="home-row">${homeNights(null)}
+      <div class="home-card home-new"><div class="home-kicker">Nouvelle partie</div><h3>Lancer un tournoi</h3>
+      <div class="home-meta">À partir d'un modèle ou des réglages par défaut</div>
+      <button class="btn home-cta" data-home="new">＋ Nouveau tournoi</button></div></div>`;
     return;
   }
   if (!all.length) {
@@ -1926,21 +1961,7 @@ function renderHome() {
       <h3>${esc(res.name)}</h3>
       <div class="home-meta">${res.status === 'live' ? `${res.onBreak ? 'Pause' : 'Niveau ' + res.level} · ${res.active} en jeu sur ${res.entries}` : `${res.entries} joueur${res.entries > 1 ? 's' : ''} inscrit${res.entries > 1 ? 's' : ''}`}${res.freeroll || freeClub() ? ' · 🎁 Freeroll' : ' · ' + fmtMoney(Math.round((res.pool || 0) * 100))}</div>
       <button class="btn primary home-cta" data-home="resume" data-id="${res.id}">▶ Reprendre</button></div>` : '';
-  // Prochaine soirée de la saison en cours
-  let night = '';
-  const allS = readSeasons();
-  allGroupIds().forEach(g => {
-    const actS = activeSeason(allS, g); if (!actS) return;
-    const nx = nextNight(actS), pl = seasonPrizes(actS).planned, time = (actS.schedule || {}).time;
-    if (nx && !(res && nx.t && nx.t.id === res.id)) {
-      const isToday = nx.date === isoDay(new Date());
-      night += `<div class="home-card home-night">
-      <div class="home-kicker">🃏 ${hasGroups() ? esc(groupName(g)) + ' · ' : ''}${esc(actS.name)} · ${T('Soirée', 'Night', 'Noche')} ${nx.n}${pl ? ' / ' + pl : ''}</div>
-      <h3>${isToday ? T('Ce soir', 'Tonight', 'Esta noche') : esc(cap(fmtDay(nx.date)))}${time ? ' · ' + esc(time.replace(/^0/, '').replace(':00', ' h').replace(':', ' h ')) : ''}</h3>
-      <div class="home-meta">${nx.t ? T('Tournoi déjà créé : il attend les joueurs', 'Tournament already created: waiting for players', 'Torneo ya creado: esperando jugadores') : actS.template ? esc(tplSummary(actS.template)) : T('Format du dernier tournoi (pas encore de soirée type)', 'Format of the last tournament (no standard night yet)', 'Formato del último torneo (aún sin noche tipo)')}</div>
-      <button class="btn primary home-cta" data-home="night" data-group="${g}">▶ ${nx.t ? T('Ouvrir la soirée', 'Open the night', 'Abrir la noche') : T('Lancer la soirée', 'Start the night', 'Iniciar la noche')}</button></div>`;
-    }
-  });
+  const night = homeNights(res);
   // Podium de la saison en cours
   let podium = '';
   const seasons = readSeasons(), season = seasons.find(s => s.id === currentSeasonId) || seasons[0];
@@ -2567,7 +2588,7 @@ function renderSeason() {
     const i = p.rank, medal = ['🥇', '🥈', '🥉'][i] || (i + 1);
     const inPrize = showLot && i < pz.places, lot = inPrize ? (pz.lots[i] || '').trim() : '';
     return `<tr class="st-row ${inPrize ? 'prize' : ''}" data-key="${esc(p.key)}" title="Voir la fiche de ${esc(p.name)}">
-      <td class="num">${medal}</td><td><b>${esc(p.name)}</b></td><td class="right pts">${p.points}${p.allPoints != null ? `<small class="pts-all" title="${esc(T('Total sans la règle des meilleurs résultats', 'Total without the best-results rule', 'Total sin la regla de los mejores resultados'))}">/ ${p.allPoints}</small>` : ''}</td><td class="right">${p.played}</td>
+      <td class="num">${medal}</td><td><b>${esc(p.name)}</b></td><td class="right pts">${p.points}${p.allPoints != null ? `<small class="pts-all" title="${esc(T('Total sans la règle des meilleurs résultats', 'Total without the best-results rule', 'Total sin la regla de los mejores resultados'))}">/ ${p.allPoints}</small>` : ''}</td><td class="right c-sec2">${p.played}</td>
       <td class="right">${p.wins}</td><td class="right c-sec">${p.itm}</td><td class="money c-gains c-sec">${fmtMoney(p.gains)}</td><td class="right">${p.kos}</td>
       <td class="right c-sec">${p.best}e</td><td class="right c-sec">${avg(p).toLocaleString(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</td>
       <td class="c-lot">${inPrize ? '🎁 ' + esc(lot || T('lot à définir', 'prize to set', 'premio por definir')) : ''}</td></tr>`;
@@ -2981,6 +3002,12 @@ function bindEvents() {
     if (path === 'table.maxPlayers') v = Math.round(v) >= 2 ? Math.round(v) : 0;   // 0 ou vide = sans limite
     else if (path.startsWith('table.')) v = Math.max(2, Math.round(v));
     if (path === 'settings.rebuyUntil' || path === 'settings.regUntil') v = Math.round(v);
+    if (path === 'payout.buyin') {   // recave et addon au même prix que le buy-in : ils suivent
+      const old = S.payout.buyin;
+      if (S.payout.rebuyCost === old) S.payout.rebuyCost = v;
+      if (S.payout.addonCost === old) S.payout.addonCost = v;
+      setTimeout(populateBinds, 0);
+    }
     setPath(path, v);
     if (path === 'settings.rebuyUntil' || path === 'settings.regUntil') { renderPlayers(); renderClock(); regPrev = regMsLeft(); }
     if (path === 'settings.antes' || path === 'settings.anteFrom') {
