@@ -90,7 +90,7 @@ QQlock est une application web pour **organiser des tournois de poker entre amis
 
 ## Feuille de route (dans l'ordre)
 1. Tester en vraie soirée et corriger ce qui coince.
-2. Mettre en ligne (GitHub Pages), puis rendre l'appli installable sur téléphone.
+2. ✅ **Fait le 30/11/2026** : en ligne sur https://sonorhub.github.io/QQlock/ (GitHub Pages), installable sur téléphone (PWA : icône QQ, plein écran) et utilisable hors connexion. Les données restent propres à chaque appareil (transfert par ⚙ Réglages → Fichiers). Avant d'en parler publiquement : mentions légales / CGU et vérification de la marque.
 3. Vérifier la marque, puis la déposer à l'INPI (classes 9 et 41).
 4. Page vitrine, puis offre payante « QQlock Club ».
 5. Plus tard : comptes avec adresse mail (sauvegarde en ligne de toutes les données) et synchronisation (télécommande sur téléphone, vue joueurs par QR code).
