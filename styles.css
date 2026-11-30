@@ -1061,3 +1061,12 @@ body.free-club .done-table .c-pool { display: none; }
 .season-next { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-bottom: 14px; padding: 12px 16px; border: 1px solid var(--accent); border-radius: 14px; background: var(--panel-2); }
 .season-next .sn-txt { display: grid; gap: 2px; min-width: 0; }
 .season-next .sn-txt b { font-size: 1.05em; }
+
+/* Fenêtres de choix : le texte passe à la ligne (fenêtre « Deal enregistré ») */
+.choice { white-space: normal; height: auto; line-height: 1.35; }
+.modal { overflow-x: hidden; }
+/* « Qui l'a éliminé ? » : séparation des autres tables */
+.pick-sep { grid-column: 1 / -1; margin-top: 6px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+/* Téléphone : classement de saison plus étroit, sous-onglets sur plusieurs lignes */
+@media (max-width: 480px) { #tab-saison .standings .c-sec2 { display: none; } }
+@media (max-width: 700px) { .season-subtabs { flex-wrap: wrap; overflow: visible; } #tab-saison .standings { font-size: 13px; } }

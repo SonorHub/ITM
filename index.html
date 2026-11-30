@@ -9,7 +9,7 @@
 try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.documentElement.dataset.theme = 'emerald'; } catch (e) {}</script>
 <link rel="stylesheet" href="fonts/fonts.css">
 <!-- ?v= : numéro de version, à augmenter à chaque modification pour que les navigateurs rechargent les fichiers -->
-<link rel="stylesheet" href="styles.css?v=48">
+<link rel="stylesheet" href="styles.css?v=49">
 <meta http-equiv="Cache-Control" content="no-cache">
 </head>
 <body>
@@ -136,7 +136,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
         <div class="chips">
           <div class="chip"><div class="chip-in"><span class="chip-k">Joueurs</span><b id="infoPlayers">0/0</b></div></div>
           <div class="chip chip-b"><div class="chip-in"><span class="chip-k">Tapis moyen</span><b id="infoAvg">—</b><small id="infoAvgBB"></small></div></div>
-          <div class="chip chip-c"><div class="chip-in"><span class="chip-k">Prizepool</span><b id="infoPool">0 €</b><small id="infoExtra"></small></div></div>
+          <div class="chip chip-c"><div class="chip-in"><span class="chip-k" id="infoPoolK">Prizepool</span><b id="infoPool">0 €</b><small id="infoExtra"></small></div></div>
         </div>
         <div class="card-panel grow"><h3>Classement</h3><div id="boardRank" class="scroll"></div></div>
       </div>
@@ -481,7 +481,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
           <div class="table-wrap">
             <table class="grid standings">
               <thead><tr>
-                <th data-sort="rank">#</th><th data-sort="name">Joueur</th><th class="right" data-sort="points">Points</th><th class="right" data-sort="played">Tournois</th><th class="right" data-sort="wins">Victoires</th>
+                <th data-sort="rank">#</th><th data-sort="name">Joueur</th><th class="right" data-sort="points">Points</th><th class="right c-sec2" data-sort="played">Tournois</th><th class="right" data-sort="wins">Victoires</th>
                 <th class="right c-sec" id="stPaidHead" data-sort="itm">Places payées</th><th class="right c-gains c-sec" data-sort="gains">Gains</th><th class="right" data-sort="kos">KO</th><th class="right c-sec" data-sort="best">Meilleure place</th><th class="right c-sec" data-sort="avg">Place moy.</th><th class="c-lot" id="stLotHead">Lot</th>
               </tr></thead>
               <tbody id="standingsBody"></tbody>
@@ -649,6 +649,6 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
 <button class="tv-full" id="tvFull" title="Plein écran">⛶ Plein écran</button>
 <div class="fs-hint">Bougez la souris pour afficher le menu · Échap pour quitter le plein écran</div>
 <div id="toast" class="toast"></div>
-<script src="app.js?v=43"></script>
+<script src="app.js?v=44"></script>
 </body>
 </html>
