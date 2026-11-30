@@ -1129,3 +1129,11 @@ button.mcal-d:hover { box-shadow: inset 0 0 0 1px var(--accent); }
 .mcal-info .warn { color: var(--bad); font-weight: 600; }
 .wz-cal { margin: 12px 0 4px; }
 .cfg-cal { margin: 4px 0 6px; }
+/* ---- Saisons : barre d'actions sous le titre, sections de la liste ---- */
+.season-actbar { display: flex; flex-wrap: wrap; gap: 8px; margin: -4px 0 18px; }
+.season-actbar .cfg-btn { border-color: var(--accent); color: var(--accent-2); }
+.season-actbar .cfg-btn:hover { background: var(--accent-soft); }
+.sn-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.season-up .season-card { gap: 8px; }
+.season-done .c-pts { font-family: var(--num); font-weight: 600; }
+@media (max-width: 760px) { .season-done .c-grp, .season-done .c-period { display: none; } }
