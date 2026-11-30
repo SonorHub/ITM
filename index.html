@@ -17,7 +17,7 @@
 try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.documentElement.dataset.theme = 'emerald'; } catch (e) {}</script>
 <link rel="stylesheet" href="fonts/fonts.css">
 <!-- ?v= : numéro de version, à augmenter à chaque modification pour que les navigateurs rechargent les fichiers -->
-<link rel="stylesheet" href="styles.css?v=56">
+<link rel="stylesheet" href="styles.css?v=66">
 <meta http-equiv="Cache-Control" content="no-cache">
 </head>
 <body>
@@ -133,6 +133,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
             <div class="plate-name" id="infoName"></div>
           </div>
         </div>
+        <div class="b-ticker" id="ticker" hidden></div>
         <div class="b-times">
           <div class="time-tag" title="Temps total écoulé"><span>Écoulé</span><b id="elapsed">0:00:00</b></div>
           <div class="time-tag" title="Temps avant la prochaine pause"><span>Prochaine pause</span><b id="nextBreak">--:--</b></div>
@@ -202,117 +203,153 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
 
   <!-- ============ STRUCTURE (format + niveaux) ============ -->
   <section id="tab-structure" class="tab">
-    <div class="split">
-      <aside class="side">
+    <div class="struct-page">
+      <div class="sp-top">
         <h2>Structure<small>Format du tournoi et niveaux de blindes</small></h2>
+      </div>
 
-        <div class="season-line">
-          <div class="group-line" id="tGroupWrap" hidden>
-            <label for="tGroupSel">👥 <b>Groupe</b> <small class="muted">les joueurs avec qui ce tournoi se joue</small></label>
-            <select id="tGroupSel"></select>
+      <!-- ===== Haut de page : le Format à gauche, les outils des blindes à droite ===== -->
+      <div class="sp-grid">
+        <div class="sp-left">
+          <h3 class="sp-h">Format</h3>
+        <div class="fmt-cards">
+          <div class="fmt-card rank-card">
+              <h4>🏆 Classement</h4>
+              <div class="rank-line" id="tGroupWrap" hidden>
+                <label for="tGroupSel"><b>Groupe</b><small>les joueurs de ce tournoi</small></label>
+                <select id="tGroupSel"></select>
+              </div>
+              <div class="rank-line">
+                <label for="tSeasonSel"><b>Saison</b><small>le classement où il compte</small></label>
+                <select id="tSeasonSel"></select>
+              </div>
+            </div>
+          <div class="fmt-card">
+            <h4>♠ Entrée</h4>
+            <div class="fmt-row freeroll-row">
+              <label class="fmt-switch"><input type="checkbox" data-bind="payout.freeroll"><span></span></label>
+              <div class="fmt-name"><b>Freeroll</b><small>tournoi gratuit, avec des lots (bars, associations)</small></div>
+              <div class="fmt-fields freeroll-only"><span class="help">Pas d'argent en jeu : les lots se saisissent dans l'onglet <b>Payout</b>.</span></div>
+            </div>
+            <div class="fmt-row">
+              <span class="fmt-ico">♠</span>
+              <div class="fmt-name"><b>Entrée</b></div>
+              <div class="fmt-fields">
+                <label class="money-f">Buy-in<span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.buyin"><i>€</i></span></label>
+                <label>Tapis de départ<input type="number" min="0" step="500" data-bind="settings.startStack"></label>
+              </div>
+            </div>
+            <div class="fmt-row">
+              <span class="fmt-ico">🚪</span>
+              <div class="fmt-name"><b>Fin des inscriptions</b><small>0 = sans limite</small></div>
+              <div class="fmt-fields">
+                <label title="Dernier niveau où l'on peut s'inscrire (la pause qui suit est comprise). L'horloge affiche le compte à rebours.">Jusqu'au niveau<input type="number" min="0" step="1" data-bind="settings.regUntil"></label>
+              </div>
+            </div>
           </div>
-          <label for="tSeasonSel">🏆 <b>Saison</b> <small class="muted">classement auquel ce tournoi compte</small></label>
-          <select id="tSeasonSel"></select>
+
+          <div class="fmt-card">
+            <h4>🔁 Recaves et addon</h4>
+            <div class="fmt-row rebuy-row">
+              <label class="fmt-switch"><input type="checkbox" data-bind="settings.rebuysOn"><span></span></label>
+              <div class="fmt-name"><b>Recaves</b></div>
+              <div class="fmt-fields rebuy-only">
+                <label class="money-f">Prix<span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.rebuyCost"><i>€</i></span></label>
+                <label>Jetons<input type="number" min="0" step="500" data-bind="settings.rebuyChips"></label>
+              </div>
+            </div>
+            <div class="fmt-row rebuy-only">
+              <span class="fmt-ico">⏱</span>
+              <div class="fmt-name"><b>Fin des recaves</b><small>0 = sans limite</small></div>
+              <div class="fmt-fields">
+                <label title="Dernier niveau où l'on peut recaver (la pause qui suit est comprise)">Jusqu'au niveau<input type="number" min="0" step="1" data-bind="settings.rebuyUntil"></label>
+              </div>
+            </div>
+            <div class="fmt-row addon-row">
+              <label class="fmt-switch"><input type="checkbox" data-bind="settings.addonsOn"><span></span></label>
+              <div class="fmt-name"><b>Addon</b></div>
+              <div class="fmt-fields addon-only">
+                <label class="money-f">Prix<span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.addonCost"><i>€</i></span></label>
+                <label>Jetons<input type="number" min="0" step="500" data-bind="settings.addonChips"></label>
+              </div>
+            </div>
+          </div>
+
+          <div class="fmt-card">
+            <h4>⚙ Options</h4>
+            <div class="fmt-row bounty-row money-f">
+              <label class="fmt-switch"><input type="checkbox" id="bountyToggle"><span></span></label>
+              <div class="fmt-name"><b>Bounty</b></div>
+              <div class="fmt-fields bounty-only">
+                <label>Type
+                  <select data-bind="payout.bountyMode" data-type="text">
+                    <option value="ko">Classique (KO)</option>
+                    <option value="pko">Progressif (PKO)</option>
+                  </select>
+                </label>
+                <label>Prime<span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.bounty"><i>€</i></span></label>
+              </div>
+            </div>
+            <p class="help bounty-only money-f">Inclus dans le buy-in et chaque recave (retiré du prizepool). <b>KO</b> : l'éliminateur empoche la prime. <b>PKO</b> : la moitié, l'autre moitié s'ajoute à sa tête. QQlock demande qui a éliminé qui.</p>
+            <div class="fmt-row">
+              <label class="fmt-switch"><input type="checkbox" data-bind="settings.antes"><span></span></label>
+              <div class="fmt-name"><b>BB Ante</b><small>une ante par table, payée par la grosse blinde</small></div>
+              <div class="fmt-fields antes-only">
+                <label>À partir du niveau<input type="number" min="1" step="1" data-bind="settings.anteFrom"></label>
+              </div>
+            </div>
+            <div class="fmt-row money-f">
+              <span class="fmt-ico">€</span>
+              <div class="fmt-name"><b>Frais et bonus</b><small>retenue, somme offerte</small></div>
+              <div class="fmt-fields">
+                <label title="Montant gardé par l'organisateur sur chaque entrée (ne va pas au prizepool)">Frais / entrée<span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.fee"><i>€</i></span></label>
+                <label title="Somme offerte par l'organisateur et ajoutée au prizepool">Bonus prizepool<span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.added"><i>€</i></span></label>
+              </div>
+            </div>
+          </div>
         </div>
-
-        <h3>Format</h3>
-        <div class="fmt-compact">
-          <div class="fmt-row freeroll-row">
-            <label class="fmt-switch"><input type="checkbox" data-bind="payout.freeroll"><span></span></label>
-            <div class="fmt-name"><b>Freeroll</b><small>tournoi gratuit, avec des lots (bars, associations)</small></div>
-            <div class="fmt-fields freeroll-only"><span class="help">Pas d'argent en jeu : les lots se saisissent dans l'onglet <b>Payout</b>.</span></div>
-          </div>
-          <div class="fmt-row">
-            <span class="fmt-ico">♠</span>
-            <div class="fmt-name"><b>Entrée</b></div>
-            <div class="fmt-fields">
-              <label class="money-f">Buy-in<span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.buyin"><i>€</i></span></label>
-              <label>Tapis de départ<input type="number" min="0" step="500" data-bind="settings.startStack"></label>
-            </div>
-          </div>
-          <div class="fmt-row">
-            <span class="fmt-ico">🚪</span>
-            <div class="fmt-name"><b>Fin des inscriptions</b><small>0 = sans limite</small></div>
-            <div class="fmt-fields">
-              <label title="Dernier niveau où l'on peut s'inscrire (la pause qui suit est comprise). L'horloge affiche le compte à rebours.">Jusqu'au niveau<input type="number" min="0" step="1" data-bind="settings.regUntil"></label>
-            </div>
-          </div>
-
-          <div class="fmt-row rebuy-row">
-            <label class="fmt-switch"><input type="checkbox" data-bind="settings.rebuysOn"><span></span></label>
-            <div class="fmt-name"><b>Recaves</b></div>
-            <div class="fmt-fields rebuy-only">
-              <label class="money-f">Prix<span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.rebuyCost"><i>€</i></span></label>
-              <label>Jetons<input type="number" min="0" step="500" data-bind="settings.rebuyChips"></label>
-            </div>
-          </div>
-          <div class="fmt-row rebuy-only">
-            <span class="fmt-ico">⏱</span>
-            <div class="fmt-name"><b>Fin des recaves</b><small>0 = sans limite</small></div>
-            <div class="fmt-fields">
-              <label title="Dernier niveau où l'on peut recaver (la pause qui suit est comprise)">Jusqu'au niveau<input type="number" min="0" step="1" data-bind="settings.rebuyUntil"></label>
-            </div>
-          </div>
-
-          <div class="fmt-row addon-row">
-            <label class="fmt-switch"><input type="checkbox" data-bind="settings.addonsOn"><span></span></label>
-            <div class="fmt-name"><b>Addon</b></div>
-            <div class="fmt-fields addon-only">
-              <label class="money-f">Prix<span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.addonCost"><i>€</i></span></label>
-              <label>Jetons<input type="number" min="0" step="500" data-bind="settings.addonChips"></label>
-            </div>
-          </div>
-
-          <div class="fmt-row bounty-row money-f">
-            <label class="fmt-switch"><input type="checkbox" id="bountyToggle"><span></span></label>
-            <div class="fmt-name"><b>Bounty</b></div>
-            <div class="fmt-fields bounty-only">
-              <label>Type
-                <select data-bind="payout.bountyMode" data-type="text">
-                  <option value="ko">Classique (KO)</option>
-                  <option value="pko">Progressif (PKO)</option>
-                </select>
-              </label>
-              <label>Prime<span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.bounty"><i>€</i></span></label>
-            </div>
-          </div>
-          <p class="help bounty-only money-f">Inclus dans le buy-in et chaque recave (retiré du prizepool). <b>KO</b> : l'éliminateur empoche la prime. <b>PKO</b> : la moitié, l'autre moitié s'ajoute à sa tête. QQlock demande qui a éliminé qui.</p>
-
-          <div class="fmt-row">
-            <label class="fmt-switch"><input type="checkbox" data-bind="settings.antes"><span></span></label>
-            <div class="fmt-name"><b>BB Ante</b><small>une ante par table, payée par la grosse blinde</small></div>
-            <div class="fmt-fields antes-only">
-              <label>À partir du niveau<input type="number" min="1" step="1" data-bind="settings.anteFrom"></label>
-            </div>
-          </div>
-
-          <div class="fmt-row money-f">
-            <span class="fmt-ico">€</span>
-            <div class="fmt-name"><b>Frais et bonus</b><small>retenue de l'organisateur, somme offerte en plus</small></div>
-            <div class="fmt-fields">
-              <label title="Montant gardé par l'organisateur sur chaque entrée (ne va pas au prizepool)">Frais d'organisation / entrée<span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.fee"><i>€</i></span></label>
-              <label title="Somme offerte par l'organisateur et ajoutée au prizepool">Bonus ajouté au prizepool<span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.added"><i>€</i></span></label>
-            </div>
-          </div>
           <div class="fmt-summary" id="fmtSummary"></div>
         </div>
+        <div class="sp-right">
+          <h3 class="sp-h">Préparer les blindes</h3>
+          <div class="tool-tabs struct-tools" role="tablist">
+            <button type="button" data-tool="chipBox"><svg class="ico-chips" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16.4v2.6a8 2.6 0 0 0 16 0V16.4z" fill="#611c2c"/><path d="M6.6 18.0v1.5M12 19.0v1.5M17.4 18.0v1.5" stroke="#f8f0ef" stroke-width="1.3"/><ellipse cx="12" cy="16.4" rx="8" ry="2.6" fill="#7a2637"/><ellipse cx="12" cy="16.4" rx="5" ry="1.5" fill="none" stroke="#e9b949" stroke-width=".9" stroke-dasharray="1.6 1.2"/><path d="M4 11.6v2.6a8 2.6 0 0 0 16 0V11.6z" fill="#b88624"/><path d="M6.6 13.2v1.5M12 14.2v1.5M17.4 13.2v1.5" stroke="#f8f0ef" stroke-width="1.3"/><ellipse cx="12" cy="11.6" rx="8" ry="2.6" fill="#e9b949"/><ellipse cx="12" cy="11.6" rx="5" ry="1.5" fill="none" stroke="#7a2637" stroke-width=".9" stroke-dasharray="1.6 1.2"/><path d="M4 6.8v2.6a8 2.6 0 0 0 16 0V6.8z" fill="#611c2c"/><path d="M6.6 8.4v1.5M12 9.4v1.5M17.4 8.4v1.5" stroke="#f8f0ef" stroke-width="1.3"/><ellipse cx="12" cy="6.8" rx="8" ry="2.6" fill="#7a2637"/><ellipse cx="12" cy="6.8" rx="5" ry="1.5" fill="none" stroke="#e9b949" stroke-width=".9" stroke-dasharray="1.6 1.2"/></svg> Mes jetons</button>
+            <button type="button" data-tool="gen">⚙ Générateur</button>
+          </div>
+        <div class="tool-panels">
+        <details class="gen-box chip-box" id="chipBox">
+          <summary>Jetons à prévoir <span class="muted">— combien de jetons de chaque valeur sortir ?</span></summary>
+          <div class="form">
+            <label>Joueurs attendus<input type="number" min="1" max="500" id="cpPlayers"></label>
+            <label class="rebuy-only">Recaves prévues<input type="number" min="0" max="1000" id="cpRebuys"></label>
+            <label class="addon-only">Addons prévus<input type="number" min="0" max="1000" id="cpAddons"></label>
+            <label class="cp-wide">Valeurs de vos jetons<input type="text" id="cpDenoms" placeholder="25, 100, 500, 1000, 5000"></label>
+            <label class="cp-wide">Répartition<select id="cpStyle"><option value="light">Moins de jetons (conseillé)</option><option value="change">Plus de petite monnaie</option></select></label>
+          </div>
+          <p class="help">Indiquez les valeurs écrites sur vos jetons : l'assistant et le générateur ne proposeront alors que des blindes payables avec eux (jamais de 75 si votre plus petit jeton vaut 50).</p>
+          <div id="chipPlan" class="chip-plan"></div>
+        </details>
 
-        <details class="gen-box assist-box" id="assistBox" open>
+        <div class="gen-mode" id="genMode" role="radiogroup" hidden>
+          <button type="button" data-gmode="auto">🪄 Automatique <small>conseillé</small></button>
+          <button type="button" data-gmode="manual">🛠 Manuel</button>
+        </div>
+        <details class="gen-box assist-box" id="assistBox">
           <summary>🪄 Assistant de structure <span class="muted">— combien de joueurs, combien de temps ?</span></summary>
           <div class="form assist-form">
             <label>Joueurs<input type="number" min="2" max="500" id="asPlayers"></label>
             <label>Durée max (h)<input type="number" min="0.5" max="24" step="0.5" id="asHours"></label>
             <label>Rythme
               <select id="asPace">
-                <option value="turbo">Turbo (rapide)</option>
-                <option value="normal">Normal</option>
-                <option value="deep">Profond (plus de jeu)</option>
+                <option value="turbo">Turbo (niveaux de 12 min)</option>
+                <option value="normal">Normal (niveaux de 20 min)</option>
+                <option value="deep">Profond (niveaux de 30 min)</option>
               </select>
             </label>
           </div>
           <div id="assistPreview" class="assist-preview"></div>
           <button class="btn primary wide" id="btnAssist">🪄 Appliquer cette structure</button>
-          <p class="help">Le tapis de départ, les recaves, l'addon et la BB Ante réglés plus haut sont pris en compte. Vous pouvez ensuite tout retoucher dans le tableau.</p>
+          <p class="help">Le tapis de départ, les recaves, l'addon et la BB Ante réglés dans le Format sont pris en compte. Vous pouvez ensuite tout retoucher dans le tableau.</p>
         </details>
 
         <details class="gen-box" id="genBox">
@@ -327,23 +364,27 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
           <button class="btn primary wide" id="btnGenerate">Générer la structure</button>
           <p class="help">Le générateur remplace le tableau. Vous pouvez ensuite modifier, supprimer ou insérer chaque ligne à la main.</p>
         </details>
-      </aside>
-      <div class="main-col">
-        <div class="toolbar">
-          <span id="structSummary" class="muted"></span>
-          <div class="spacer"></div>
-          <button class="btn" id="btnAddLevel">＋ Ajouter un niveau</button>
-          <button class="btn" id="btnAddPause">☕ Ajouter une pause</button>
         </div>
-        <div class="table-wrap">
-          <table class="grid struct-table" id="structTable">
-            <thead><tr>
-              <th>Niv.</th><th>Durée (min)</th><th>Petite blinde</th><th>Grosse blinde</th>
-              <th class="col-ante">BB Ante</th><th>Début</th><th class="right">Actions</th>
-            </tr></thead>
-            <tbody id="structBody"></tbody>
-          </table>
         </div>
+      </div>
+
+      <!-- ===== Le tableau des niveaux, sur toute la largeur ===== -->
+      <div class="toolbar struct-head">
+        <h3 class="sp-h">Blindes</h3>
+        <span class="muted" id="structSummary"></span>
+        <div class="spacer"></div>
+        <button class="btn" id="btnAddLevel">＋ Niveau</button>
+        <button class="btn" id="btnAddPause">☕ Pause</button>
+      </div>
+      <div id="chipWarn"></div>
+      <div class="table-wrap">
+        <table class="grid struct-table" id="structTable">
+          <thead><tr>
+            <th>Niv.</th><th>Durée (min)</th><th>Petite blinde</th><th>Grosse blinde</th>
+            <th class="col-ante">BB Ante</th><th>Début</th><th class="right">Actions</th>
+          </tr></thead>
+          <tbody id="structBody"></tbody>
+        </table>
       </div>
     </div>
   </section>
@@ -491,6 +532,11 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
           <div id="seasonNext"></div>
           <div id="seasonNights" class="season-nights"></div>
           <div id="seasonPodium" class="season-podium"></div>
+          <div class="st-tools" id="stTools">
+            <button type="button" class="btn small-btn" data-share="copy" title="Copier le classement en texte, à coller dans WhatsApp, Messenger…">📋 Copier pour WhatsApp</button>
+            <button type="button" class="btn small-btn" data-share="csv" title="Télécharger le classement, à ouvrir dans Excel ou Google Sheets">⬇ Excel</button>
+            <button type="button" class="btn small-btn" data-share="print" title="Imprimer le classement ou l'enregistrer en PDF">🖨 Imprimer</button>
+          </div>
           <div class="table-wrap">
             <table class="grid standings">
               <thead><tr>
@@ -643,6 +689,15 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
     </section>
 
     <section class="set-block">
+      <h4>📣 Annonces sur l'horloge</h4>
+      <textarea id="annText" rows="4" maxlength="2000" placeholder="Une annonce par ligne, par exemple :&#10;Pas de téléphone à la table&#10;Happy hour jusqu'à 21 h&#10;Merci à notre partenaire : Bar du Port"></textarea>
+      <label class="set-line">Changer d'annonce toutes les
+        <select id="annEvery"><option value="8">8 s</option><option value="12">12 s</option><option value="20">20 s</option><option value="30">30 s</option></select>
+      </label>
+      <p class="help">Elles défilent une à une en haut de l'horloge et sur l'écran TV : règles de la maison, message du soir, sponsor du bar… Laissez vide pour ne rien afficher.</p>
+    </section>
+
+    <section class="set-block">
       <h4>Fichiers</h4>
       <div class="set-btns">
         <button class="btn" id="btnImport" title="Charger un fichier .json exporté depuis QQlock">⬆ Importer</button>
@@ -662,6 +717,6 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
 <button class="tv-full" id="tvFull" title="Plein écran">⛶ Plein écran</button>
 <div class="fs-hint">Bougez la souris pour afficher le menu · Échap pour quitter le plein écran</div>
 <div id="toast" class="toast"></div>
-<script src="app.js?v=52"></script>
+<script src="app.js?v=66"></script>
 </body>
 </html>
