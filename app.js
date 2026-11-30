@@ -3450,4 +3450,6 @@ function initFullscreen() {
   renderClock();
   updateWakeLock();
   setInterval(tick, 250);
+  // Appli installable et utilisable hors connexion (seulement en ligne : pas en ouvrant le fichier depuis l'ordinateur)
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => { });
 })();

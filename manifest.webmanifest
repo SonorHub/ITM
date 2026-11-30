@@ -1,0 +1,17 @@
+{
+  "name": "QQlock — L'horloge de vos tournois de poker",
+  "short_name": "QQlock",
+  "description": "Horloge des blindes, inscriptions, tables, gains et saisons pour vos tournois de poker.",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#120709",
+  "theme_color": "#120709",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
