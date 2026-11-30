@@ -857,3 +857,170 @@ span.h4h-t { cursor: default; }
 .done-table .acts { white-space: nowrap; text-align: right; width: 1%; }
 @media (max-width: 760px) { .done-table .c-season, .done-table .c-pool { display: none; } }
 @media (max-width: 480px) { .done-table .c-players { display: none; } .lobby-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* Téléphone : le tapis s'allonge quand le main par main est affiché, pour que tout reste visible et cliquable */
+@media (max-width: 600px) {
+  .table-zone:has(.h4h:not(:empty)) { height: auto; container-type: inline-size; padding-block: 6px; }
+  .rail:has(.h4h:not(:empty)) { aspect-ratio: auto; }
+  .rail:has(.h4h:not(:empty)) .felt-main { padding: 16px 0 26px; }
+  .h4h-t { padding: 7px 14px; font-size: 13px; }
+  .h4h-next, .h4h-offer { padding: 9px 18px; font-size: 13px; }
+  .h4h-rule { text-align: center; padding: 0 18px; }
+  .h4h-help { display: none; }
+}
+
+/* Écrans tactiles : libellés sous les boutons à pictogramme, et cibles d'au moins 44 px pour le doigt */
+@media (pointer: coarse) {
+  .ctl[data-label] { position: relative; margin-bottom: 15px; }
+  .ctl[data-label]::after { content: attr(data-label); position: absolute; top: calc(100% + 3px); left: 50%; transform: translateX(-50%);
+    font-size: 10.5px; font-weight: 600; line-height: 1; color: var(--muted); white-space: nowrap; pointer-events: none; }
+  .ctl-side { gap: 14px; }
+  .ctl { width: 44px; height: 44px; }
+  .ctl.play { width: 58px; height: 58px; }
+  .ibtn { width: 40px; height: 40px; }
+  .pp { padding-right: 2px; }
+  .pp .x { width: 32px; height: 32px; font-size: 13px; }
+  .icon-btn { min-width: 40px; min-height: 40px; }
+}
+
+/* Même chose dans le téléphone du tableau de bord (piloté à la souris, mais il doit montrer la version tactile) */
+html.in-phone .ctl[data-label] { position: relative; margin-bottom: 15px; }
+html.in-phone .ctl[data-label]::after { content: attr(data-label); position: absolute; top: calc(100% + 3px); left: 50%; transform: translateX(-50%);
+    font-size: 10.5px; font-weight: 600; line-height: 1; color: var(--muted); white-space: nowrap; pointer-events: none; }
+html.in-phone .ctl-side { gap: 14px; }
+html.in-phone .ctl { width: 44px; height: 44px; }
+html.in-phone .ctl.play { width: 58px; height: 58px; }
+html.in-phone .ibtn { width: 40px; height: 40px; }
+html.in-phone .pp { padding-right: 2px; }
+html.in-phone .pp .x { width: 32px; height: 32px; font-size: 13px; }
+html.in-phone .icon-btn { min-width: 40px; min-height: 40px; }
+
+/* =========================================================
+   Téléphone à l'horizontale (paysage) : l'horloge tient dans l'écran sans défiler,
+   les boutons passent à droite de la table ; classement, niveaux et payout en dessous.
+   ========================================================= */
+@media (orientation: landscape) and (max-height: 520px) {
+  .topbar { height: 46px; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "brand nav actions"; padding: 0 10px; row-gap: 0; column-gap: 8px; }
+  .tabs { justify-self: center; justify-content: center; }
+  .tabs button { font-size: 12px; padding: 5px 9px; }
+  .brand-logo { width: 30px; height: 30px; }
+  .wordmark { display: none; }
+  .top-actions .btn { padding: 5px 8px; font-size: 12px; }
+  body.on-board .board { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: calc(100dvh - 46px) auto; grid-template-areas: "center center" "left right"; height: auto; min-height: 0; padding: 0 10px 12px; gap: 12px; }
+  body.on-board .b-head { display: none; }
+  body.on-board .b-center { flex-direction: row; align-items: center; gap: 8px; padding: 4px 0; }
+  body.on-board .table-zone { flex: 1; height: 100%; min-width: 0; }
+  body.on-board .controls { display: grid; grid-template-columns: auto auto; grid-template-areas: "grp s1" "grp s2"; align-items: center; justify-content: center; gap: 6px 10px; padding: 0; flex: none; }
+  body.on-board .ctl-group { grid-area: grp; flex-direction: column; order: 0; width: auto; gap: 6px; }
+  body.on-board .ctl-side { flex-direction: column; gap: 6px; }
+  body.on-board .ctl-side:first-child { grid-area: s1; align-self: end; }
+  body.on-board .ctl-side:last-child { grid-area: s2; align-self: start; }
+  body.on-board .ctl, html.in-phone body.on-board .ctl { width: 40px; height: 40px; font-size: 15px; }
+  body.on-board .ctl.play, html.in-phone body.on-board .ctl.play { width: 54px; height: 54px; }
+  body.on-board .ctl[data-label], html.in-phone body.on-board .ctl[data-label] { margin-bottom: 12px; }
+  body.on-board .ctl[data-label]::after { font-size: 9.5px; top: calc(100% + 2px); }
+  body.on-board .b-seat { display: none; }
+  body.on-board .card-panel { min-height: 220px; }
+  /* main par main : on resserre l'horloge pour laisser la place au bandeau */
+  body.on-board .rail:has(.h4h:not(:empty)) .clock { font-size: 12cqw; margin: 0 0 .6cqw; }
+  body.on-board .rail:has(.h4h:not(:empty)) .pot-val { font-size: 5.6cqw; }
+  body.on-board .rail:has(.h4h:not(:empty)) .progress, body.on-board .rail:has(.h4h:not(:empty)) .h4h-help { display: none; }
+}
+
+/* =========================================================
+   Freeroll : tournoi gratuit avec lots (bars, associations)
+   ========================================================= */
+.freeroll-only { display: none !important; }
+body.freeroll .freeroll-only { display: revert !important; }
+body.freeroll .money-f { display: none !important; }
+body.freeroll .fmt-fields.freeroll-only { display: flex !important; }
+.lot-input { width: 100%; min-width: 0; }
+.pay-row.lot .a { white-space: normal; text-align: right; font-size: .92em; }
+.rank-row .g.lot { font-weight: 600; font-size: .9em; white-space: normal; text-align: right; }
+.sp-lots { display: grid; gap: 6px; margin: 4px 0 6px; }
+.sp-lot { display: grid; grid-template-columns: 38px minmax(0, 1fr); align-items: center; gap: 8px; font-size: 13px; }
+.sp-lot span { color: var(--muted); font-weight: 700; }
+.standings .c-lot { display: none; }
+.standings.with-lot .c-lot { display: table-cell; }
+.standings.no-gains .c-gains { display: none; }
+.standings tr.prize td { background: rgba(212, 175, 55, .07); }
+.standings .c-lot { font-weight: 600; }
+
+/* Club sans argent : l'interrupteur Freeroll n'a plus lieu d'être (tout est freeroll), plus de prizepool nulle part */
+body.free-club .freeroll-row { display: none !important; }
+body.free-club .done-table .c-pool { display: none; }
+.club-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 14px 0 6px; }
+.club-opt { text-align: left; border: 1px solid var(--line-2); background: var(--panel); border-radius: 14px; padding: 14px 16px; cursor: pointer; display: grid; gap: 6px; color: var(--text); }
+.club-opt:hover { border-color: var(--accent); }
+.club-opt b { font-size: 16px; }
+.club-opt span { font-size: 13px; color: var(--muted); line-height: 1.45; }
+
+/* Saisons : total sans la règle des meilleurs résultats */
+.standings .pts-all{margin-left:4px;font-size:.75em;font-weight:400;color:var(--muted,#999)}
+
+/* Saison en cours / terminée */
+.season-state{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:8px 0;font-size:.9em}
+.ss-badge{padding:2px 10px;border-radius:999px;border:1px solid var(--line);font-weight:600}
+.ss-badge.live{color:var(--accent);border-color:var(--accent)}
+.ss-badge.closed{opacity:.8}
+.st-attach{margin-top:14px}
+.st-attach>summary{cursor:pointer;font-weight:600;padding:6px 0}
+.st-attach .st-list{margin-top:6px}
+
+/* Fin des inscriptions : à côté du badge des recaves */
+.reg-tag { margin-left: .6cqw; }
+
+/* Onglet Lots : encart de la saison */
+.lot-season { margin-top: 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); }
+.lot-season .ls-head { font-size: 1.02em; margin-bottom: 4px; }
+.lot-season .ls-head b, .ls-ok { color: var(--accent); }
+.ls-sub { margin: 12px 0 4px; font-size: .78em; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.ls-list { margin: 0 0 8px; padding-left: 0; list-style: none; font-size: .92em; }
+.ls-list li { padding: 2px 0; }
+.ls-list b { display: inline-block; min-width: 34px; color: var(--accent); }
+
+/* ===== Page Saisons : barre du haut, sous-onglets, podium, tri ===== */
+.season-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; margin-bottom: 16px; }
+.sb-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; min-width: 0; }
+.sb-title h2 { font-family: var(--title); font-size: 28px; font-weight: 700; color: var(--accent-2); letter-spacing: .5px; }
+.sb-title .ss-badge { font-size: 12px; align-self: center; }
+.sb-pick { display: flex; gap: 8px; align-items: center; }
+.sb-pick select { margin: 0; min-width: 200px; }
+.season-subtabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 16px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.season-subtabs button { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted); padding: 10px 16px; font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; margin-bottom: -1px; }
+.season-subtabs button:hover { color: var(--text); }
+.season-subtabs button.on { color: var(--accent-2); border-bottom-color: var(--accent-2); }
+.season-subtabs.only-one { display: none; }
+.season-podium { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.season-podium:empty { display: none; }
+.pod-card { border: 1px solid var(--line); border-radius: 14px; background: var(--panel-2); padding: 12px 14px; cursor: pointer; }
+.pod-card:hover { border-color: var(--accent); }
+.pod-card.first { border-color: var(--accent); }
+.pod-place { font-size: 22px; line-height: 1; }
+.pod-name { font-weight: 700; font-size: 1.05em; margin-top: 6px; }
+.pod-pts { font-family: var(--num); color: var(--accent-2); font-weight: 700; }
+.pod-lot { margin-top: 6px; font-weight: 600; }
+.pod-lot small { display: block; font-weight: 400; color: var(--muted); font-size: .8em; }
+.standings th[data-sort] { cursor: pointer; user-select: none; white-space: nowrap; }
+.standings th[data-sort]:hover { color: var(--text); }
+.standings th.sorted { color: var(--accent-2); }
+.standings th.sorted[data-dir="asc"]::after { content: " ▲"; font-size: .8em; }
+.standings th.sorted[data-dir="desc"]::after { content: " ▼"; font-size: .8em; }
+.sv-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; margin-top: 14px; }
+.sv-card { border: 1px solid var(--line); border-radius: 14px; background: var(--panel-2); padding: 14px 16px; min-width: 0; }
+.sv-card h3 { margin-top: 0; }
+.sv-card .sv-sub { margin-top: -4px; }
+.sv-card .sv-h3b { margin-top: 18px; }
+@media (max-width: 700px) {
+  .sb-pick { width: 100%; }
+  .sb-pick select { flex: 1; min-width: 0; }
+  .sb-title h2 { font-size: 22px; }
+  .season-subtabs button { padding: 10px 9px; font-size: .92em; }
+  .season-podium { gap: 6px; }
+  .pod-card { display: grid; grid-template-columns: 30px 1fr auto; align-items: center; column-gap: 8px; padding: 8px 10px; border-radius: 10px; }
+  .pod-place { font-size: 18px; grid-row: span 2; }
+  .pod-name { margin-top: 0; }
+  .pod-pts { grid-column: 3; grid-row: 1; font-size: .9em; }
+  .pod-lot { grid-column: 2 / 4; margin-top: 2px; font-size: .9em; }
+  .pod-lot small { display: none; }
+}

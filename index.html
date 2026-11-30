@@ -9,7 +9,7 @@
 try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.documentElement.dataset.theme = 'emerald'; } catch (e) {}</script>
 <link rel="stylesheet" href="fonts/fonts.css">
 <!-- ?v= : numéro de version, à augmenter à chaque modification pour que les navigateurs rechargent les fichiers -->
-<link rel="stylesheet" href="styles.css?v=22">
+<link rel="stylesheet" href="styles.css?v=36">
 <meta http-equiv="Cache-Control" content="no-cache">
 </head>
 <body>
@@ -28,13 +28,13 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
     <button data-tab="lobby"><span class="ico">♠</span>Tournois</button>
     <button data-tab="club-players"><span class="ico">♣</span>Joueurs</button>
     <button data-tab="saison"><span class="ico">♛</span>Saisons</button>
-    <button data-tab="templates"><span class="ico">≡</span>Modèles</button>
+    <button data-tab="templates"><span class="ico">⧉</span>Modèles</button>
   </nav>
   <!-- Niveau « Tournoi » -->
   <nav class="tabs t-tabs">
     <button data-tab="tournoi" class="active"><span class="ico">◷</span>Horloge</button>
     <button data-tab="structure"><span class="ico">≡</span>Structure</button>
-    <button data-tab="joueurs"><span class="ico">♣</span>Joueurs &amp; tables</button>
+    <button data-tab="joueurs"><span class="ico">⊞</span>Joueurs &amp; tables</button>
     <button data-tab="payouts"><span class="ico">♦</span>Payout</button>
   </nav>
   <div class="top-actions">
@@ -160,6 +160,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
                 </div>
                 <div class="next" id="nextLevel"></div>
                 <div class="rebuy-tag" id="rebuyTag"></div>
+                <div class="rebuy-tag reg-tag" id="regTag"></div>
                 <div class="h4h" id="h4h"></div>
               </div>
             </div>
@@ -202,12 +203,29 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
 
         <h3>Format</h3>
         <div class="fmt-compact">
+          <div class="fmt-row season-row">
+            <span class="fmt-ico">🏆</span>
+            <div class="fmt-name"><b>Saison</b><small>classement auquel ce tournoi compte</small></div>
+            <div class="fmt-fields"><label><select id="tSeasonSel"></select></label></div>
+          </div>
+          <div class="fmt-row freeroll-row">
+            <label class="fmt-switch"><input type="checkbox" data-bind="payout.freeroll"><span></span></label>
+            <div class="fmt-name"><b>Freeroll</b><small>tournoi gratuit, avec des lots (bars, associations)</small></div>
+            <div class="fmt-fields freeroll-only"><span class="help">Pas d'argent en jeu : les lots se saisissent dans l'onglet <b>Payout</b>.</span></div>
+          </div>
           <div class="fmt-row">
             <span class="fmt-ico">♠</span>
             <div class="fmt-name"><b>Entrée</b></div>
             <div class="fmt-fields">
-              <label>Buy-in<span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.buyin"><i>€</i></span></label>
+              <label class="money-f">Buy-in<span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.buyin"><i>€</i></span></label>
               <label>Tapis de départ<input type="number" min="0" step="500" data-bind="settings.startStack"></label>
+            </div>
+          </div>
+          <div class="fmt-row">
+            <span class="fmt-ico">🚪</span>
+            <div class="fmt-name"><b>Fin des inscriptions</b><small>0 = sans limite</small></div>
+            <div class="fmt-fields">
+              <label title="Dernier niveau où l'on peut s'inscrire (la pause qui suit est comprise). L'horloge affiche le compte à rebours.">Jusqu'au niveau<input type="number" min="0" step="1" data-bind="settings.regUntil"></label>
             </div>
           </div>
 
@@ -215,7 +233,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
             <label class="fmt-switch"><input type="checkbox" data-bind="settings.rebuysOn"><span></span></label>
             <div class="fmt-name"><b>Recaves</b></div>
             <div class="fmt-fields rebuy-only">
-              <label>Prix<span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.rebuyCost"><i>€</i></span></label>
+              <label class="money-f">Prix<span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.rebuyCost"><i>€</i></span></label>
               <label>Jetons<input type="number" min="0" step="500" data-bind="settings.rebuyChips"></label>
             </div>
           </div>
@@ -231,12 +249,12 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
             <label class="fmt-switch"><input type="checkbox" data-bind="settings.addonsOn"><span></span></label>
             <div class="fmt-name"><b>Addon</b></div>
             <div class="fmt-fields addon-only">
-              <label>Prix<span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.addonCost"><i>€</i></span></label>
+              <label class="money-f">Prix<span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.addonCost"><i>€</i></span></label>
               <label>Jetons<input type="number" min="0" step="500" data-bind="settings.addonChips"></label>
             </div>
           </div>
 
-          <div class="fmt-row bounty-row">
+          <div class="fmt-row bounty-row money-f">
             <label class="fmt-switch"><input type="checkbox" id="bountyToggle"><span></span></label>
             <div class="fmt-name"><b>Bounty</b></div>
             <div class="fmt-fields bounty-only">
@@ -249,7 +267,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
               <label>Prime<span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.bounty"><i>€</i></span></label>
             </div>
           </div>
-          <p class="help bounty-only">Inclus dans le buy-in et chaque recave (retiré du prizepool). <b>KO</b> : l'éliminateur empoche la prime. <b>PKO</b> : la moitié, l'autre moitié s'ajoute à sa tête. QQlock demande qui a éliminé qui.</p>
+          <p class="help bounty-only money-f">Inclus dans le buy-in et chaque recave (retiré du prizepool). <b>KO</b> : l'éliminateur empoche la prime. <b>PKO</b> : la moitié, l'autre moitié s'ajoute à sa tête. QQlock demande qui a éliminé qui.</p>
 
           <div class="fmt-row">
             <label class="fmt-switch"><input type="checkbox" data-bind="settings.antes"><span></span></label>
@@ -259,7 +277,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
             </div>
           </div>
 
-          <div class="fmt-row">
+          <div class="fmt-row money-f">
             <span class="fmt-ico">€</span>
             <div class="fmt-name"><b>Frais et dotation</b></div>
             <div class="fmt-fields">
@@ -367,23 +385,25 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
   <section id="tab-payouts" class="tab">
     <div class="split">
       <aside class="side">
-        <h2>Payout<small>Répartition du prizepool</small></h2>
+        <h2><span id="payTitle">Payout</span><small class="money-f">Répartition du prizepool</small><small class="freeroll-only">Ce que gagnent les joueurs de ce tournoi</small></h2>
         <div class="form">
-          <label>Places payées<input type="number" id="placesInput" min="1" max="50"></label>
+          <label><span id="placesLbl">Places payées</span><input type="number" id="placesInput" min="1" max="50"></label>
         </div>
-        <div id="placesHint" class="places-hint"></div>
-        <p class="help">Buy-in, recaves, addon, bounty et frais se règlent dans l'onglet <b>Structure</b>.</p>
+        <div id="placesHint" class="places-hint money-f"></div>
+        <p class="help money-f">Buy-in, recaves, addon, bounty et frais se règlent dans l'onglet <b>Structure</b>.</p>
+        <p class="help freeroll-only">Freeroll : écrivez le lot de chaque place dans le tableau. Ils s'affichent sur l'horloge et l'écran TV. Ce sont les lots <b>de la soirée</b> ; les lots <b>de fin de saison</b> se règlent dans l'onglet Saisons. Pas de lot ce soir ? Laissez tout vide : il n'y aura ni bulle ni main par main.</p>
+        <div id="lotSeason" class="lot-season freeroll-only"></div>
 
-        <h3 class="expert-only">Mode expert</h3>
-        <div class="form expert-only">
+        <h3 class="expert-only money-f">Mode expert</h3>
+        <div class="form expert-only money-f">
           <label>Prizepool forcé (€)<input type="text" inputmode="decimal" placeholder="auto" data-bind="payout.override" data-type="text"></label>
         </div>
-        <p class="help expert-only">« Prizepool forcé » remplace le calcul automatique (utile pour simuler, ex. 200). Laissez vide pour revenir au calcul normal. Le mode expert s'active dans ⚙ Réglages.</p>
+        <p class="help expert-only money-f">« Prizepool forcé » remplace le calcul automatique (utile pour simuler, ex. 200). Laissez vide pour revenir au calcul normal. Le mode expert s'active dans ⚙ Réglages.</p>
       </aside>
 
       <div class="main-col">
         <div class="stats" id="payoutStats"></div>
-        <div class="toolbar">
+        <div class="toolbar money-f">
           <button class="btn" id="btnPreset" title="Remet les pourcentages standards pour ce nombre de places">Répartition standard</button>
           <div class="spacer"></div>
           <label class="inline-label">Arrondir au multiple de
@@ -400,8 +420,9 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
           </table>
         </div>
 
-        <div id="bountyWrap" class="bounty-only"></div>
+        <div id="bountyWrap" class="bounty-only money-f"></div>
 
+        <div class="money-f">
         <div class="toolbar section-gap" id="icmCard">
           <h3 class="inline">Deal ICM</h3>
           <span class="muted" id="icmInfo"></span>
@@ -417,58 +438,103 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
           </table>
         </div>
         <div id="dealWrap"></div>
+        </div>
       </div>
     </div>
   </section>
 
   <!-- ============ SAISON ============ -->
   <section id="tab-saison" class="tab">
-    <div class="split">
-      <aside class="side">
-        <h2>Saison<small>Classement sur plusieurs tournois</small></h2>
-        <div class="season-pick">
+    <div class="lobby season-page">
+      <div class="season-bar">
+        <div class="sb-title">
+          <h2 id="seasonTitle">Saisons</h2>
+          <span id="seasonBadge"></span>
+          <span class="muted" id="seasonSummary"></span>
+        </div>
+        <div class="sb-pick">
           <select id="seasonSelect"></select>
           <button class="btn primary small-btn" id="btnSeasonNew">＋ Nouvelle</button>
         </div>
-        <div id="seasonSettings">
-          <div class="season-actions">
-            <button class="btn small-btn" id="btnSeasonRename">Renommer</button>
-            <button class="btn small-btn" id="btnSeasonDel">Supprimer</button>
-          </div>
-          <h3>Barème de points</h3>
-          <div class="form">
-            <label>Points de place
-              <select id="scMode">
-                <option value="linear">Nb joueurs − place + 1</option>
-                <option value="f1">Barème F1 (25, 18, 15…)</option>
-                <option value="custom">Personnalisé</option>
-              </select>
-            </label>
-            <label id="scCustomRow">Points (1er, 2e…)<input type="text" id="scCustom" placeholder="30, 20, 15, 10"></label>
-            <label>Bonus participation<input type="number" id="scPart" min="0"></label>
-            <label>Points par KO<input type="number" id="scKo" min="0"></label>
-            <label>Bonus places payées<input type="number" id="scItm" min="0"></label>
-          </div>
-          <p class="help" id="scHelp"></p>
-          <p class="help">Les KO ne sont comptés que dans les tournois en mode bounty (c'est là que QQlock note qui élimine qui).</p>
-          <h3>Tournois de la saison</h3>
-          <div id="seasonTournaments" class="st-list"></div>
+      </div>
+
+      <div id="seasonEmpty" class="lobby-empty">
+        <b>Aucune saison pour l'instant.</b><br>Créez une saison (« ＋ Nouvelle ») : tous les tournois créés ensuite en feront partie automatiquement.<br>Le classement se calcule tout seul à chaque tournoi terminé.
+      </div>
+
+      <div id="seasonMain">
+        <div class="season-subtabs" id="seasonSubtabs" role="tablist">
+          <button type="button" data-sv="rank">🏆 Classement</button>
+          <button type="button" data-sv="settings">⚙ Réglages</button>
+          <button type="button" data-sv="tournaments">≡ Tournois <span id="stCount"></span></button>
         </div>
-      </aside>
-      <div class="main-col">
-        <div id="seasonEmpty" class="lobby-empty">
-          <b>Aucune saison pour l'instant.</b><br>Créez une saison (« ＋ Nouvelle »), puis cochez les tournois qui en font partie.<br>Le classement se calcule tout seul à chaque tournoi terminé.
-        </div>
-        <div id="seasonMain">
-          <div class="season-head"><h2 id="seasonTitle"></h2><span class="muted" id="seasonSummary"></span></div>
+
+        <!-- Classement -->
+        <div class="sv-pane" data-pane="rank">
+          <p class="help" id="virtualNote" hidden>Classement en lecture seule, calculé sur tous les tournois terminés de la période (avec ou sans saison), avec le barème « nombre de joueurs − place + 1 ».</p>
+          <div id="seasonPodium" class="season-podium"></div>
           <div class="table-wrap">
             <table class="grid standings">
-              <thead><tr><th>#</th><th>Joueur</th><th class="right">Points</th><th class="right">Tournois</th><th class="right">Victoires</th>
-                <th class="right">Payé</th><th class="right">Gains</th><th class="right">KO</th><th class="right">Meilleure / moy.</th></tr></thead>
+              <thead><tr>
+                <th data-sort="rank">#</th><th data-sort="name">Joueur</th><th class="right" data-sort="points">Points</th><th class="right" data-sort="played">Tournois</th><th class="right" data-sort="wins">Victoires</th>
+                <th class="right" id="stPaidHead" data-sort="itm">Payé</th><th class="right c-gains" data-sort="gains">Gains</th><th class="right" data-sort="kos">KO</th><th class="right" data-sort="best">Meilleure</th><th class="right" data-sort="avg">Moy.</th><th class="c-lot" id="stLotHead">Lot</th>
+              </tr></thead>
               <tbody id="standingsBody"></tbody>
             </table>
           </div>
-          <p class="help">Cliquez sur un joueur pour voir son historique de la saison.</p>
+          <p class="notice" id="seasonPrizeNote" hidden>🏁 Tous les tournois prévus ont été joués : la saison est terminée, les lots reviennent aux premiers du classement.</p>
+          <p class="help">Cliquez sur un titre de colonne pour trier, et sur un joueur pour voir sa fiche.</p>
+        </div>
+
+        <!-- Réglages -->
+        <div class="sv-pane" data-pane="settings" id="seasonSettings">
+          <div class="season-state" id="seasonState"></div>
+          <div class="season-actions">
+            <button class="btn small-btn" id="btnSeasonClose">🏁 Terminer la saison</button>
+            <button class="btn small-btn" id="btnSeasonRename">Renommer</button>
+            <button class="btn small-btn" id="btnSeasonDel">Supprimer</button>
+          </div>
+          <div class="sv-cols">
+            <div class="sv-card">
+              <h3>Barème de points</h3>
+              <div class="form">
+                <label>Points de place
+                  <select id="scMode">
+                    <option value="linear">Nb joueurs − place + 1</option>
+                    <option value="f1">Barème F1 (25, 18, 15…)</option>
+                    <option value="custom">Personnalisé</option>
+                  </select>
+                </label>
+                <label id="scCustomRow">Points (1er, 2e…)<input type="text" id="scCustom" placeholder="30, 20, 15, 10"></label>
+                <label>Bonus participation<input type="number" id="scPart" min="0"></label>
+                <label>Points par KO<input type="number" id="scKo" min="0"></label>
+                <label>Bonus places payées<input type="number" id="scItm" min="0"></label>
+                <label>Meilleurs résultats comptés<input type="number" id="scBest" min="0" placeholder="tous"></label>
+              </div>
+              <p class="help" id="scHelp"></p>
+              <p class="help">Les KO sont comptés dans tous les tournois (QQlock demande toujours qui a éliminé qui).</p>
+              <p class="help">Meilleurs résultats : avec 8, seuls les 8 meilleurs tournois de chaque joueur comptent (ses plus mauvaises soirées et ses absences ne le pénalisent pas). Laissez vide pour tout compter.</p>
+            </div>
+            <div class="sv-card">
+              <h3>🏆 Lots de fin de saison</h3>
+              <p class="help sv-sub">Pour les premiers du classement de la saison.</p>
+              <div class="form">
+                <label>Tournois prévus<input type="number" id="spPlanned" min="0" placeholder="ex. 10"></label>
+                <label>Places récompensées<input type="number" id="spPlaces" min="0" max="50" placeholder="ex. 3"></label>
+              </div>
+              <div id="spLots" class="sp-lots"></div>
+              <p class="help">Le classement les affiche dès maintenant (« si la saison finissait aujourd'hui »).</p>
+              <h3 class="sv-h3b">🎁 Lots de chaque soirée</h3>
+              <div id="spNight"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tournois -->
+        <div class="sv-pane" data-pane="tournaments">
+          <p class="help">Les nouveaux tournois rejoignent tout seuls la saison en cours. Cochez un tournoi plus ancien pour l'ajouter, ou décochez-le pour le retirer. On peut aussi choisir la saison d'un tournoi dans sa Structure.</p>
+          <p class="help" id="stLocked" hidden>Saison terminée : rouvrez-la pour modifier ses tournois.</p>
+          <div id="seasonTournaments" class="st-list"></div>
         </div>
       </div>
     </div>
@@ -486,6 +552,15 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
         <button class="theme-opt" data-theme-set="purple"><span class="sw sw-purple"></span>Pourpre &amp; or</button>
         <button class="theme-opt" data-theme-set="emerald"><span class="sw sw-emerald"></span>Émeraude &amp; or</button>
       </div>
+    </section>
+
+    <section class="set-block">
+      <h4>Type de club</h4>
+      <select id="clubModeSel">
+        <option value="money">💶 Club avec argent (buy-in, prizepool, payout)</option>
+        <option value="free">🎁 Club à lots : freerolls gratuits (bars, associations)</option>
+      </select>
+      <p class="help">En club à lots, tous les tournois sont des freerolls et l'argent disparaît de toute l'appli (structure, lots, fiches joueurs, saisons). Rien n'est effacé si vous changez.</p>
     </section>
 
     <section class="set-block">
@@ -527,6 +602,6 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
 <button class="tv-full" id="tvFull" title="Plein écran">⛶ Plein écran</button>
 <div class="fs-hint">Bougez la souris pour afficher le menu · Échap pour quitter le plein écran</div>
 <div id="toast" class="toast"></div>
-<script src="app.js?v=21"></script>
+<script src="app.js?v=33"></script>
 </body>
 </html>
