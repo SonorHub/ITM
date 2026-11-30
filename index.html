@@ -9,7 +9,7 @@
 try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.documentElement.dataset.theme = 'emerald'; } catch (e) {}</script>
 <link rel="stylesheet" href="fonts/fonts.css">
 <!-- ?v= : numéro de version, à augmenter à chaque modification pour que les navigateurs rechargent les fichiers -->
-<link rel="stylesheet" href="styles.css?v=36">
+<link rel="stylesheet" href="styles.css?v=48">
 <meta http-equiv="Cache-Control" content="no-cache">
 </head>
 <body>
@@ -106,10 +106,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
         </div>
         <div class="lobby-actions">
           <input id="lobbySearch" class="search" placeholder="Rechercher un tournoi…">
-          <button class="btn" id="btnImport" title="Charger un fichier .json exporté depuis QQlock">⬆ Importer</button>
-          <button class="btn" id="btnExportAll" title="Sauvegarder tous les tournois dans un fichier">⬇ Tout exporter</button>
           <button class="btn primary" id="btnLobbyNew" hidden>＋ Nouveau tournoi</button>
-          <input type="file" id="importFile" accept=".json,application/json" hidden>
         </div>
       </div>
       <div id="lobbyList" class="lobby-list"></div>
@@ -201,13 +198,17 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
       <aside class="side">
         <h2>Structure<small>Format du tournoi et niveaux de blindes</small></h2>
 
+        <div class="season-line">
+          <div class="group-line" id="tGroupWrap" hidden>
+            <label for="tGroupSel">👥 <b>Groupe</b> <small class="muted">les joueurs avec qui ce tournoi se joue</small></label>
+            <select id="tGroupSel"></select>
+          </div>
+          <label for="tSeasonSel">🏆 <b>Saison</b> <small class="muted">classement auquel ce tournoi compte</small></label>
+          <select id="tSeasonSel"></select>
+        </div>
+
         <h3>Format</h3>
         <div class="fmt-compact">
-          <div class="fmt-row season-row">
-            <span class="fmt-ico">🏆</span>
-            <div class="fmt-name"><b>Saison</b><small>classement auquel ce tournoi compte</small></div>
-            <div class="fmt-fields"><label><select id="tSeasonSel"></select></label></div>
-          </div>
           <div class="fmt-row freeroll-row">
             <label class="fmt-switch"><input type="checkbox" data-bind="payout.freeroll"><span></span></label>
             <div class="fmt-name"><b>Freeroll</b><small>tournoi gratuit, avec des lots (bars, associations)</small></div>
@@ -279,10 +280,10 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
 
           <div class="fmt-row money-f">
             <span class="fmt-ico">€</span>
-            <div class="fmt-name"><b>Frais et dotation</b></div>
+            <div class="fmt-name"><b>Frais et bonus</b><small>retenue de l'organisateur, somme offerte en plus</small></div>
             <div class="fmt-fields">
-              <label>Frais / entrée<span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.fee"><i>€</i></span></label>
-              <label>Prix ajouté<span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.added"><i>€</i></span></label>
+              <label title="Montant gardé par l'organisateur sur chaque entrée (ne va pas au prizepool)">Frais d'organisation / entrée<span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.fee"><i>€</i></span></label>
+              <label title="Somme offerte par l'organisateur et ajoutée au prizepool">Bonus ajouté au prizepool<span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.added"><i>€</i></span></label>
             </div>
           </div>
           <div class="fmt-summary" id="fmtSummary"></div>
@@ -344,12 +345,6 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
     <div class="split">
       <aside class="side">
         <h2>Joueurs &amp; tables<small>Inscriptions et placement</small></h2>
-        <div class="form">
-          <label>Max joueurs<input type="number" min="2" data-bind="table.maxPlayers"></label>
-          <label>Joueurs par table<input type="number" min="2" max="12" data-bind="table.perTable"></label>
-          <label>Joueurs à la table finale<input type="number" min="2" max="12" data-bind="table.finalTable"></label>
-        </div>
-
         <h3>Inscrire un joueur</h3>
         <form id="regForm" class="reg">
           <input id="regName" list="dbDatalist" placeholder="Nom du joueur…" autocomplete="off">
@@ -361,6 +356,13 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
         <input id="dbSearch" class="search" placeholder="Rechercher…">
         <ul id="dbList" class="dblist"></ul>
         <p class="help">Chaque nouveau joueur est mémorisé pour les prochains tournois. Cliquez sur ＋ pour l'inscrire, sur ✎ pour corriger un nom ou fusionner deux doublons.</p>
+
+        <h3>Tables</h3>
+        <div class="form">
+          <label title="Laissez vide (ou 0) pour ne pas limiter les inscriptions">Max joueurs<input type="number" min="0" placeholder="sans limite" data-bind="table.maxPlayers"></label>
+          <label>Joueurs par table<input type="number" min="2" max="12" data-bind="table.perTable"></label>
+          <label>Joueurs à la table finale<input type="number" min="2" max="12" data-bind="table.finalTable"></label>
+        </div>
       </aside>
 
       <div class="main-col">
@@ -446,6 +448,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
   <!-- ============ SAISON ============ -->
   <section id="tab-saison" class="tab">
     <div class="lobby season-page">
+      <div id="groupBar" class="group-bar" hidden></div>
       <div class="season-bar">
         <div class="sb-title">
           <h2 id="seasonTitle">Saisons</h2>
@@ -453,6 +456,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
           <span class="muted" id="seasonSummary"></span>
         </div>
         <div class="sb-pick">
+          <span id="groupPick" class="group-pick"></span>
           <select id="seasonSelect"></select>
           <button class="btn primary small-btn" id="btnSeasonNew">＋ Nouvelle</button>
         </div>
@@ -466,18 +470,19 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
         <div class="season-subtabs" id="seasonSubtabs" role="tablist">
           <button type="button" data-sv="rank">🏆 Classement</button>
           <button type="button" data-sv="settings">⚙ Réglages</button>
-          <button type="button" data-sv="tournaments">≡ Tournois <span id="stCount"></span></button>
+          <button type="button" data-sv="tournaments">≡ Tournois inclus <span id="stCount"></span></button>
         </div>
 
         <!-- Classement -->
         <div class="sv-pane" data-pane="rank">
           <p class="help" id="virtualNote" hidden>Classement en lecture seule, calculé sur tous les tournois terminés de la période (avec ou sans saison), avec le barème « nombre de joueurs − place + 1 ».</p>
+          <div id="seasonNext"></div>
           <div id="seasonPodium" class="season-podium"></div>
           <div class="table-wrap">
             <table class="grid standings">
               <thead><tr>
                 <th data-sort="rank">#</th><th data-sort="name">Joueur</th><th class="right" data-sort="points">Points</th><th class="right" data-sort="played">Tournois</th><th class="right" data-sort="wins">Victoires</th>
-                <th class="right" id="stPaidHead" data-sort="itm">Payé</th><th class="right c-gains" data-sort="gains">Gains</th><th class="right" data-sort="kos">KO</th><th class="right" data-sort="best">Meilleure</th><th class="right" data-sort="avg">Moy.</th><th class="c-lot" id="stLotHead">Lot</th>
+                <th class="right c-sec" id="stPaidHead" data-sort="itm">Places payées</th><th class="right c-gains c-sec" data-sort="gains">Gains</th><th class="right" data-sort="kos">KO</th><th class="right c-sec" data-sort="best">Meilleure place</th><th class="right c-sec" data-sort="avg">Place moy.</th><th class="c-lot" id="stLotHead">Lot</th>
               </tr></thead>
               <tbody id="standingsBody"></tbody>
             </table>
@@ -488,13 +493,47 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
 
         <!-- Réglages -->
         <div class="sv-pane" data-pane="settings" id="seasonSettings">
-          <div class="season-state" id="seasonState"></div>
-          <div class="season-actions">
-            <button class="btn small-btn" id="btnSeasonClose">🏁 Terminer la saison</button>
-            <button class="btn small-btn" id="btnSeasonRename">Renommer</button>
-            <button class="btn small-btn" id="btnSeasonDel">Supprimer</button>
+          <div class="season-state-row">
+            <div class="season-state" id="seasonState"></div>
+            <div class="season-actions">
+              <button class="btn small-btn" id="btnSeasonClose">🏁 Terminer la saison</button>
+              <button class="btn small-btn" id="btnSeasonRename">Renommer</button>
+              <button class="btn small-btn" id="btnSeasonDel">Supprimer</button>
+            </div>
           </div>
           <div class="sv-cols">
+            <div class="sv-col">
+              <h4 class="sv-col-h">🃏 Les soirées</h4>
+            <div class="sv-card">
+              <h3>📅 Calendrier</h3>
+              <div class="form">
+                <label>Tournois prévus<input type="number" id="spPlanned" min="0" placeholder="ex. 16"></label>
+                <label>Jour des soirées
+                  <select id="spDay">
+                    <option value="">— pas de jour fixe —</option>
+                    <option value="1">Lundi</option><option value="2">Mardi</option><option value="3">Mercredi</option><option value="4">Jeudi</option>
+                    <option value="5">Vendredi</option><option value="6">Samedi</option><option value="0">Dimanche</option>
+                  </select>
+                </label>
+                <label>Heure<input type="time" id="spTime"></label>
+                <label>Première soirée le<input type="date" id="spStart" min="2000-01-01" max="2100-12-31"></label>
+              </div>
+              <div id="spDates" class="sp-dates"></div>
+              <p class="help">Les dates s'affichent toutes seules. Bar fermé ou jour férié ? Cliquez sur une date pour la sauter : la soirée est repoussée d'une semaine et ne compte pas. L'accueil propose alors « Lancer la soirée ».</p>
+            </div>
+            <div class="sv-card">
+              <h3>🃏 Soirée type</h3>
+              <p class="help sv-sub">Le format repris par chaque soirée de la saison : tapis, structure des blindes, fin des inscriptions…</p>
+              <div id="spTpl"></div>
+            </div>
+            <div class="sv-card">
+              <h3>🎁 Lots de chaque soirée</h3>
+              <p class="help sv-sub">Repris automatiquement par chaque nouveau tournoi de la saison.</p>
+              <div id="spNight"></div>
+            </div>
+            </div>
+            <div class="sv-col">
+              <h4 class="sv-col-h">🏆 Le classement</h4>
             <div class="sv-card">
               <h3>Barème de points</h3>
               <div class="form">
@@ -508,7 +547,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
                 <label id="scCustomRow">Points (1er, 2e…)<input type="text" id="scCustom" placeholder="30, 20, 15, 10"></label>
                 <label>Bonus participation<input type="number" id="scPart" min="0"></label>
                 <label>Points par KO<input type="number" id="scKo" min="0"></label>
-                <label>Bonus places payées<input type="number" id="scItm" min="0"></label>
+                <label><span id="scItmLbl">Bonus places payées</span><input type="number" id="scItm" min="0"></label>
                 <label>Meilleurs résultats comptés<input type="number" id="scBest" min="0" placeholder="tous"></label>
               </div>
               <p class="help" id="scHelp"></p>
@@ -519,13 +558,11 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
               <h3>🏆 Lots de fin de saison</h3>
               <p class="help sv-sub">Pour les premiers du classement de la saison.</p>
               <div class="form">
-                <label>Tournois prévus<input type="number" id="spPlanned" min="0" placeholder="ex. 10"></label>
                 <label>Places récompensées<input type="number" id="spPlaces" min="0" max="50" placeholder="ex. 3"></label>
               </div>
               <div id="spLots" class="sp-lots"></div>
               <p class="help">Le classement les affiche dès maintenant (« si la saison finissait aujourd'hui »).</p>
-              <h3 class="sv-h3b">🎁 Lots de chaque soirée</h3>
-              <div id="spNight"></div>
+            </div>
             </div>
           </div>
         </div>
@@ -593,6 +630,16 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
     </section>
 
     <section class="set-block">
+      <h4>Fichiers</h4>
+      <div class="set-btns">
+        <button class="btn" id="btnImport" title="Charger un fichier .json exporté depuis QQlock">⬆ Importer</button>
+        <button class="btn" id="btnExportAll" title="Sauvegarder tous les tournois dans un fichier">⬇ Tout exporter</button>
+        <input type="file" id="importFile" accept=".json,application/json" hidden>
+      </div>
+      <p class="help">Pour copier vos tournois sur un autre appareil ou les garder de côté. Un tournoi seul s'exporte depuis la liste des tournois.</p>
+    </section>
+
+    <section class="set-block">
       <h4>Mode expert</h4>
       <label class="set-line"><span class="fmt-switch"><input type="checkbox" id="expertToggle"><span></span></span> Afficher les réglages avancés (prizepool forcé…)</label>
     </section>
@@ -602,6 +649,6 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
 <button class="tv-full" id="tvFull" title="Plein écran">⛶ Plein écran</button>
 <div class="fs-hint">Bougez la souris pour afficher le menu · Échap pour quitter le plein écran</div>
 <div id="toast" class="toast"></div>
-<script src="app.js?v=33"></script>
+<script src="app.js?v=43"></script>
 </body>
 </html>

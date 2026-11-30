@@ -271,6 +271,39 @@ textarea { resize: vertical; min-height: 64px; }
 .table-wrap { overflow-x: auto; }
 .neg { color: var(--bad); } .pos { color: var(--good); }
 @media (max-width: 900px) { .sim-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* ===== Chat de l'équipe, façon Claude : grand, fond gris neutre, colonne de lecture centrée ===== */
+:root { --chat-bg: #262624; --chat-bg-2: #1f1e1d; --chat-bubble: #393937; --chat-fg: #ece9e3; --chat-muted: #a3a09a; --chat-line: #3e3d3a; --chat-input: #30302e; }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) { --chat-bg: #faf9f5; --chat-bg-2: #f0eee6; --chat-bubble: #e9e6dc; --chat-fg: #2b2a27; --chat-muted: #73716b; --chat-line: #dedbd1; --chat-input: #ffffff; } }
+:root[data-theme="light"] { --chat-bg: #faf9f5; --chat-bg-2: #f0eee6; --chat-bubble: #e9e6dc; --chat-fg: #2b2a27; --chat-muted: #73716b; --chat-line: #dedbd1; --chat-input: #ffffff; }
+.team-grid { grid-template-columns: 210px minmax(0, 1fr) 280px; }
+@media (max-width: 1450px) { .team-grid { grid-template-columns: 210px minmax(0, 1fr); } .memos { grid-column: 1 / -1; height: auto; max-height: 420px; } }
+.chat { background: var(--chat-bg); color: var(--chat-fg); border-color: var(--chat-line); height: clamp(560px, calc(100vh - 120px), 1100px); overflow: hidden; }
+.chat .muted, .chat-foot, .chat-empty { color: var(--chat-muted); }
+.chat-head { border-bottom-color: var(--chat-line); background: var(--chat-bg-2); }
+.chat .topics { background: var(--chat-bg-2); border-bottom-color: var(--chat-line); }
+.chat .topics select, .chat .topics input { background: var(--chat-input); color: var(--chat-fg); border-color: var(--chat-line); }
+.chat .topic-conc { background: var(--chat-bg-2); border-color: var(--chat-line); border-left-color: var(--gold); margin-inline: max(12px, calc((100% - 780px) / 2)); }
+.msgs { padding: 22px max(16px, calc((100% - 780px) / 2)); gap: 18px; }
+.msg { line-height: 1.65; font-size: 15px; }
+.msg.user { background: var(--chat-bubble); border: 0; border-radius: 16px; padding: 10px 14px; max-width: 80%; }
+.msg.assistant { background: none; border: 0; padding: 0 2px; max-width: 100%; }
+.msg.assistant code { background: var(--chat-bubble); }
+.msg.assistant h4 { font-size: 15px; }
+.msg.tool { color: var(--chat-muted); }
+.chat-empty { font-size: 15px; }
+.chat .examples { padding: 0 max(12px, calc((100% - 780px) / 2)) 10px; }
+.chat .composer { border-top: 0; padding: 4px max(12px, calc((100% - 780px) / 2)) 8px; }
+.composer-box { flex: 1; display: flex; align-items: flex-end; gap: 8px; background: var(--chat-input); border: 1px solid var(--chat-line); border-radius: 18px; padding: 8px 8px 8px 14px; }
+.composer-box:focus-within { border-color: var(--gold); }
+.composer-box textarea { flex: 1; background: none; border: 0; outline: 0; color: var(--chat-fg); font: inherit; font-size: 15px; line-height: 1.5; min-height: 26px; max-height: 240px; resize: none; padding: 4px 0; box-shadow: none; }
+.composer-box textarea::placeholder { color: var(--chat-muted); }
+.composer-box .btn { border-radius: 12px; }
+.chat .chat-foot { text-align: center; padding: 0 12px 10px; }
+.chat-max-btn { margin-left: auto; }
+.chat.max { position: fixed; inset: 12px; z-index: 60; height: auto; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+body.chat-open { overflow: hidden; }
+@media (max-width: 860px) { .chat { height: 78vh; } .msgs { padding: 16px 12px; } .msg.user { max-width: 90%; } }
 </style>
 
 <div class="wrap">
@@ -303,6 +336,7 @@ textarea { resize: vertical; min-height: 64px; }
         <div class="chat-head">
           <span class="av" id="chatAv"></span>
           <div class="chat-who"><b id="chatName"></b><span id="chatRole" class="muted"></span></div>
+          <button class="btn small ghost chat-max-btn" type="button" id="chatMax" title="Afficher le chat en grand (Échap pour revenir)">⤢ Agrandir</button>
         </div>
         <div class="topics" id="topicBar">
           <label class="sr" for="topicSel">Sujet</label>
@@ -317,8 +351,10 @@ textarea { resize: vertical; min-height: 64px; }
         <div class="msgs" id="msgs" aria-live="polite"></div>
         <div class="examples" id="examples"></div>
         <form class="composer" id="composer" autocomplete="off">
-          <textarea id="chatInput" rows="2" maxlength="4000" placeholder="Écris ton message… (Entrée pour envoyer, Maj+Entrée pour aller à la ligne)"></textarea>
-          <button class="btn primary" type="submit" id="chatSend">Envoyer</button>
+          <div class="composer-box">
+            <textarea id="chatInput" rows="1" maxlength="4000" placeholder="Écris ton message… (Entrée pour envoyer, Maj+Entrée pour aller à la ligne)"></textarea>
+            <button class="btn primary" type="submit" id="chatSend">Envoyer</button>
+          </div>
         </form>
         <div class="chat-foot" id="chatFoot"></div>
       </div>
@@ -1208,6 +1244,18 @@ async function closeTopic() {
 }
 $('#composer').addEventListener('submit', e => { e.preventDefault(); sendChat(); });
 $('#chatInput').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat(); } });
+/* Zone de saisie qui grandit avec le texte, comme sur Claude */
+function growInput() { const el = $('#chatInput'); el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 240) + 'px'; }
+$('#chatInput').addEventListener('input', growInput);
+new MutationObserver(growInput).observe($('#msgs'), { childList: true });   // revient à une ligne après l'envoi
+/* Chat en grand : occupe toute la fenêtre, Échap pour revenir */
+function setChatMax(on) {
+  $('#chat').classList.toggle('max', on); document.body.classList.toggle('chat-open', on);
+  $('#chatMax').textContent = on ? '⤡ Réduire' : '⤢ Agrandir';
+  const box = $('#msgs'); box.scrollTop = box.scrollHeight; $('#chatInput').focus();
+}
+$('#chatMax').addEventListener('click', () => setChatMax(!$('#chat').classList.contains('max')));
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#chat').classList.contains('max')) setChatMax(false); });
 $('#topicSel').addEventListener('change', e => { team.cur[team.current] = e.target.value || null; rememberCur(); renderChat(); });
 $('#topicNew').addEventListener('click', () => { team.cur[team.current] = null; rememberCur(); renderChat(); $('#chatInput').focus(); });
 $('#topicClose').addEventListener('click', closeTopic);
