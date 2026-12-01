@@ -231,14 +231,25 @@ const askAlert = msg => qqDialog({ msg, cancel: false, ok: T('Compris', 'Got it'
 const KEY_STATE = 'chipclock.tournament.v1';
 const KEY_DB = 'chipclock.players.v1';
 
+/* Tournoi « de base » (validé par Fiffou) : soirée entre amis, 8 joueurs, 4 h 30, rythme Normal (niveaux de 20 min),
+   tapis de 10 000 (≈ 100 grosses blindes), freezeout, payout 50/30/20. La structure vient de l'assistant
+   (blindes régulières, payables avec la mallette si elle est indiquée) ; calculée une fois puis gardée en mémoire. */
+const BASE_ASSIST = { players: 8, hours: 4.5, pace: 'normal' };
+let baseCache = null;
+function baseStructure(settings) {
+  const key = minChip();
+  if (!baseCache || baseCache.key !== key) baseCache = { key, plan: planStructure(BASE_ASSIST, settings) };
+  return { plan: baseCache.plan, structure: baseCache.plan.structure.map(it => ({ ...it, id: uid() })) };
+}
 function defaultState() {
-  const gen = { sbStart: 25, minutes: 15, levels: 20, breakEvery: 4, breakMin: 10 };
-  const structure = generateStructure(gen, false);
+  const settings = { startStack: 10000, rebuyChips: 10000, addonChips: 10000, antes: false, anteFrom: 5, rebuysOn: false, addonsOn: false, rebuyUntil: 0, regUntil: 0, assist: { ...BASE_ASSIST } };
+  const { plan, structure } = baseStructure(settings);
+  settings.gen = { sbStart: plan.sb0, minutes: plan.minutes, levels: plan.levels + plan.reserve, breakEvery: plan.breakEvery, breakMin: plan.breakMin };
   return {
     id: uid(),
     createdAt: Date.now(),
     name: `Tournoi du ${new Date().toLocaleDateString('fr-FR')}`,
-    settings: { startStack: 10000, rebuyChips: 10000, addonChips: 10000, antes: false, anteFrom: 5, gen, rebuysOn: true, addonsOn: true, rebuyUntil: 0, regUntil: 0 },
+    settings,
     structure,
     table: { maxPlayers: 0, perTable: 9, finalTable: 9 },   // maxPlayers 0 = sans limite
     entrants: [],
@@ -1881,7 +1892,215 @@ function renderFormatSummary() {
 }
 
 /* Liste des modèles (Club → Modèles) */
+/* ---------- Modèles QQlock « prêts à jouer » (chiffrés par Fiffou, 01/12/2026) ----------
+   Livrés avec l'appli, affichés à part des modèles de l'organisateur (jamais enregistrés dans sa liste, sauf s'il les copie).
+   Leur structure est calculée à la création par l'assistant (joueurs, durée, rythme) : elle suit donc la mallette.
+   Seul l'hyper turbo a des niveaux fixés à la main (l'assistant ne descend pas sous 12 min). Frais d'organisation : 0 partout. */
+const BUILTIN_TEMPLATES = [   // noms « de salle » validés par Fiffou (Type + tapis)
+  { key: 'express', emoji: '⚡', name: 'Turbo 5K', desc: 'Blindes rapides, niveaux de 12 min : un tournoi complet en 2 h. « Turbo » = les blindes montent vite.', range: '6–10', dur: '2 h',
+    players: 8, hours: 2, pace: 'turbo', stack: 5000, buyin: 10, anteFrom: 5, regUntil: 3 },
+  { key: 'amis', emoji: '🃏', name: 'Freezeout 10K', desc: 'Le classique : une seule vie, plus de jetons = éliminé. « Freezeout » = pas de recave.', range: '6–12', dur: '4 h 30',
+    players: 8, hours: 4.5, pace: 'normal', stack: 10000, buyin: 20, regUntil: 4 },
+  { key: 'recaves', emoji: '🔁', name: 'Rebuy 10K', desc: 'On peut racheter des jetons jusqu’au niveau 6, puis prendre un addon à la pause. « Rebuy » = recave.', range: '6–10', dur: '5 h',
+    players: 8, hours: 5, pace: 'normal', stack: 10000, buyin: 20, rebuy: 10000, rebuyUntil: 6, addon: 10000, anteFrom: 7, regUntil: 6 },
+  { key: 'ko', emoji: '🎯', name: 'Bounty KO 5K', desc: 'Une prime de 5 € sur chaque tête : éliminer quelqu’un, c’est l’empocher. « KO » = knock-out.', range: '8–14', dur: '3 h', money: true,
+    players: 10, hours: 3, pace: 'turbo', stack: 5000, buyin: 20, bounty: 5, anteFrom: 5, regUntil: 4 },
+  { key: 'profond', emoji: '🏆', name: 'Deepstack 15K', desc: '15 000 jetons, niveaux de 30 min : le temps de jouer, de bluffer, de revenir. Environ 8 h.', range: '6–12', dur: '8 h',
+    players: 10, hours: 8, pace: 'deep', stack: 15000, buyin: 30, anteFrom: 7, regUntil: 4 },
+  { key: 'club', emoji: '🏛', name: 'Club Freezeout 20K', desc: 'Le tournoi régulier de club ou d’association : 15 à 30 joueurs, environ 5 h 30.', range: '15–30', dur: '5 h 30',
+    players: 20, hours: 5.5, pace: 'normal', stack: 20000, buyin: 20, anteFrom: 6, regUntil: 4 },
+  { key: 'main', emoji: '👑', name: 'Main Event 25K', desc: 'Le gros tournoi : 80 à 200 joueurs, une dizaine de tables, environ 7 h 30. 20 places payées.', range: '80–200', dur: '7 h 30',
+    players: 150, hours: 7.5, pace: 'normal', stack: 25000, buyin: 50, anteFrom: 6, regUntil: 6, places: 20 },
+  { key: 'bar', emoji: '🎁', name: 'Freeroll Lots', desc: 'Entrée gratuite, on joue pour des lots, pas pour de l’argent : idéal pour un bar, 12 à 30 joueurs.', range: '12–30', dur: '3 h',
+    players: 20, hours: 3, pace: 'turbo', stack: 5000, freeroll: true, regUntil: 4 },
+  { key: 'hyper', emoji: '💥', name: 'Last Chance', desc: 'La toute dernière partie avant de rentrer : hyper turbo, niveaux de 8 min, environ 1 h.', range: '6–9', dur: '≈ 1 h',
+    players: 8, stack: 3000, buyin: 10, anteFrom: 4, minutes: 8,
+    levels: [[50, 100], [75, 150], [100, 200], [150, 300], [200, 400], [300, 600], [400, 800], [600, 1200], [800, 1600], [1000, 2000]] },
+];
+const PACE_NAMES = { turbo: 'Turbo', normal: 'Normal', deep: 'Profond' };
+/* Construit le contenu d'un modèle QQlock (comme un modèle enregistré : format, niveaux, tables, payout) */
+function builtinData(b) {
+  const def = defaultState();
+  const settings = { ...def.settings, startStack: b.stack, antes: !!b.anteFrom, anteFrom: b.anteFrom || 5,
+    rebuysOn: !!b.rebuy, rebuyChips: b.rebuy || b.stack, rebuyUntil: b.rebuyUntil || 0, addonsOn: !!b.addon, addonChips: b.addon || b.stack,
+    regUntil: b.regUntil || 0, structDone: true, assist: { players: b.players, hours: b.hours || 1, pace: b.pace || 'turbo' } };
+  let structure;
+  if (b.levels) {
+    structure = fitStructureToChips(b.levels.map(([sb, bb], i) => ({ id: uid(), type: 'level', min: b.minutes, sb, bb, ante: b.anteFrom && i + 1 >= b.anteFrom ? bb : 0 })), minChip());
+    settings.gen = { sbStart: structure[0].sb, minutes: b.minutes, levels: structure.length, breakEvery: 0, breakMin: 10 };
+  } else {
+    const p = planStructure(settings.assist, settings);
+    structure = p.structure;
+    settings.gen = { sbStart: p.sb0, minutes: p.minutes, levels: p.levels + p.reserve, breakEvery: p.breakEvery, breakMin: p.breakMin };
+  }
+  const buyin = b.buyin || 0;
+  const payout = { ...def.payout, buyin, rebuyCost: buyin, addonCost: buyin, fee: 0, added: 0, places: b.places || 3, percents: b.places ? presetPercents(b.places) : [50, 30, 20],
+    freeroll: !!b.freeroll, lots: b.freeroll ? Array(b.places || 3).fill('') : [], bountyMode: b.bounty ? 'ko' : 'none', bounty: b.bounty || def.payout.bounty, override: '' };
+  return { settings, structure, table: { ...def.table }, payout, sound: true };
+}
+/* Modèles QQlock visibles : en club à lots, pas de chasse aux primes (il n'y a pas d'argent) et le bar passe en premier */
+function builtinList() {
+  const l = BUILTIN_TEMPLATES.filter(b => !(freeClub() && b.money));
+  return freeClub() ? [...l.filter(b => b.freeroll), ...l.filter(b => !b.freeroll)] : l;
+}
+function builtinTemplate(id) {
+  const b = BUILTIN_TEMPLATES.find(x => 'qq-' + x.key === id); if (!b) return null;
+  return { id, name: b.name, builtin: true, spec: b, data: builtinData(b) };
+}
+function renderBuiltinTemplates() {
+  const el = $('#tplBuiltin'); if (!el) return;
+  el.innerHTML = builtinList().map(b => {
+    const fmt = b.freeroll ? T('Freeroll (lots)', 'Freeroll (prizes)', 'Freeroll (premios)') : b.rebuy ? 'Rebuy + addon' : b.bounty ? 'Knockout' : 'Freezeout';
+    const tags = [fmt, b.levels ? T('Hyper turbo', 'Hyper turbo', 'Hiper turbo') : PACE_NAMES[b.pace], T(`niveaux de ${b.minutes || PACES[b.pace].minutes} min`, `${b.minutes || PACES[b.pace].minutes}-min levels`, `niveles de ${b.minutes || PACES[b.pace].minutes} min`)];
+    return `<div class="tpl tpl-qq" data-id="qq-${b.key}">
+      <div class="tpl-top"><b>${b.emoji} ${esc(b.name)}</b><span class="qq-badge">QQlock</span></div>
+      <p class="tpl-desc">${esc(b.desc)}</p>
+      <div class="qq-facts"><span><small>${T('Tapis', 'Stack', 'Stack')}</small><b>${fmtChips(b.stack)}</b></span><span><small>${T('Joueurs', 'Players', 'Jugadores')}</small><b>${b.range}</b></span><span><small>${T('Durée', 'Length', 'Duración')}</small><b>${b.dur}</b></span></div>
+      <div class="qq-tags">${tags.map(t => `<span>${esc(t)}</span>`).join('')}</div>
+      <div class="tpl-actions">
+        <button class="btn primary small-btn" data-tpl="start">＋ ${T('Nouveau tournoi', 'New tournament', 'Nuevo torneo')}</button>
+        <button class="btn small-btn" data-tpl="apply" title="${esc(T('Remplace le format, les niveaux et le payout du tournoi ouvert (les joueurs restent)', 'Replaces the open tournament’s format, levels and payout (players stay)', 'Reemplaza el formato, los niveles y el reparto del torneo abierto'))}">${T('Appliquer', 'Apply', 'Aplicar')}</button>
+        <div class="spacer"></div>
+        <button class="ibtn" data-tpl="view" title="${esc(T('Voir la structure', 'View structure', 'Ver estructura'))}">👁</button>
+        <button class="ibtn" data-tpl="copy" title="${esc(T('Copier dans mes modèles pour le modifier', 'Copy to my templates to edit it', 'Copiar a mis plantillas para modificarla'))}">⧉</button>
+      </div></div>`;
+  }).join('');
+}
+/* ---------- Modèles : voir la structure avant de créer, puis créer avec quelques réglages ----------
+   « 👁 Voir la structure » : rappel des infos + tous les niveaux avec l'heure de passage.
+   « ＋ Nouveau tournoi » : nom, buy-in, joueurs attendus (les modèles QQlock se recalculent), KO, recaves, addon, BB Ante,
+   fin des inscriptions, frais (rake). Le tournoi créé s'ouvre sur Joueurs & tables, pour inscrire les joueurs. */
+const recommendedPlaces = n => n <= 7 ? 2 : n <= 15 ? 3 : Math.min(30, Math.round(n * 0.13));
+function tplDefaults(t) {
+  const d = t.data, st = d.settings, py = d.payout;
+  return { name: `${t.name} — ${new Date().toLocaleDateString(LOCALE)}`, players: (t.spec && t.spec.players) || (st.assist && st.assist.players) || 8, hours: (t.spec && t.spec.hours) || 4,
+    buyin: py.buyin || 0, ko: py.bountyMode && py.bountyMode !== 'none', bounty: py.bounty || 5, rebuy: !!st.rebuysOn, rebuyChips: st.rebuyChips || st.startStack,
+    rebuyUntil: st.rebuyUntil || 0, addon: !!st.addonsOn, addonChips: st.addonChips || st.startStack, antes: !!st.antes, anteFrom: st.anteFrom || 5,
+    regUntil: st.regUntil || 0, fee: py.fee || 0 };
+}
+/* Contenu du tournoi à créer, d'après le modèle et les réglages choisis */
+function tplDataWith(t, o) {
+  let d;
+  if (t.spec && !t.spec.levels) {
+    d = builtinData({ ...t.spec, players: Math.max(2, Math.round(o.players) || t.spec.players), hours: Math.max(1, Math.min(24, o.hours || t.spec.hours)), buyin: o.buyin, bounty: o.ko ? o.bounty : 0,
+      rebuy: o.rebuy ? o.rebuyChips : 0, rebuyUntil: o.rebuyUntil, addon: o.addon ? o.addonChips : 0, anteFrom: o.antes ? Math.max(1, o.anteFrom) : 0,
+      regUntil: o.regUntil, places: recommendedPlaces(Math.max(2, Math.round(o.players) || t.spec.players)) });
+  } else {
+    d = clone(t.data);
+    Object.assign(d.settings, { rebuysOn: o.rebuy, rebuyChips: o.rebuyChips, rebuyUntil: o.rebuyUntil, addonsOn: o.addon, addonChips: o.addonChips,
+      regUntil: o.regUntil, antes: o.antes, anteFrom: Math.max(1, o.anteFrom) });
+    let n = 0;
+    d.structure.forEach(it => { if (it.type !== 'level') return; n++; it.ante = o.antes && n >= o.anteFrom ? (it.ante || it.bb) : 0; });
+  }
+  Object.assign(d.payout, { buyin: o.buyin, rebuyCost: o.buyin, addonCost: o.buyin, bounty: o.bounty, fee: Math.max(0, o.fee || 0),
+    bountyMode: o.ko ? (d.payout.bountyMode === 'pko' ? 'pko' : 'ko') : 'none' });
+  return d;
+}
+/* Tableau des niveaux avec l'heure de passage */
+function structureTable(d) {
+  let t = 0, n = 0;
+  const rows = d.structure.map(it => {
+    const start = t; t += it.min;
+    if (it.type === 'pause') return `<tr class="tv-pause"><td>☕</td><td colspan="2">${T('Pause', 'Break', 'Pausa')}</td><td class="right">${it.min} min</td><td class="right">${fmtHM(start)}</td></tr>`;
+    n++;
+    return `<tr><td class="num">${n}</td><td class="right"><b>${fmtChips(it.sb)} / ${fmtChips(it.bb)}</b></td><td class="right">${it.ante ? fmtChips(it.ante) : '—'}</td><td class="right">${it.min} min</td><td class="right muted">${fmtHM(start)}</td></tr>`;
+  }).join('');
+  return `<div class="table-wrap tv-table"><table class="grid"><thead><tr><th>${T('Niv.', 'Lvl', 'Niv.')}</th><th class="right">${T('Blindes', 'Blinds', 'Ciegas')}</th><th class="right">${T('Ante', 'Ante', 'Ante')}</th><th class="right">${T('Durée', 'Length', 'Duración')}</th><th class="right">${T('Début', 'Start', 'Inicio')}</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+function tplFacts(t, d) {
+  const lv = d.structure.filter(x => x.type === 'level'), dur = sum(d.structure.map(x => x.min));
+  const b = t.spec;
+  const facts = [[T('Tapis', 'Stack', 'Stack'), fmtChips(d.settings.startStack)], [T('Départ', 'Start', 'Inicio'), `${fmtChips(lv[0].sb)} / ${fmtChips(lv[0].bb)}`],
+    [T('Joueurs', 'Players', 'Jugadores'), b ? b.range : String((d.settings.assist && d.settings.assist.players) || '—')],
+    [T('Durée', 'Length', 'Duración'), b ? b.dur : fmtHM(dur)], [T('Niveaux', 'Levels', 'Niveles'), `${lv.length} × ${lv[0].min} min`]];
+  return `<div class="tv-facts">${facts.map(([k, v]) => `<span><small>${esc(k)}</small><b>${esc(v)}</b></span>`).join('')}</div>`;
+}
+function qqModal(cls, html) {
+  const ov = document.createElement('div');
+  ov.className = 'modal-ov qq-dialog';
+  ov.innerHTML = `<div class="modal ${cls}" role="dialog" aria-modal="true">${html}</div>`;
+  const close = () => { ov.remove(); document.removeEventListener('keydown', onKey, true); };
+  const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  ov.addEventListener('click', e => { if (e.target === ov || e.target.closest('[data-close]')) close(); });
+  document.addEventListener('keydown', onKey, true);
+  document.body.appendChild(ov);
+  return { ov, close };
+}
+function showTemplatePreview(t, data, fromCreate = null) {
+  const d = data || t.data, b = t.spec;
+  const { ov, close } = qqModal('tpl-view', `<div class="tv-head"><h3>${b ? b.emoji + ' ' : ''}${esc(t.name)}</h3>${t.builtin ? '<span class="qq-badge">QQlock</span>' : ''}<button class="ibtn" data-close title="${esc(T('Fermer', 'Close', 'Cerrar'))}">✕</button></div>
+    ${b ? `<p class="tpl-desc">${esc(b.desc)}</p>` : ''}
+    ${tplFacts(t, d)}
+    <p class="muted tv-sum">${esc(tplSummary(d).replace(/^[^·]*€ · /, ''))}</p>
+    ${structureTable(d)}
+    <div class="modal-actions">${fromCreate
+      ? `<button class="btn ghost" data-close>← ${T('Retour aux réglages', 'Back to settings', 'Volver a los ajustes')}</button><button class="btn primary" data-tvcreate>✓ ${T('Créer', 'Create', 'Crear')}</button>`
+      : `<button class="btn ghost" data-close>${T('Fermer', 'Close', 'Cerrar')}</button><button class="btn primary" data-tvcreate>＋ ${T('Créer ce tournoi', 'Create this tournament', 'Crear este torneo')}</button>`}</div>`);
+  ov.querySelector('[data-tvcreate]').addEventListener('click', () => { close(); if (fromCreate) fromCreate(); else openCreateDialog(t); });
+}
+function openCreateDialog(t) {
+  const o = tplDefaults(t), b = t.spec, adaptive = b && !b.levels;
+  const money = !freeClub() && !t.data.payout.freeroll;
+  const num0 = v => Math.max(0, Math.round(num(v)));
+  const { ov, close } = qqModal('tpl-create', `<div class="tv-head"><h3>＋ ${T('Nouveau tournoi', 'New tournament', 'Nuevo torneo')}</h3><button class="ibtn" data-close title="${esc(T('Fermer', 'Close', 'Cerrar'))}">✕</button></div>
+    <p class="muted">${T('À partir du modèle', 'From the template', 'A partir de la plantilla')} <b>${b ? b.emoji + ' ' : ''}${esc(t.name)}</b></p>
+    <div class="form tc-form">
+      <label class="tc-wide">${T('Nom du tournoi', 'Tournament name', 'Nombre del torneo')}<input type="text" data-c="name" maxlength="80" value="${esc(o.name)}"></label>
+      ${adaptive ? `<label>${T('Joueurs attendus', 'Expected players', 'Jugadores previstos')}<input type="number" min="2" max="1000" data-c="players" value="${o.players}"></label>
+      <label>${T('Durée de jeu (h)', 'Playing time (h)', 'Duración (h)')}<input type="number" min="1" max="24" step="0.5" data-c="hours" value="${o.hours}"></label>` : ''}
+      ${money ? `<label>${T('Buy-in (€)', 'Buy-in (€)', 'Buy-in (€)')}<input type="number" min="0" step="any" data-c="buyin" value="${o.buyin}"></label>` : ''}
+      <label>${T('Fin des inscriptions (niveau, 0 = sans limite)', 'Late registration until level (0 = none)', 'Fin de inscripciones (nivel, 0 = sin límite)')}<input type="number" min="0" data-c="regUntil" value="${o.regUntil}"></label>
+    </div>
+    <div class="tc-opts">
+      ${money ? `<div class="tc-opt"><label class="tc-ck"><input type="checkbox" data-c="ko" ${o.ko ? 'checked' : ''}> <b>Knockout</b> <small>${T('une prime sur chaque tête', 'a bounty on every head', 'una recompensa por cada cabeza')}</small></label><label class="tc-f" data-for="ko">${T('Prime (€)', 'Bounty (€)', 'Recompensa (€)')}<input type="number" min="0" step="any" data-c="bounty" value="${o.bounty}"></label></div>` : ''}
+      <div class="tc-opt"><label class="tc-ck"><input type="checkbox" data-c="rebuy" ${o.rebuy ? 'checked' : ''}> <b>${T('Recaves', 'Rebuys', 'Recompras')}</b></label><label class="tc-f" data-for="rebuy">${T('Jetons', 'Chips', 'Fichas')}<input type="number" min="0" step="500" data-c="rebuyChips" value="${o.rebuyChips}"></label><label class="tc-f" data-for="rebuy">${T('Jusqu’au niveau', 'Until level', 'Hasta el nivel')}<input type="number" min="0" data-c="rebuyUntil" value="${o.rebuyUntil}"></label></div>
+      <div class="tc-opt"><label class="tc-ck"><input type="checkbox" data-c="addon" ${o.addon ? 'checked' : ''}> <b>Addon</b></label><label class="tc-f" data-for="addon">${T('Jetons', 'Chips', 'Fichas')}<input type="number" min="0" step="500" data-c="addonChips" value="${o.addonChips}"></label></div>
+      <div class="tc-opt"><label class="tc-ck"><input type="checkbox" data-c="antes" ${o.antes ? 'checked' : ''}> <b>BB Ante</b> <small>${T('une ante par table, payée par la grosse blinde', 'one ante per table, paid by the big blind', 'una ante por mesa')}</small></label><label class="tc-f" data-for="antes">${T('À partir du niveau', 'From level', 'Desde el nivel')}<input type="number" min="1" data-c="anteFrom" value="${o.anteFrom}"></label></div>
+      ${money ? `<div class="tc-opt"><label class="tc-f tc-fee">${T('Frais d’organisation, en € par entrée', 'Organiser fee, € per entry', 'Gastos de organización, € por entrada')}<input type="number" min="0" step="any" data-c="fee" value="${o.fee}"></label><small class="muted">${T('Gardés par l’organisateur, hors prizepool.', 'Kept by the organiser, outside the prize pool.', 'Para el organizador, fuera del bote.')}</small></div>` : ''}
+    </div>
+    <div class="tc-sum" data-sum></div>
+    <div class="modal-actions"><button class="btn ghost" data-close>${T('Annuler', 'Cancel', 'Cancelar')}</button><span class="spacer"></span>
+      <button class="btn" data-tcview>👁 ${T('Voir la structure', 'View structure', 'Ver estructura')}</button>
+      <button class="btn primary" data-tccreate>✓ ${T('Créer', 'Create', 'Crear')}</button></div>`);
+  const read = () => {
+    const v = k => { const el = ov.querySelector(`[data-c="${k}"]`); return el ? (el.type === 'checkbox' ? el.checked : el.value) : undefined; };
+    const r = { ...o };
+    ['players', 'regUntil', 'rebuyChips', 'rebuyUntil', 'addonChips', 'anteFrom'].forEach(k => { if (v(k) !== undefined) r[k] = num0(v(k)); });
+    ['buyin', 'bounty', 'fee', 'hours'].forEach(k => { if (v(k) !== undefined) r[k] = Math.max(0, num(v(k))); });
+    ['ko', 'rebuy', 'addon', 'antes'].forEach(k => { if (v(k) !== undefined) r[k] = v(k); });
+    r.name = (v('name') || '').trim() || o.name;
+    return r;
+  };
+  const refresh = () => {
+    const r = read(), d = tplDataWith(t, r);
+    ov.querySelectorAll('[data-for]').forEach(el => { el.hidden = !r[el.dataset.for]; });
+    const lv = d.structure.filter(x => x.type === 'level');
+    let warn = '';
+    if (adaptive) {
+      const p = planStructure(d.settings.assist, d.settings);
+      if (p.tooShort) warn = T(`⚠ Avec ${r.players} joueurs, ${fmtHours(r.hours)} c'est court pour ce modèle : les blindes sauteraient de ×${fmtRatio(p.ratio)} par niveau.`, `⚠ With ${r.players} players, ${fmtHours(r.hours)} is short for this template: blinds would jump ×${fmtRatio(p.ratio)} per level.`, `⚠ Con ${r.players} jugadores, ${fmtHours(r.hours)} es poco para esta plantilla: las ciegas subirían ×${fmtRatio(p.ratio)} por nivel.`)
+        + (p.fixHours ? ` <button type="button" class="btn small-btn" data-fixh="${p.fixHours}">⏱ ${T(`Passer à ${fmtHours(p.fixHours)}`, `Switch to ${fmtHours(p.fixHours)}`, `Pasar a ${fmtHours(p.fixHours)}`)}</button>` : '');
+      else if (p.tooLong) warn = T(`⚠ Avec ${r.players} joueurs, le tournoi finira sans doute avant ${fmtHours(r.hours)}.`, `⚠ With ${r.players} players, the tournament will probably end before ${fmtHours(r.hours)}.`, `⚠ Con ${r.players} jugadores, el torneo probablemente terminará antes de ${fmtHours(r.hours)}.`)
+        + (p.fixHours && p.fixHours < r.hours ? ` <button type="button" class="btn small-btn" data-fixh="${p.fixHours}">⏱ ${T(`Réduire à ${fmtHours(p.fixHours)}`, `Reduce to ${fmtHours(p.fixHours)}`, `Reducir a ${fmtHours(p.fixHours)}`)}</button>` : '');
+    }
+    ov.querySelector('[data-sum]').innerHTML = `<b>${esc(tplSummary(d))}</b><br><span class="muted">${T('Départ', 'Start', 'Inicio')} ${fmtChips(lv[0].sb)} / ${fmtChips(lv[0].bb)} · ${d.payout.places} ${T('places payées', 'paid places', 'puestos pagados')}${adaptive ? ' · ' + T('structure recalculée pour ce nombre de joueurs', 'structure recalculated for this number of players', 'estructura recalculada para este número de jugadores') : ''}</span>${warn ? `<div class="assist-warn">${warn}</div>` : ''}`;
+  };
+  ov.addEventListener('input', refresh); ov.addEventListener('change', refresh);
+  ov.addEventListener('click', e => { const f = e.target.closest('[data-fixh]'); if (!f) return; ov.querySelector('[data-c="hours"]').value = f.dataset.fixh; refresh(); });
+  ov.querySelector('[data-tcview]').addEventListener('click', () => { const r = read(); showTemplatePreview({ ...t, name: r.name }, tplDataWith(t, r), create); });
+  const create = () => {
+    const r = read(), d = tplDataWith(t, r);
+    close();
+    newTournament({ ...d, templateId: t.builtin ? '' : t.id }, r.name, {}, true);
+    showTab('joueurs');
+    toast(T(`🃏 « ${r.name} » créé : inscrivez les joueurs`, `🃏 “${r.name}” created: register the players`, `🃏 «${r.name}» creado: inscribe a los jugadores`));
+  };
+  ov.querySelector('[data-tccreate]').addEventListener('click', create);
+  refresh();
+  setTimeout(() => { const f = ov.querySelector('[data-c="players"]') || ov.querySelector('[data-c="name"]'); if (f) { f.focus(); f.select && f.select(); } }, 30);
+}
 function renderTemplates() {
+  renderBuiltinTemplates();
   const tpls = readTemplates().sort((a, b) => b.updatedAt - a.updatedAt);
   $('#tplCount').textContent = tpls.length;
   $('#tplList').innerHTML = tpls.map(t => {
@@ -1893,6 +2112,7 @@ function renderTemplates() {
         <button class="btn primary small-btn" data-tpl="start">＋ Nouveau tournoi</button>
         <button class="btn small-btn" data-tpl="apply" title="Remplace le format, les niveaux et le payout du tournoi ouvert (les joueurs restent)">Appliquer au tournoi ouvert</button>
         <div class="spacer"></div>
+        <button class="ibtn" data-tpl="view" title="Voir la structure">👁</button>
         <button class="ibtn" data-tpl="rename" title="Renommer">✎</button>
         <button class="ibtn danger" data-tpl="del" title="Supprimer le modèle">🗑</button>
       </div></div>`;
@@ -1929,9 +2149,17 @@ function bindTemplateEvents() {
   $('#tab-templates').addEventListener('click', async e => {
     const b = e.target.closest('[data-tpl]'); if (!b) return;
     const id = b.closest('.tpl').dataset.id;
-    const list = readTemplates(), t = list.find(x => x.id === id); if (!t) return;
+    const list = readTemplates(), t = list.find(x => x.id === id) || builtinTemplate(id); if (!t) return;
+    if (t.builtin && !['start', 'apply', 'copy', 'view'].includes(b.dataset.tpl)) return;   // un modèle QQlock ne se renomme ni ne se supprime
     switch (b.dataset.tpl) {
-      case 'start': startFromTemplate(t); break;
+      case 'copy': {
+        const now = Date.now(), c = { id: uid(), name: `${t.name} (${T('ma version', 'my version', 'mi versión')})`, createdAt: now, updatedAt: now, data: t.data };
+        writeTemplates([...list, c]); renderTemplates();
+        toast(T(`« ${t.name} » copié dans vos modèles : vous pouvez le modifier`, `“${t.name}” copied to your templates`, `«${t.name}» copiada a tus plantillas`));
+        break;
+      }
+      case 'start': openCreateDialog(t); break;
+      case 'view': showTemplatePreview(t); break;
       case 'apply': applyTemplateHere(t); break;
       case 'rename': {
         const name = await askText('Nouveau nom du modèle :', t.name);
