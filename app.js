@@ -672,12 +672,35 @@ function renderTicker() {
   annShown = t; el.hidden = false; el.textContent = '📣 ' + t;
   el.classList.remove('ann-in'); void el.offsetWidth; el.classList.add('ann-in');
 }
+/* Après un déplacement validé : « 🔀 Bruno → Table 3, siège 1 » en haut de l'horloge et de l'écran TV pendant 1 minute,
+   et à voix haute si l'annonce vocale est activée (le joueur se déplace de lui-même). */
+const MOVE_NOTICE_MS = 60000;
+function announceMoves(items, broken = []) {
+  S.moveNotice = { at: Date.now(), items };
+  const say = items.map(m => T(`${m.name}, table ${m.table}, siège ${m.seat}.`, `${m.name}, table ${m.table}, seat ${m.seat}.`, `${m.name}, mesa ${m.table}, asiento ${m.seat}.`)).join(' ');
+  const head = broken.length ? T(`Table ${broken.join(' et ')} cassée. `, `Table ${broken.join(' and ')} is breaking. `, `Se rompe la mesa ${broken.join(' y ')}. `) : '';
+  speak(head + say);
+}
+let moveShown = null;
+function renderMoveNotice() {
+  const el = $('#moveNotice'); if (!el) return;
+  const n = S.moveNotice, on = n && n.items && n.items.length && Date.now() - n.at < MOVE_NOTICE_MS;
+  const key = on ? String(n.at) : '';
+  if (key === moveShown) return;
+  moveShown = key;
+  $('#ticker').classList.toggle('under-move', !!on);
+  if (!on) { el.hidden = true; el.innerHTML = ''; return; }
+  el.innerHTML = n.items.map(m => `<span class="mn-item"><b>${esc(m.name)}</b> → ${T(`Table ${m.table}, siège ${m.seat}`, `Table ${m.table}, seat ${m.seat}`, `Mesa ${m.table}, asiento ${m.seat}`)}</span>`).join('');
+  el.hidden = false;
+  el.classList.remove('ann-in'); void el.offsetWidth; el.classList.add('ann-in');
+}
 function tick() {
   const now = Date.now();
   if (S.clock.running) advanceBy(now - lastTick);
   lastTick = now;
   renderClock();
   renderTicker();
+  renderMoveNotice();
   checkRegAnnounce();
   if (S.clock.running && now - lastSave > 2000) save();
   if (S.clock.running && now - lastSchedule > 30000) scheduleClockSounds();  // recale régulièrement
@@ -791,6 +814,8 @@ function renderClock() {
   clockEl.textContent = it ? fmtTime(rem) : '--:--';
   clockEl.classList.toggle('warn', !!it && it.type === 'level' && rem <= 60000 && rem > 0 && S.clock.running);
   $('#elapsed').textContent = fmtElapsed(S.clock.elapsed);
+  const now = new Date(), hm = `${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')}`;
+  if ($('#nowClock').textContent !== hm) $('#nowClock').textContent = hm;
   const nb = msToNextBreak();
   $('#nextBreak').textContent = nb === null ? '--:--' : nb === 0 ? 'en cours' : fmtTime(nb);
   const total = itemMs(it);
@@ -828,6 +853,7 @@ const blindTxt = it => `${fmtBlind(it.sb)} / ${fmtBlind(it.bb)}${S.settings.ante
 
 function renderBoard() {
   renderedIndex = S.clock.index;
+  renderBalanceBar();
   const it = cur(), ln = levelNumbers(), st = stats();
 
   // Infos
@@ -948,6 +974,35 @@ function renderBoardPayouts() {
   $('#boardPayouts').innerHTML = banner + (rows || '<div class="empty">Aucune place payée</div>');
 }
 
+/* Défilement automatique du classement sur l'écran TV et l'horloge en plein écran (personne ne peut faire défiler une TV) :
+   pause 8 s en haut (les dernières éliminations), descente lente, pause 4 s en bas, remontée lente…
+   Retour en haut à chaque nouvelle élimination. En plein écran, pause tant que la souris est sur le bloc. */
+const RANK_SCROLL = { speed: 28, topPause: 8000, bottomPause: 4000 };   // vitesse en pixels par seconde
+const rankScroll = { phase: 'top', until: 0, pos: 0, last: 0, outCount: -1, hover: false };
+function rankAutoScroll() {
+  const el = $('#boardRank'); if (!el) return;
+  const now = Date.now(), dt = Math.min(200, now - (rankScroll.last || now)); rankScroll.last = now;
+  const b = document.body, on = b.classList.contains('display') || (b.classList.contains('fs') && b.classList.contains('on-board'));
+  const max = el.scrollHeight - el.clientHeight;
+  const outCount = el.querySelectorAll('.rank-pane[data-p="out"] .rank-row').length;
+  if (outCount !== rankScroll.outCount) {   // nouvelle élimination : on remonte montrer le dernier sorti
+    const grew = rankScroll.outCount >= 0 && outCount > rankScroll.outCount;
+    rankScroll.outCount = outCount;
+    if (grew && on) { rankScroll.phase = 'top'; rankScroll.until = now + RANK_SCROLL.topPause; rankScroll.pos = 0; el.scrollTop = 0; }
+  }
+  if (!on || max <= 4 || (rankScroll.hover && !b.classList.contains('display'))) { rankScroll.pos = el.scrollTop; rankScroll.until = Math.max(rankScroll.until, now + 1500); return; }
+  const r = rankScroll;
+  if (r.phase === 'top' || r.phase === 'bottom') {
+    if (!r.until) r.until = now + (r.phase === 'top' ? RANK_SCROLL.topPause : RANK_SCROLL.bottomPause);
+    if (now >= r.until) { r.phase = r.phase === 'top' ? 'down' : 'up'; r.until = 0; }
+    return;
+  }
+  const step = RANK_SCROLL.speed * dt / 1000;
+  if (r.phase === 'down') { r.pos = Math.min(max, r.pos + step); if (r.pos >= max) { r.phase = 'bottom'; r.until = now + RANK_SCROLL.bottomPause; } }
+  else { r.pos = Math.max(0, r.pos - step); if (r.pos <= 0) { r.phase = 'top'; r.until = now + RANK_SCROLL.topPause; } }
+  el.scrollTop = r.pos;
+}
+let rankTab = 'in';   // onglet du bloc Classement de l'horloge : « En jeu » ou « Éliminés »
 function renderBoardRank() {
   const pm = placesMap(), fin = payoutCalc().final;
   const act = active().slice().sort((a, b) => (a.table || 99) - (b.table || 99) || (a.seat || 0) - (b.seat || 0) || a.name.localeCompare(b.name, 'fr'));
@@ -969,15 +1024,24 @@ function renderBoardRank() {
     if (bs.kos[e.id]) parts.push(`${bs.kos[e.id]} KO`);
     return parts.length ? ` <small class="bty">${parts.join(' · ')}</small>` : '';
   };
-  const actHtml = winner ? '' : act.map(e => `<span class="pp"><span data-profile="${esc(playerKey(e))}">${esc(e.name)}</span>${e.table ? ` <small>T${e.table}·${e.seat}</small>` : ''}${tag(e)}<button class="x" data-act="elim" data-id="${e.id}" title="Éliminer ${esc(e.name)}">✕</button></span>`).join('');
+  // « En jeu » : une liste rangée par table (siège, nom, ✕) au lieu des pastilles en vrac
+  const byTable = {};
+  act.forEach(e => { (byTable[e.table || 0] = byTable[e.table || 0] || []).push(e); });
+  const tables = Object.keys(byTable).map(Number).sort((x, y) => (x || 999) - (y || 999));
+  const apRow = e => `<div class="ap-row"><span class="ap-seat">${e.seat || '–'}</span><span class="ap-name"><span data-profile="${esc(playerKey(e))}">${esc(e.name)}</span>${tag(e)}</span><button class="x" data-act="elim" data-id="${e.id}" title="${T(`Éliminer ${esc(e.name)}`, `Eliminate ${esc(e.name)}`, `Eliminar a ${esc(e.name)}`)}">✕</button></div>`;
+  const inHtml = tables.map(t => (tables.length > 1 || t
+    ? `<div class="ap-table"><span>${t ? T(`Table ${t}`, `Table ${t}`, `Mesa ${t}`) : T('Sans place', 'No seat', 'Sin asiento')}</span><small>${byTable[t].length}</small></div>` : '')
+    + byTable[t].map(apRow).join('')).join('');
   const outHtml = out.map(e => `
     <div class="rank-row ${pm[e.id] === 1 ? 'winner' : ''}"><span class="pl">${pm[e.id] === 1 ? '🏆' : pm[e.id]}</span>
       <span class="n"><span data-profile="${esc(playerKey(e))}">${esc(e.name)}</span>${bs && bs.kos[e.id] ? ` <small class="bty">${bs.kos[e.id]} KO</small>` : ''}</span>${gain(pm[e.id], e)}</div>`).join('');
 
+  const tab = winner || !act.length ? 'out' : rankTab;
   $('#boardRank').innerHTML = S.entrants.length ? `
-    ${winner ? '' : `<div class="rank-sub">En jeu · ${act.length}</div><div class="pp-wrap">${actHtml}</div>`}
-    <div class="rank-sub">Classement</div>${outHtml || '<div class="empty">Aucune élimination</div>'}`
-    : '<div class="empty">Inscrivez des joueurs dans l\'onglet « Joueurs &amp; tables »</div>';
+    <div class="rank-tabs">${winner ? '' : `<button type="button" data-rtab="in" class="${tab === 'in' ? 'on' : ''}">${T('En jeu', 'In play', 'En juego')} · ${act.length}</button>`}<button type="button" data-rtab="out" class="${tab === 'out' ? 'on' : ''}">${winner ? T('Classement final', 'Final standings', 'Clasificación final') : T('Éliminés', 'Eliminated', 'Eliminados')} · ${out.length}</button></div>
+    <div class="rank-pane" data-p="in"${tab === 'in' ? '' : ' hidden'}>${inHtml}</div>
+    <div class="rank-pane" data-p="out"${tab === 'out' ? '' : ' hidden'}>${outHtml || `<div class="empty">${T('Aucune élimination', 'No eliminations yet', 'Ninguna eliminación')}</div>`}</div>`
+    : `<div class="empty">${T('Inscrivez des joueurs dans l\'onglet « Joueurs &amp; tables »', 'Register players in the “Players &amp; tables” tab', 'Inscribe jugadores en la pestaña «Jugadores y mesas»')}</div>`;
 }
 
 /* =========================================================
@@ -1155,15 +1219,17 @@ function renderSeating() {
     const counts = nums.map(n => groups[n].length);
     const unseated = act.filter(e => !e.table).length;
     const tooMany = nums.length > targetTables(act.length);
-    if (unseated || tooMany || Math.max(...counts) - Math.min(...counts) > 1) {
+    const gap = Math.max(...counts) - Math.min(...counts), bigGap = gap >= balanceGap(nums.length);
+    if (unseated || tooMany || bigGap) {
       const why = [];
       if (unseated) why.push(`${unseated} joueur(s) sans place`);
       if (tooMany) why.push(targetTables(act.length) === 1 ? 'table finale possible' : `une table peut être cassée (${act.length} joueurs → ${targetTables(act.length)} tables)`);
-      if (Math.max(...counts) - Math.min(...counts) > 1) why.push(`écart de ${Math.max(...counts) - Math.min(...counts)} joueurs entre les tables`);
+      if (bigGap) why.push(`écart de ${gap} joueurs entre les tables`);
       hint = `<div class="notice warn">⚖ Rééquilibrage conseillé : ${why.join(', ')}.</div>`;
     }
   }
   $('#seatHint').innerHTML = hint;
+  renderBalanceBar();
   $('#moves').innerHTML = S.lastMoves && S.lastMoves.length
     ? `<div class="notice"><b>Derniers déplacements :</b><ul>${S.lastMoves.map(m => `<li>${esc(m)}</li>`).join('')}</ul></div>` : '';
 
@@ -1223,9 +1289,11 @@ function balanceTables() {
   checkpoint('Rééquilibrage des tables');
   const moves = [];
   const where = e => (e.table ? `Table ${e.table} siège ${e.seat}` : 'sans place');
+  const notice = [];
   const move = (e, from, t, cap) => {
     e.table = t; e.seat = pickRandom(freeSeats(t, cap));
     moves.push(`${e.name} : ${from} → Table ${t} siège ${e.seat}`);
+    notice.push({ name: e.name, table: t, seat: e.seat });
   };
   const target = targetTables(act.length);
   let g = tableGroups();
@@ -1254,8 +1322,78 @@ function balanceTables() {
     move(e, from, small, cap);
   }
   S.lastMoves = moves;
+  if (notice.length) announceMoves(notice, toBreak);
   save(); renderPlayers(); renderBoard();
   toast(moves.length ? `${moves.length} déplacement${moves.length > 1 ? 's' : ''}` : 'Les tables sont déjà équilibrées');
+}
+
+/* ---------- Conseil de rééquilibrage (règles validées par Fiffou, TDA) ----------
+   - casser une table dès que les joueurs restants tiennent sur une table de moins (prioritaire, même en main par main) ;
+   - déplacer 1 joueur quand l'écart atteint 3 (ou 2 quand il ne reste que 2 tables) ;
+   - rien pendant le main par main, sauf une table à casser. */
+function balanceGap(nTables) { return nTables <= 2 ? 2 : 3; }
+function balanceAdvice() {
+  const act = active();
+  if (act.length < 2) return null;
+  const g = tableGroups(), nums = Object.keys(g).map(Number);
+  if (nums.length < 2) return null;
+  const target = targetTables(act.length);
+  if (nums.length > target) {
+    const order = nums.slice().sort((a, b) => g[a].length - g[b].length || b - a);
+    return { kind: 'break', table: order[0], final: target === 1, sig: `break:${order[0]}:${act.length}` };
+  }
+  if (S.h4h && S.h4h.on) return null;
+  const sorted = nums.slice().sort((a, b) => g[b].length - g[a].length || a - b);
+  const from = sorted[0], to = sorted[sorted.length - 1];
+  if (g[from].length - g[to].length < balanceGap(nums.length)) return null;
+  const seat = freeSeats(to, capFor(nums.length))[0];
+  if (!seat) return null;
+  return { kind: 'move', from, to, seat, sig: `move:${from}:${to}:${act.length}` };
+}
+let balanceSnooze = '';   // « Plus tard » : masqué jusqu'au prochain changement (élimination, inscription…)
+function renderBalanceBar() {
+  const el = $('#balanceBar'); if (!el) return;
+  const a = balanceAdvice();
+  if (!a || a.sig === balanceSnooze) { el.hidden = true; el.innerHTML = ''; return; }
+  const txt = a.kind === 'break'
+    ? (a.final ? T(`Table finale : réunissez tout le monde (la table ${a.table} est cassée)`, `Final table: bring everyone together (table ${a.table} breaks)`, `Mesa final: reúna a todos (se rompe la mesa ${a.table})`)
+               : T(`Table ${a.table} à casser : ses joueurs vont sur les places libres`, `Break table ${a.table}: its players go to the empty seats`, `Romper la mesa ${a.table}: sus jugadores van a los asientos libres`))
+    : T(`Déplacer 1 joueur : Table ${a.from} → Table ${a.to}, siège ${a.seat}`, `Move 1 player: Table ${a.from} → Table ${a.to}, seat ${a.seat}`, `Mover 1 jugador: Mesa ${a.from} → Mesa ${a.to}, asiento ${a.seat}`);
+  const go = a.kind === 'break' ? T('Répartir les joueurs', 'Reseat the players', 'Repartir a los jugadores') : T('Choisir le joueur', 'Pick the player', 'Elegir al jugador');
+  el.innerHTML = `<span class="bb-ico">⚖</span><span class="bb-txt">${esc(txt)}</span>
+    <button type="button" class="btn primary small-btn" data-bb="go">${go}</button>
+    <button type="button" class="btn ghost small-btn" data-bb="later">${T('Plus tard', 'Later', 'Más tarde')}</button>`;
+  el.hidden = false;
+}
+function movePlayer(e, to, seat) {
+  checkpoint(T('Déplacement de joueur', 'Player move', 'Cambio de jugador'));
+  const from = `Table ${e.table} siège ${e.seat}`;
+  e.table = to; e.seat = seat;
+  S.lastMoves = [`${e.name} : ${from} → Table ${to} siège ${seat}`];
+  announceMoves([{ name: e.name, table: to, seat }]);
+  save(); renderPlayers(); renderBoard();
+  toast(T(`✔ ${e.name} → Table ${to}, siège ${seat}`, `✔ ${e.name} → Table ${to}, seat ${seat}`, `✔ ${e.name} → Mesa ${to}, asiento ${seat}`));
+}
+function openBalanceAction() {
+  const a = balanceAdvice(); if (!a) return renderBalanceBar();
+  if (a.kind === 'break') {
+    balanceTables();
+    const m = S.lastMoves || [];
+    if (m.length) askAlert(T('Qui va où', 'Who goes where', 'Quién va adónde') + '\n' + m.join('\n'));
+    return;
+  }
+  const players = active().filter(e => e.table === a.from).sort((x, y) => (x.seat || 0) - (y.seat || 0));
+  const { ov, close } = qqModal('bb-pick', `<h3>⚖ ${T(`Table ${a.from} → Table ${a.to}, siège ${a.seat}`, `Table ${a.from} → Table ${a.to}, seat ${a.seat}`, `Mesa ${a.from} → Mesa ${a.to}, asiento ${a.seat}`)}</h3>
+    <p class="muted">${T('Touchez le joueur qui sera <b>grosse blinde au prochain coup</b> : c’est lui qui se déplace (règle officielle).', 'Tap the player who will be <b>big blind next hand</b>: that player moves (official rule).', 'Toque al jugador que será <b>ciega grande en la próxima mano</b>: es quien se cambia (regla oficial).')}</p>
+    <div class="bb-list">${players.map(e => `<button type="button" class="bb-player" data-bbp="${e.id}"><span class="ap-seat">${e.seat || '–'}</span>${esc(e.name)}</button>`).join('')}</div>
+    <div class="modal-actions"><button type="button" class="btn ghost" data-close>${T('Annuler', 'Cancel', 'Cancelar')}</button><button type="button" class="btn" data-bbrand>🎲 ${T('Au hasard', 'Random', 'Al azar')}</button></div>`);
+  ov.addEventListener('click', ev => {
+    const b = ev.target.closest('[data-bbp]'), r = ev.target.closest('[data-bbrand]');
+    if (!b && !r) return;
+    const e = b ? players.find(x => x.id === b.dataset.bbp) : pickRandom(players);
+    if (!e) return;
+    close(); movePlayer(e, a.to, a.seat);
+  });
 }
 
 /* =========================================================
@@ -3978,6 +4116,8 @@ function bindEvents() {
 
   // Élimination rapide depuis le classement
   $('#boardRank').addEventListener('click', e => {
+    const tb = e.target.closest('[data-rtab]');
+    if (tb) { rankTab = tb.dataset.rtab; renderBoardRank(); return; }
     const b = e.target.closest('[data-act="elim"]'); if (!b) return;
     const ent = S.entrants.find(x => x.id === b.dataset.id);
     if (!ent) return;
@@ -4058,12 +4198,6 @@ function bindEvents() {
       if (a === 'del') s.splice(i, 1);
     });
   });
-  $$('[data-sfx]').forEach(b => b.addEventListener('click', () => {
-    if (!S.sound) return toast('Le son est coupé (🔔 sous la table, onglet Horloge)');
-    const k = b.dataset.sfx;
-    if (k === 'countdown') [5, 4, 3, 2, 1].forEach((n, i) => setTimeout(() => SFX.countdown(n), i * 1000));
-    else SFX[k]();
-  }));
   // ----- Assistant de structure
   ['#asPlayers', '#asHours', '#asPace'].forEach(sel => $(sel).addEventListener('input', () => {
     S.settings.assist = { players: num($('#asPlayers').value, 0), hours: num($('#asHours').value, 0), pace: $('#asPace').value };
@@ -4152,6 +4286,11 @@ function bindEvents() {
     generateSeating();
   });
   $('#btnBalance').addEventListener('click', balanceTables);
+  $('#balanceBar').addEventListener('click', e => {
+    const b = e.target.closest('[data-bb]'); if (!b) return;
+    if (b.dataset.bb === 'later') { const a = balanceAdvice(); balanceSnooze = a ? a.sig : ''; renderBalanceBar(); }
+    else openBalanceAction();
+  });
 
   // ----- Payouts
   $('#placesInput').addEventListener('change', e => setPlaces(num(e.target.value, 1)));
@@ -4234,7 +4373,7 @@ function initTheme() {
   applyTheme(document.documentElement.dataset.theme === 'emerald' ? 'emerald' : 'purple');
   $$('[data-theme-set]').forEach(b => b.addEventListener('click', () => {
     applyTheme(b.dataset.themeSet); renderSettings();
-    toast(b.dataset.themeSet === 'emerald' ? 'Thème Émeraude & or' : 'Thème Pourpre & or');
+    toast(b.dataset.themeSet === 'emerald' ? 'Thème Émeraude & or' : 'Thème Bordeaux & or');
   }));
 }
 
@@ -4332,6 +4471,9 @@ function initFullscreen() {
   renderClock();
   updateWakeLock();
   setInterval(tick, 250);
+  setInterval(rankAutoScroll, 40);
+  $('#boardRank').addEventListener('mouseenter', () => { rankScroll.hover = true; });
+  $('#boardRank').addEventListener('mouseleave', () => { rankScroll.hover = false; rankScroll.pos = $('#boardRank').scrollTop; });
   // Appli installable et utilisable hors connexion (seulement en ligne : pas en ouvrant le fichier depuis l'ordinateur)
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => { });
 })();

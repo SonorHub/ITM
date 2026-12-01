@@ -7,7 +7,7 @@
 <link rel="icon" href="logo.svg" type="image/svg+xml" id="favicon">
 <!-- Appli installable sur téléphone (PWA) -->
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#120709">
+<meta name="theme-color" content="#0f0e10">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -17,7 +17,7 @@
 try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.documentElement.dataset.theme = 'emerald'; } catch (e) {}</script>
 <link rel="stylesheet" href="fonts/fonts.css">
 <!-- ?v= : numéro de version, à augmenter à chaque modification pour que les navigateurs rechargent les fichiers -->
-<link rel="stylesheet" href="styles.css?v=68">
+<link rel="stylesheet" href="styles.css?v=89">
 <meta http-equiv="Cache-Control" content="no-cache">
 </head>
 <body>
@@ -52,6 +52,8 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
     <button class="btn primary club-only" id="btnNew" title="Créer un nouveau tournoi">＋<span class="lbl"> Nouveau tournoi</span></button>
   </div>
 </header>
+<!-- Conseil de rééquilibrage des tables : bandeau doré qui scintille, sur tous les onglets du tournoi -->
+<div id="balanceBar" class="balance-bar" role="status" aria-live="polite" hidden></div>
 <div class="subbar">
   <!-- Mini-horloge : reste visible sur Structure, Joueurs & tables et Payout -->
   <span class="subbar-side mini-wrap">
@@ -138,9 +140,11 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
           </div>
         </div>
         <div class="b-ticker" id="ticker" hidden></div>
+        <div class="b-move" id="moveNotice" role="status" aria-live="polite" hidden></div>
         <div class="b-times">
+          <div class="time-tag" title="Heure actuelle"><span>Heure</span><b id="nowClock">--:--</b></div>
           <div class="time-tag" title="Temps total écoulé"><span>Écoulé</span><b id="elapsed">0:00:00</b></div>
-          <div class="time-tag" title="Temps avant la prochaine pause"><span>Prochaine pause</span><b id="nextBreak">--:--</b></div>
+          <div class="time-tag" title="Temps avant la prochaine pause"><span>Pause dans</span><b id="nextBreak">--:--</b></div>
         </div>
       </div>
 
@@ -646,34 +650,8 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
   <div class="settings-panel" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
     <div class="settings-head"><h3 id="settingsTitle">⚙ Réglages</h3><button class="ibtn" id="btnSettingsClose" title="Fermer">✕</button></div>
 
-    <section class="set-block">
-      <h4>Thème</h4>
-      <div class="theme-pick">
-        <button class="theme-opt" data-theme-set="purple"><span class="sw sw-purple"></span>Pourpre &amp; or</button>
-        <button class="theme-opt" data-theme-set="emerald"><span class="sw sw-emerald"></span>Émeraude &amp; or</button>
-      </div>
-    </section>
-
-    <section class="set-block">
-      <h4>Type de club</h4>
-      <select id="clubModeSel">
-        <option value="money">💶 Club avec argent (buy-in, prizepool, payout)</option>
-        <option value="free">🎁 Club à lots : freerolls gratuits (bars, associations)</option>
-      </select>
-      <p class="help">En club à lots, tous les tournois sont des freerolls et l'argent disparaît de toute l'appli (structure, lots, fiches joueurs, saisons). Rien n'est effacé si vous changez.</p>
-    </section>
-
-    <section class="set-block">
-      <h4>Sons</h4>
-      <p class="help">Le bouton 🔔 sous la table coupe ou remet les sons pendant le tournoi.</p>
-      <div class="sound-tests">
-        <button class="btn small-btn" data-sfx="oneMinute">1 minute</button>
-        <button class="btn small-btn" data-sfx="countdown">5…1</button>
-        <button class="btn small-btn" data-sfx="newLevel">Nouveau niveau</button>
-        <button class="btn small-btn" data-sfx="pause">Pause</button>
-      </div>
-    </section>
-
+    <div class="set-group">
+      <h5 class="set-group-title">🕐 Pendant le tournoi</h5>
     <section class="set-block">
       <h4>Annonce vocale</h4>
       <label class="set-line"><span class="fmt-switch"><input type="checkbox" id="voiceToggle"><span></span></span> Annoncer les niveaux et les pauses à voix haute</label>
@@ -683,7 +661,14 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
       </div>
       <p class="help" id="voiceHint"></p>
     </section>
-
+    <section class="set-block">
+      <h4>Annonces sur l'horloge</h4>
+      <textarea id="annText" rows="4" maxlength="2000" placeholder="Une annonce par ligne, par exemple :&#10;Pas de téléphone à la table&#10;Happy hour jusqu'à 21 h&#10;Merci à notre partenaire : Bar du Port"></textarea>
+      <label class="set-line">Changer d'annonce toutes les
+        <select id="annEvery"><option value="8">8 s</option><option value="12">12 s</option><option value="20">20 s</option><option value="30">30 s</option></select>
+      </label>
+      <p class="help">Elles défilent une à une en haut de l'horloge et sur l'écran TV : règles de la maison, message du soir, sponsor du bar… Laissez vide pour ne rien afficher.</p>
+    </section>
     <section class="set-block">
       <h4>Main par main (bulle)</h4>
       <label class="set-line">Temps retiré à chaque tour complet
@@ -691,18 +676,31 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
       </label>
       <p class="help">L'horloge est en pause pendant le main par main. Le temps est retiré une seule fois par tour, quand toutes les tables ont fini leur main, sans jamais toucher au niveau suivant.</p>
     </section>
+    </div>
 
+    <div class="set-group">
+      <h5 class="set-group-title">🏛 Mon club</h5>
     <section class="set-block">
-      <h4>📣 Annonces sur l'horloge</h4>
-      <textarea id="annText" rows="4" maxlength="2000" placeholder="Une annonce par ligne, par exemple :&#10;Pas de téléphone à la table&#10;Happy hour jusqu'à 21 h&#10;Merci à notre partenaire : Bar du Port"></textarea>
-      <label class="set-line">Changer d'annonce toutes les
-        <select id="annEvery"><option value="8">8 s</option><option value="12">12 s</option><option value="20">20 s</option><option value="30">30 s</option></select>
-      </label>
-      <p class="help">Elles défilent une à une en haut de l'horloge et sur l'écran TV : règles de la maison, message du soir, sponsor du bar… Laissez vide pour ne rien afficher.</p>
+      <h4>Type de club</h4>
+      <select id="clubModeSel">
+        <option value="money">💶 Club avec argent (buy-in, prizepool, payout)</option>
+        <option value="free">🎁 Club à lots : freerolls gratuits (bars, associations)</option>
+      </select>
+      <p class="help">En club à lots, tous les tournois sont des freerolls et l'argent disparaît de toute l'appli (structure, lots, fiches joueurs, saisons). Rien n'est effacé si vous changez.</p>
     </section>
-
     <section class="set-block">
-      <h4>Fichiers</h4>
+      <h4>Thème</h4>
+      <div class="theme-pick">
+        <button class="theme-opt" data-theme-set="purple"><span class="sw sw-purple"></span>Bordeaux &amp; or</button>
+        <button class="theme-opt" data-theme-set="emerald"><span class="sw sw-emerald"></span>Émeraude &amp; or</button>
+      </div>
+    </section>
+    </div>
+
+    <div class="set-group">
+      <h5 class="set-group-title">💾 Mes données</h5>
+    <section class="set-block">
+      <h4>Importer / exporter</h4>
       <div class="set-btns">
         <button class="btn" id="btnImport" title="Charger un fichier .json exporté depuis QQlock">⬆ Importer</button>
         <button class="btn" id="btnExportAll" title="Sauvegarder tous les tournois dans un fichier">⬇ Tout exporter</button>
@@ -710,17 +708,21 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
       </div>
       <p class="help">Pour copier vos tournois sur un autre appareil ou les garder de côté. Un tournoi seul s'exporte depuis la liste des tournois.</p>
     </section>
+    </div>
 
+    <div class="set-group">
+      <h5 class="set-group-title">🔧 Avancé</h5>
     <section class="set-block">
       <h4>Mode expert</h4>
       <label class="set-line"><span class="fmt-switch"><input type="checkbox" id="expertToggle"><span></span></span> Afficher les réglages avancés (prizepool forcé…)</label>
     </section>
+    </div>
   </div>
 </div>
 
 <button class="tv-full" id="tvFull" title="Plein écran">⛶ Plein écran</button>
 <div class="fs-hint">Bougez la souris pour afficher le menu · Échap pour quitter le plein écran</div>
 <div id="toast" class="toast"></div>
-<script src="app.js?v=73"></script>
+<script src="app.js?v=82"></script>
 </body>
 </html>
