@@ -1,10 +1,21 @@
 /* QQlock : fonctionnement hors connexion (service worker)
    - La page (index.html) : réseau d'abord, pour recevoir tout de suite les nouvelles versions ; copie en cache si pas de réseau.
    - Les autres fichiers (app.js?v=…, styles.css?v=…, polices, icônes) : cache d'abord. Leur adresse change à chaque version
-     (le « ?v= »), donc une nouvelle version est toujours téléchargée, l'ancienne reste disponible hors connexion.
+     (le « ?v= »), donc une nouvelle version est toujours téléchargée ; l'ancienne copie du même fichier est alors effacée.
+   - À chaque ouverture, la page envoie l'adresse de son app.js et de son styles.css (message « keep ») : on les garde
+     (utile à la toute première visite, où ils sont chargés avant que ce service worker soit actif) et on efface
+     les anciennes versions restées en cache.
    Les tournois ne passent jamais par ici : ils restent dans le stockage du navigateur (localStorage). */
 const CACHE = 'qqlock-v1';
 const CORE = ['./', 'index.html', 'manifest.webmanifest', 'logo.svg', 'logo-emerald.svg', 'fonts/fonts.css', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
+
+/* Garde une réponse et efface les autres versions du même fichier (même adresse, « ?v= » différent) */
+function keep(req, res) {
+  const url = new URL(typeof req === 'string' ? req : req.url), path = url.origin + url.pathname;
+  return caches.open(CACHE).then(c => c.keys().then(keys => Promise.all(
+    keys.filter(k => { const u = new URL(k.url); return u.origin + u.pathname === path && u.search !== url.search; }).map(k => c.delete(k))
+  )).then(() => c.put(req, res)));
+}
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
@@ -12,16 +23,20 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
+self.addEventListener('message', e => {
+  const files = (e.data && Array.isArray(e.data.keep) ? e.data.keep : []).filter(u => new URL(u).origin === self.location.origin);
+  e.waitUntil(Promise.all(files.map(u => caches.match(u).then(hit => hit ? keep(u, hit) : fetch(u).then(res => { if (res.ok) return keep(u, res); }).catch(() => { })))));
+});
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
   if (req.mode === 'navigate') {
-    e.respondWith(fetch(req).then(res => { const copy = res.clone(); caches.open(CACHE).then(c => c.put('index.html', copy)); return res; })
+    e.respondWith(fetch(req).then(res => { if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put('index.html', copy)); } return res; })
       .catch(() => caches.match('index.html').then(r => r || caches.match('./'))));
     return;
   }
   e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(res => {
-    if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
+    if (res.ok) keep(req, res.clone());
     return res;
   })));
 });

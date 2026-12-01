@@ -8,3 +8,8 @@ desktop.ini
 
 # Fichiers de test (données fictives)
 tests/
+
+# Documents internes (stratégie, prix, consignes des agents) : gardés sur ce PC, jamais publiés sur le site
+pilotage/
+docs/
+.claude/

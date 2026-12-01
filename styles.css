@@ -1347,3 +1347,7 @@ body.in-club .balance-bar, body.display .balance-bar { display: none !important;
 .b-times { gap: 8px; min-width: 0; }
 .time-tag { padding: 6px 11px; min-width: 0; }
 .time-tag b { font-size: clamp(15px, 1.25vw, 24px); }
+
+/* Réglage de la voix (Auto / Toujours / Jamais) */
+.set-line.voice-mode { flex-wrap: wrap; cursor: default; }
+.set-line.voice-mode select { width: auto; min-width: 220px; }

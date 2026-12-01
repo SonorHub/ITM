@@ -144,7 +144,6 @@ function nearestNice(x) {
   for (const v of LADDER) if (Math.abs(Math.log(v / x)) < Math.abs(Math.log(best / x))) best = v;
   return best;
 }
-const ladderNext = v => LADDER.find(x => x > v) || niceRound(v * 1.25);
 function planStructure(o, st) {
   const key = PACES[o.pace] ? o.pace : 'normal', p = PACES[key], RESERVE = 2;
   const players = Math.max(2, Math.round(o.players)), total = Math.max(30, o.hours * 60);
@@ -228,7 +227,6 @@ const askAlert = msg => qqDialog({ msg, cancel: false, ok: T('Compris', 'Got it'
 /* =========================================================
    État & persistance
    ========================================================= */
-const KEY_STATE = 'chipclock.tournament.v1';
 const KEY_DB = 'chipclock.players.v1';
 
 /* Tournoi « de base » (validé par Fiffou) : soirée entre amis, 8 joueurs, 4 h 30, rythme Normal (niveaux de 20 min),
@@ -287,8 +285,13 @@ const KEY_CURRENT = 'chipclock.current.v2';
 const tKey = id => 'chipclock.t.' + id;
 const clone = o => JSON.parse(JSON.stringify(o));
 
+/* Écrit dans le stockage du navigateur ; s'il est plein, on le dit (sinon des joueurs ou des points de saison seraient perdus sans prévenir) */
+function store(key, value) {
+  try { localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value)); return true; }
+  catch (e) { toast(T('Stockage du navigateur plein : exportez puis supprimez d\'anciens tournois', 'Browser storage is full: export, then delete old tournaments', 'Almacenamiento del navegador lleno: exporte y luego elimine torneos antiguos')); return false; }
+}
 function readIndex() { try { return JSON.parse(localStorage.getItem(KEY_INDEX)) || []; } catch (e) { return []; } }
-function writeIndex(ix) { try { localStorage.setItem(KEY_INDEX, JSON.stringify(ix)); } catch (e) { } }
+function writeIndex(ix) { store(KEY_INDEX, ix); }
 function readTournament(id) {
   try { const raw = localStorage.getItem(tKey(id)); return raw ? normalize(JSON.parse(raw)) : null; } catch (e) { return null; }
 }
@@ -307,20 +310,13 @@ function metaOf(s) {
   };
 }
 function writeTournament(s) {
-  try {
-    localStorage.setItem(tKey(s.id), JSON.stringify(s));
-    writeIndex([metaOf(s), ...readIndex().filter(m => m.id !== s.id)]);
-  } catch (e) { toast('Stockage du navigateur plein : exportez puis supprimez d\'anciens tournois'); }
+  if (store(tKey(s.id), s)) writeIndex([metaOf(s), ...readIndex().filter(m => m.id !== s.id)]);
 }
 
 function load() {
   let s = null;
   const id = localStorage.getItem(KEY_CURRENT);
   if (id) s = readTournament(id);
-  if (!s) {
-    // Migration depuis la première version (un seul tournoi)
-    try { const old = localStorage.getItem(KEY_STATE); if (old) { s = normalize(JSON.parse(old)); localStorage.removeItem(KEY_STATE); } } catch (e) { }
-  }
   if (!s) { const ix = readIndex().sort((a, b) => b.updatedAt - a.updatedAt); if (ix.length) s = readTournament(ix[0].id); }
   if (!s) { ghost = true; return freshState(); }
   return s;
@@ -339,7 +335,7 @@ function save() {
   try { localStorage.setItem(KEY_CURRENT, S.id); } catch (e) { }
   lastSave = Date.now();
 }
-function saveDB() { if (DISPLAY) return; try { localStorage.setItem(KEY_DB, JSON.stringify(DB)); } catch (e) { } }
+function saveDB() { if (!DISPLAY) store(KEY_DB, DB); }
 
 /* =========================================================
    Calculs
@@ -493,12 +489,8 @@ const itemMs = it => (it ? it.min * 60000 : 0);
    en arrière-plan. Ici on ne gère que l'avancement du temps et l'annonce vocale. */
 function advanceBy(dt) {
   if (!S.structure.length) return;
-  const before = S.clock.remaining;
   S.clock.elapsed += dt;
   S.clock.remaining -= dt;
-  if (!silent && before > 60000 && S.clock.remaining <= 60000 && S.clock.remaining > 0 && cur().type === 'level') {
-    setTimeout(() => speak('Il reste une minute'), 1900);   // « Plus qu'une minute » : certaines voix disent [plys]
-  }
   while (S.clock.remaining <= 0) {
     if (S.clock.index >= S.structure.length - 1) { S.clock.remaining = 0; S.clock.running = false; if (!silent) { speak('Fin de la structure des blindes'); save(); updateWakeLock(); } break; }
     const carry = S.clock.remaining;
@@ -588,7 +580,15 @@ async function updateWakeLock() {
 }
 
 /* Annonce vocale (synthèse vocale du navigateur), désactivable */
-let voiceOn = (() => { try { return localStorage.getItem('chipclock.voice') !== 'off'; } catch (e) { return true; } })();
+/* Trois réglages : 'auto' (par défaut), 'on' (toujours), 'off' (jamais).
+   Auto : la voix ne parle qu'à partir de 2 tables. À une seule table tout le monde voit l'écran, la voix ferait doublon ;
+   dans une salle à plusieurs tables, la moitié des joueurs tournent le dos à la TV. (Retour de la soirée test à 8.) */
+let voiceMode = (() => { try { const v = localStorage.getItem('chipclock.voice'); return v === 'on' || v === 'off' ? v : 'auto'; } catch (e) { return 'auto'; } })();
+function tablesInPlay() {
+  const act = active(), seated = new Set(act.filter(e => e.table).map(e => e.table));
+  return seated.size || Math.ceil(act.length / (S.table.perTable || 9));
+}
+const voiceOn = () => voiceMode === 'on' || (voiceMode === 'auto' && tablesInPlay() >= 2);
 /* Les voix dépendent du navigateur et du système. On choisit automatiquement la plus naturelle :
    voix « Natural / Online » (Edge), puis « Google » (Chrome), puis les voix « Premium / Enhanced » (Mac). */
 function voiceScore(v) {
@@ -609,7 +609,7 @@ function chosenVoice() {
   return list.find(v => v.name === saved) || list[0] || null;
 }
 function speak(text, force = false) {
-  if ((!voiceOn && !force) || DISPLAY || !('speechSynthesis' in window)) return;
+  if ((!voiceOn() && !force) || DISPLAY || !('speechSynthesis' in window)) return;
   try {
     const u = new SpeechSynthesisUtterance(text);
     u.lang = 'fr-FR';
@@ -824,7 +824,7 @@ function renderClock() {
   $('#clockPanel').classList.toggle('paused', !S.clock.running);
   $('#clockPanel').classList.toggle('on-break', !!it && it.type === 'pause');
   $('#btnSound').classList.toggle('muted-off', !S.sound);
-  $('#btnVoice').classList.toggle('muted-off', !voiceOn);
+  $('#btnVoice').classList.toggle('muted-off', !voiceOn());
   renderRegTag();
   // Mini-horloge des autres onglets du tournoi
   const mc = $('#miniClock');
@@ -1593,7 +1593,7 @@ function eliminate(e, by = null) {
   save(); refreshData();
   const killer = by && S.entrants.find(x => x.id === by);
   if (act.length === 1 && S.entrants.length > 1) { toast(`🏆 ${act[0].name} remporte le tournoi !`); speak(`${act[0].name} remporte le tournoi !`); setTimeout(seasonTick, 3500); }
-  else toast(`${e.name} éliminé(e) — ${pm[e.id]}e place${killer ? ` · KO par ${killer.name}` : ''}`);
+  else toast(T(`${e.name} éliminé — ${pm[e.id]}e place${killer ? ` · KO par ${killer.name}` : ''}`, `${e.name} eliminated — place ${pm[e.id]}${killer ? ` · KO by ${killer.name}` : ''}`, `${e.name} eliminado — puesto ${pm[e.id]}${killer ? ` · KO de ${killer.name}` : ''}`));
   // La bulle vient d'éclater pendant le main par main : l'horloge reste arrêtée le temps de régler la main
   // (un autre joueur a pu sauter sur la même main) ; l'organisateur relance avec « Reprendre l'horloge »
   if (h && !h.burst && nightLots() && act.length <= prizePlaces() && act.length > 1) {
@@ -1966,7 +1966,7 @@ function chooseModal(title, sub, options, cb) {
    ========================================================= */
 const KEY_TEMPLATES = 'chipclock.templates.v1';
 function readTemplates() { try { return JSON.parse(localStorage.getItem(KEY_TEMPLATES)) || []; } catch (e) { return []; } }
-function writeTemplates(list) { if (DISPLAY) return; try { localStorage.setItem(KEY_TEMPLATES, JSON.stringify(list)); } catch (e) { toast('Stockage plein : impossible d\'enregistrer le modèle'); } }
+function writeTemplates(list) { if (!DISPLAY) store(KEY_TEMPLATES, list); }
 function templateDataFrom(s) {
   return { settings: clone(s.settings), structure: clone(s.structure), table: clone(s.table), payout: { ...clone(s.payout), override: '' }, sound: s.sound };
 }
@@ -2343,7 +2343,7 @@ function exportAll() {
   save();
   const list = readIndex().map(m => readTournament(m.id)).filter(Boolean);
   download(`QQlock-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`,
-    { app: 'QQlock', version: 3, type: 'backup', exportedAt: new Date().toISOString(), tournaments: list, players: DB, seasons: readSeasons(), templates: readTemplates() });
+    { app: 'QQlock', version: 3, type: 'backup', exportedAt: new Date().toISOString(), tournaments: list, players: DB, seasons: readSeasons(), templates: readTemplates(), groups: readGroups(), groupMain: mainGroupName() });
   toast(`${list.length} tournoi${list.length > 1 ? 's' : ''} et ${DB.length} joueur${DB.length > 1 ? 's' : ''} exportés`);
 }
 function importData(obj) {
@@ -2352,7 +2352,7 @@ function importData(obj) {
   const isTournament = t => t && typeof t === 'object' && Array.isArray(t.structure) && t.structure.length && Array.isArray(t.entrants);
   const raw = Array.isArray(obj.tournaments) ? obj.tournaments : (obj.tournament ? [obj.tournament] : []);
   const list = raw.filter(isTournament);
-  if (!list.length && !(Array.isArray(obj.players) && obj.players.length) && !Array.isArray(obj.templates) && !Array.isArray(obj.seasons)) throw new Error('vide');
+  if (!list.length && !(Array.isArray(obj.players) && obj.players.length) && !Array.isArray(obj.templates) && !Array.isArray(obj.seasons) && !Array.isArray(obj.groups)) throw new Error('vide');
   save();
   list.forEach(t => {
     const s = normalize(t);
@@ -2369,6 +2369,12 @@ function importData(obj) {
     if (e.name && !DB.some(x => x.name.toLowerCase() === e.name.toLowerCase())) { DB.push({ id: e.pid || uid(), name: e.name }); added++; }
   }));
   DB.sort((a, b) => a.name.localeCompare(b.name, 'fr')); saveDB();
+  if (Array.isArray(obj.groups)) {
+    const groups = readGroups();
+    obj.groups.forEach(g => { if (g && g.id && g.name && !groups.some(x => x.id === g.id)) groups.push(g); });
+    writeGroups(groups);
+    if (obj.groupMain && !localStorage.getItem('chipclock.groupMain')) store('chipclock.groupMain', String(obj.groupMain).slice(0, 40));
+  }
   if (Array.isArray(obj.seasons)) {
     const seasons = readSeasons();
     obj.seasons.forEach(s => { if (s && s.id && !seasons.some(x => x.id === s.id)) seasons.push(s); });
@@ -2617,6 +2623,23 @@ function initDisplayMode() {
   $('#tvFull').addEventListener('click', toggleFullscreen);
 }
 
+/* QQlock ouvert deux fois (deux onglets, ou l'appli installée + un onglet) : sans ceci, chaque onglet
+   réenregistre sa propre version et efface ce que l'autre vient de faire (une élimination, une recave…).
+   Règle : l'onglet où l'on travaille (celui qui a le focus) a la main ; l'autre reprend tout ce qui est enregistré. */
+function followOtherTabs() {
+  window.addEventListener('storage', e => {
+    if (document.hasFocus() || !e.newValue) return;
+    if (e.key === KEY_DB) { try { DB = JSON.parse(e.newValue) || []; } catch (er) { } if (activeTab === 'club-players') renderClubPlayers(); return; }
+    if (e.key !== tKey(S.id)) return;
+    const s = readTournament(S.id); if (!s) return;
+    S = s; lastTick = Date.now();
+    if (S.clock.running) { silent = true; advanceBy(Date.now() - (S.clock.savedAt || Date.now())); silent = false; }
+    undoStack.length = 0; redoStack.length = 0; updateUndoUI();   // une ancienne photo effacerait les changements de l'autre onglet
+    renderedIndex = -1;
+    populateBinds(); refreshData(); renderStructure(); renderPayoutTable(); renderClock(); scheduleClockSounds();
+  });
+}
+
 /* =========================================================
    Mode expert (réglages avancés : prizepool forcé…)
    ========================================================= */
@@ -2847,7 +2870,7 @@ function endTournamentByDeal() {
 const KEY_SEASONS = 'chipclock.seasons.v1';
 const F1 = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
 function readSeasons() { try { return JSON.parse(localStorage.getItem(KEY_SEASONS)) || []; } catch (e) { return []; } }
-function writeSeasons(list) { if (DISPLAY) return; try { localStorage.setItem(KEY_SEASONS, JSON.stringify(list)); } catch (e) { } }
+function writeSeasons(list) { if (!DISPLAY) store(KEY_SEASONS, list); }
 let seasonView = 'rank';                       // vue de la page d'une saison : classement, configuration ou tournois
 let cfgCal = { id: '', month: '' };            // mois affiché par le calendrier de la configuration
 let cfgView = 'season';                        // onglet de la configuration : season, nights, points, lots
@@ -2872,7 +2895,7 @@ function openSeasonPage(id, view = 'rank') {
    Le groupe '' est le groupe principal (les données d'avant les groupes). Sans autre groupe, rien n'apparaît. */
 const KEY_GROUPS = 'chipclock.groups.v1';
 function readGroups() { try { return JSON.parse(localStorage.getItem(KEY_GROUPS)) || []; } catch (e) { return []; } }
-function writeGroups(list) { if (DISPLAY) return; try { localStorage.setItem(KEY_GROUPS, JSON.stringify(list)); } catch (e) { } }
+function writeGroups(list) { if (!DISPLAY) store(KEY_GROUPS, list); }
 const hasGroups = () => readGroups().length > 0;
 const mainGroupName = () => { try { return localStorage.getItem('chipclock.groupMain') || T('Principal', 'Main', 'Principal'); } catch (e) { return T('Principal', 'Main', 'Principal'); } };
 const groupName = g => !g ? mainGroupName() : ((readGroups().find(x => x.id === g) || {}).name || mainGroupName());
@@ -3999,7 +4022,7 @@ function bindEvents() {
       const isRb = path === 'settings.rebuysOn', n = sum(S.entrants.map(x => (isRb ? x.rebuys : x.addons)));
       if (n && !el._qqOk) {
         el.checked = true;
-        askConfirm(`${n} ${isRb ? 'recave(s)' : 'addon(s)'} déjà enregistré(e)s seront supprimé(e)s. Continuer ?`).then(ok => { if (!ok) return; el._qqOk = true; el.checked = false; el.dispatchEvent(new Event('input', { bubbles: true })); el._qqOk = false; });
+        askConfirm(isRb ? T(`${n > 1 ? `Les ${n} recaves déjà enregistrées seront supprimées` : 'La recave déjà enregistrée sera supprimée'}. Continuer ?`, `${n} rebuy(s) already recorded will be deleted. Continue?`, `Se eliminarán ${n} recompra(s) ya registrada(s). ¿Continuar?`) : T(`${n > 1 ? `Les ${n} add-ons déjà enregistrés seront supprimés` : 'L\'add-on déjà enregistré sera supprimé'}. Continuer ?`, `${n} add-on(s) already recorded will be deleted. Continue?`, `Se eliminarán ${n} add-on(s) ya registrado(s). ¿Continuar?`)).then(ok => { if (!ok) return; el._qqOk = true; el.checked = false; el.dispatchEvent(new Event('input', { bubbles: true })); el._qqOk = false; });
         return;
       }
     }
@@ -4082,9 +4105,9 @@ function bindEvents() {
     toast(S.sound ? 'Son activé' : 'Son coupé');
   });
   $('#btnVoice').addEventListener('click', () => {
-    setVoice(!voiceOn);
-    toast(voiceOn ? 'Annonce vocale activée' : 'Annonce vocale coupée');
-    if (voiceOn) speak('Annonce vocale activée');
+    setVoice(voiceOn() ? 'off' : 'on');
+    toast(voiceOn() ? T('Annonce vocale activée', 'Voice announcements on', 'Anuncios de voz activados') : T('Annonce vocale coupée', 'Voice announcements off', 'Anuncios de voz desactivados'));
+    if (voiceOn()) speak('Annonce vocale activée');
   });
   $('#btnFull').addEventListener('click', toggleFullscreen);
   $('#btnTv').addEventListener('click', openTvWindow);
@@ -4269,7 +4292,7 @@ function bindEvents() {
         ent.eliminated = false; ent.elimOrder = null;
         removeLastKo(ent.id, 'elim');
         if (seatingExists()) seatPlayer(ent);
-        toast(`${ent.name} réintégré(e)${ent.table ? ` → Table ${ent.table}, siège ${ent.seat}` : ''}`);
+        toast(T(`${ent.name} réintégré${ent.table ? ` → Table ${ent.table}, siège ${ent.seat}` : ''}`, `${ent.name} back in${ent.table ? ` → Table ${ent.table}, seat ${ent.seat}` : ''}`, `${ent.name} reincorporado${ent.table ? ` → Mesa ${ent.table}, asiento ${ent.seat}` : ''}`));
         break;
       }
       case 'unreg':
@@ -4324,7 +4347,7 @@ function bindEvents() {
     try { localStorage.setItem('chipclock.voiceName', e.target.value); } catch (er) { }
     speechSynthesis.cancel(); speak(levelSpeech(7, 250, 500, 0), true);
   });
-  $('#btnVoiceTest').addEventListener('click', () => { speechSynthesis.cancel(); speak(levelSpeech(7, 250, 500, 500) + ' Il reste une minute.', true); });
+  $('#btnVoiceTest').addEventListener('click', () => { speechSynthesis.cancel(); speak(levelSpeech(7, 250, 500, 500), true); });
 
   // ----- Mode expert, ICM, saisons
   $('#expertToggle').addEventListener('change', e => setExpert(e.target.checked));
@@ -4381,7 +4404,7 @@ function initTheme() {
 function renderSettings() {
   const theme = document.documentElement.dataset.theme === 'emerald' ? 'emerald' : 'purple';
   $$('[data-theme-set]').forEach(b => b.classList.toggle('on', b.dataset.themeSet === theme));
-  $('#voiceToggle').checked = voiceOn;
+  $('#voiceMode').value = voiceMode;
   $('#expertToggle').checked = document.body.classList.contains('expert');
   $('#h4hMin').value = String(h4hPref());
   const ann = annData(); $('#annText').value = ann.text || ''; $('#annEvery').value = String([8, 12, 20, 30].includes(+ann.every) ? +ann.every : 12);
@@ -4390,10 +4413,10 @@ function renderSettings() {
 }
 function openSettings() { renderSettings(); $('#settingsOv').hidden = false; }
 function closeSettings() { $('#settingsOv').hidden = true; }
-function setVoice(on) {
-  voiceOn = on;
-  try { localStorage.setItem('chipclock.voice', voiceOn ? 'on' : 'off'); } catch (e) { }
-  if (!voiceOn && 'speechSynthesis' in window) speechSynthesis.cancel();
+function setVoice(mode) {
+  voiceMode = mode;
+  try { localStorage.setItem('chipclock.voice', mode); } catch (e) { }
+  if (!voiceOn() && 'speechSynthesis' in window) speechSynthesis.cancel();
   renderClock();
   if (!$('#settingsOv').hidden) renderSettings();
 }
@@ -4406,7 +4429,7 @@ function initSettings() {
   $('#ticker').addEventListener('click', () => { if (DISPLAY) return; openSettings(); setTimeout(() => $('#annText').focus(), 50); });
   $('#settingsOv').addEventListener('click', e => { if (e.target.id === 'settingsOv') closeSettings(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#settingsOv').hidden) closeSettings(); });
-  $('#voiceToggle').addEventListener('change', e => { setVoice(e.target.checked); if (voiceOn) speak('Annonce vocale activée'); });
+  $('#voiceMode').addEventListener('change', e => { setVoice(e.target.value); if (voiceMode === 'on') speak('Annonce vocale activée'); });
   // Fiche joueur : Échap pour fermer, clic sur un nom pour l'ouvrir (partout dans l'appli)
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#profileOv') && !$('.modal-ov:not(#profileOv)')) { e.stopPropagation(); closePlayerProfile(); } }, true);
   document.addEventListener('click', e => {
@@ -4467,6 +4490,7 @@ function initFullscreen() {
     else if (CLUB_TABS.includes(tab) || !['tournoi', 'structure', 'joueurs', 'payouts'].includes(tab)) tab = 'tournoi';
     showTab(tab);
     if (S.clock.running && S.sound) toast('Horloge en marche : cliquez n\'importe où pour réactiver le son');
+    followOtherTabs();
   }
   renderClock();
   updateWakeLock();
@@ -4475,5 +4499,8 @@ function initFullscreen() {
   $('#boardRank').addEventListener('mouseenter', () => { rankScroll.hover = true; });
   $('#boardRank').addEventListener('mouseleave', () => { rankScroll.hover = false; rankScroll.pos = $('#boardRank').scrollTop; });
   // Appli installable et utilisable hors connexion (seulement en ligne : pas en ouvrant le fichier depuis l'ordinateur)
-  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => { });
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(reg => {
+    const files = [...document.querySelectorAll('script[src], link[rel="stylesheet"]')].map(el => el.src || el.href);
+    if (reg.active) reg.active.postMessage({ keep: files });
+  }).catch(() => { });
 })();
