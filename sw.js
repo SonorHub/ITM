@@ -1,4 +1,4 @@
-/* QQlock : fonctionnement hors connexion (service worker)
+/* ITM : fonctionnement hors connexion (service worker)
    - La page (index.html) : réseau d'abord, pour recevoir tout de suite les nouvelles versions ; copie en cache si pas de réseau.
    - Les autres fichiers (app.js?v=…, styles.css?v=…, polices, icônes) : cache d'abord. Leur adresse change à chaque version
      (le « ?v= »), donc une nouvelle version est toujours téléchargée ; l'ancienne copie du même fichier est alors effacée.
@@ -6,8 +6,8 @@
      (utile à la toute première visite, où ils sont chargés avant que ce service worker soit actif) et on efface
      les anciennes versions restées en cache.
    Les tournois ne passent jamais par ici : ils restent dans le stockage du navigateur (localStorage). */
-const CACHE = 'qqlock-v1';
-const CORE = ['./', 'index.html', 'manifest.webmanifest', 'logo.svg', 'logo-emerald.svg', 'fonts/fonts.css', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
+const CACHE = 'itm-v1';
+const CORE = ['./', 'index.html', 'manifest.webmanifest', 'logo.svg', 'logo-emerald.svg', 'itm.svg', 'fonts/fonts.css', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
 
 /* Garde une réponse et efface les autres versions du même fichier (même adresse, « ?v= » différent) */
 function keep(req, res) {

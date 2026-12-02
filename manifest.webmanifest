@@ -1,6 +1,6 @@
 {
-  "name": "QQlock — L'horloge de vos tournois de poker",
-  "short_name": "QQlock",
+  "name": "ITM — Instant Tournament Manager",
+  "short_name": "ITM",
   "description": "Horloge des blindes, inscriptions, tables, gains et saisons pour vos tournois de poker.",
   "lang": "fr",
   "start_url": "./",

@@ -1,5 +1,5 @@
 'use strict';
-/* QQlock — gestion de tournoi de poker.
+/* ITM (Instant Tournament Manager, ex-QQlock) — gestion de tournoi de poker.
    (Les clés de stockage gardent le préfixe historique « chipclock. » pour ne perdre aucune donnée.)
    100 % local : tout est sauvegardé dans le navigateur (localStorage). */
 
@@ -15,7 +15,7 @@ const pad = n => String(n).padStart(2, '0');
 const sum = a => a.reduce((x, y) => x + y, 0);
 const initials = name => name.trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
 
-/* Langues : QQlock sera trilingue (français, anglais, espagnol).
+/* Langues : ITM sera trilingue (français, anglais, espagnol).
    Pour l'instant l'interface est en français ; LANG ne change pas encore.
    RÈGLE : tout NOUVEAU texte affiché passe par T(fr, en, es), traduit dès son écriture.
    Exemple : T('Main terminée', 'Hand finished', 'Mano terminada')
@@ -195,7 +195,7 @@ function planStructure(o, st) {
     ratio: r, maxJump, tooShort, tooLong, fixHours, fixPace, maxRatio: p.max };
 }
 
-/* ---------- Fenêtres QQlock à la place de celles du navigateur (confirm / prompt / alert) ----------
+/* ---------- Fenêtres ITM à la place de celles du navigateur (confirm / prompt / alert) ----------
    Première ligne du message = titre, le reste = texte. Entrée valide, Échap annule. Renvoient une promesse. */
 function qqDialog({ msg, input = false, def = '', ok, cancel = true, danger = false }) {
   return new Promise(resolve => {
@@ -645,7 +645,7 @@ function renderVoiceSelect() {
   const best = list[0];
   $('#voiceHint').textContent = !list.length ? 'Votre navigateur ne propose pas de voix française.'
     : voiceScore(best) >= 60 ? 'Les voix marquées ★ sont les plus naturelles.'
-    : 'Seules des voix basiques sont disponibles dans ce navigateur. Pour des voix naturelles, ouvrez QQlock dans Microsoft Edge (voix « Natural ») ou Google Chrome (voix « Google français »).';
+    : 'Seules des voix basiques sont disponibles dans ce navigateur. Pour des voix naturelles, ouvrez ITM dans Microsoft Edge (voix « Natural ») ou Google Chrome (voix « Google français »).';
 }
 
 function msToNextBreak() {
@@ -1583,7 +1583,7 @@ function storeQuietly(t) {    // enregistre sans changer la date « modifié » 
   } catch (e) { }
 }
 async function renamePlayer(p) {
-  const input = await askText(`Nouveau nom pour « ${p.name} » :\n\n(Si vous tapez le nom d'un autre joueur enregistré, QQlock propose de fusionner les deux.)`, p.name);
+  const input = await askText(`Nouveau nom pour « ${p.name} » :\n\n(Si vous tapez le nom d'un autre joueur enregistré, ITM propose de fusionner les deux.)`, p.name);
   if (input == null) return;
   const name = input.trim().replace(/\s+/g, ' ');
   if (!name || name === p.name) return;
@@ -2071,7 +2071,7 @@ function renderFormatSummary() {
 }
 
 /* Liste des modèles (Club → Modèles) */
-/* ---------- Modèles QQlock « prêts à jouer » (chiffrés par Fiffou, 01/12/2026) ----------
+/* ---------- Modèles ITM « prêts à jouer » (chiffrés par Fiffou, 01/12/2026) ----------
    Livrés avec l'appli, affichés à part des modèles de l'organisateur (jamais enregistrés dans sa liste, sauf s'il les copie).
    Leur structure est calculée à la création par l'assistant (joueurs, durée, rythme) : elle suit donc la mallette.
    Seul l'hyper turbo a des niveaux fixés à la main (l'assistant ne descend pas sous 12 min). Frais d'organisation : 0 partout. */
@@ -2097,7 +2097,7 @@ const BUILTIN_TEMPLATES = [   // noms « de salle » validés par Fiffou (Type +
     levels: [[50, 100], [75, 150], [100, 200], [150, 300], [200, 400], [300, 600], [400, 800], [600, 1200], [800, 1600], [1000, 2000]] },
 ];
 const PACE_NAMES = { turbo: 'Turbo', normal: 'Normal', deep: 'Profond' };
-/* Construit le contenu d'un modèle QQlock (comme un modèle enregistré : format, niveaux, tables, payout) */
+/* Construit le contenu d'un modèle ITM (comme un modèle enregistré : format, niveaux, tables, payout) */
 function builtinData(b) {
   const def = defaultState();
   const settings = { ...def.settings, startStack: b.stack, antes: !!b.anteFrom, anteFrom: b.anteFrom || 5,
@@ -2117,7 +2117,7 @@ function builtinData(b) {
     freeroll: !!b.freeroll, lots: b.freeroll ? Array(b.places || 3).fill('') : [], bountyMode: b.bounty ? 'ko' : 'none', bounty: b.bounty || def.payout.bounty, override: '' };
   return { settings, structure, table: { ...def.table }, payout, sound: true };
 }
-/* Modèles QQlock visibles : en club à lots, pas de chasse aux primes (il n'y a pas d'argent) et le bar passe en premier */
+/* Modèles ITM visibles : en club à lots, pas de chasse aux primes (il n'y a pas d'argent) et le bar passe en premier */
 function builtinList() {
   const l = BUILTIN_TEMPLATES.filter(b => !(freeClub() && b.money));
   return freeClub() ? [...l.filter(b => b.freeroll), ...l.filter(b => !b.freeroll)] : l;
@@ -2132,7 +2132,7 @@ function renderBuiltinTemplates() {
     const fmt = b.freeroll ? T('Freeroll (lots)', 'Freeroll (prizes)', 'Freeroll (premios)') : b.rebuy ? 'Rebuy + addon' : b.bounty ? 'Knockout' : 'Freezeout';
     const tags = [fmt, b.levels ? T('Hyper turbo', 'Hyper turbo', 'Hiper turbo') : PACE_NAMES[b.pace], T(`niveaux de ${b.minutes || PACES[b.pace].minutes} min`, `${b.minutes || PACES[b.pace].minutes}-min levels`, `niveles de ${b.minutes || PACES[b.pace].minutes} min`)];
     return `<div class="tpl tpl-qq" data-id="qq-${b.key}">
-      <div class="tpl-top"><b>${b.emoji} ${esc(b.name)}</b><span class="qq-badge">QQlock</span></div>
+      <div class="tpl-top"><b>${b.emoji} ${esc(b.name)}</b><span class="qq-badge">ITM</span></div>
       <p class="tpl-desc">${esc(b.desc)}</p>
       <div class="qq-facts"><span><small>${T('Tapis', 'Stack', 'Stack')}</small><b>${fmtChips(b.stack)}</b></span><span><small>${T('Joueurs', 'Players', 'Jugadores')}</small><b>${b.range}</b></span><span><small>${T('Durée', 'Length', 'Duración')}</small><b>${b.dur}</b></span></div>
       <div class="qq-tags">${tags.map(t => `<span>${esc(t)}</span>`).join('')}</div>
@@ -2147,7 +2147,7 @@ function renderBuiltinTemplates() {
 }
 /* ---------- Modèles : voir la structure avant de créer, puis créer avec quelques réglages ----------
    « 👁 Voir la structure » : rappel des infos + tous les niveaux avec l'heure de passage.
-   « ＋ Nouveau tournoi » : nom, buy-in, joueurs attendus (les modèles QQlock se recalculent), KO, recaves, addon, BB Ante,
+   « ＋ Nouveau tournoi » : nom, buy-in, joueurs attendus (les modèles ITM se recalculent), KO, recaves, addon, BB Ante,
    fin des inscriptions, frais (rake). Le tournoi créé s'ouvre sur Joueurs & tables, pour inscrire les joueurs. */
 const recommendedPlaces = n => n <= 7 ? 2 : n <= 15 ? 3 : Math.min(30, Math.round(n * 0.13));
 function tplDefaults(t) {
@@ -2207,7 +2207,7 @@ function qqModal(cls, html) {
 }
 function showTemplatePreview(t, data, fromCreate = null) {
   const d = data || t.data, b = t.spec;
-  const { ov, close } = qqModal('tpl-view', `<div class="tv-head"><h3>${b ? b.emoji + ' ' : ''}${esc(t.name)}</h3>${t.builtin ? '<span class="qq-badge">QQlock</span>' : ''}<button class="ibtn" data-close title="${esc(T('Fermer', 'Close', 'Cerrar'))}">✕</button></div>
+  const { ov, close } = qqModal('tpl-view', `<div class="tv-head"><h3>${b ? b.emoji + ' ' : ''}${esc(t.name)}</h3>${t.builtin ? '<span class="qq-badge">ITM</span>' : ''}<button class="ibtn" data-close title="${esc(T('Fermer', 'Close', 'Cerrar'))}">✕</button></div>
     ${b ? `<p class="tpl-desc">${esc(b.desc)}</p>` : ''}
     ${tplFacts(t, d)}
     <p class="muted tv-sum">${esc(tplSummary(d).replace(/^[^·]*€ · /, ''))}</p>
@@ -2329,7 +2329,7 @@ function bindTemplateEvents() {
     const b = e.target.closest('[data-tpl]'); if (!b) return;
     const id = b.closest('.tpl').dataset.id;
     const list = readTemplates(), t = list.find(x => x.id === id) || builtinTemplate(id); if (!t) return;
-    if (t.builtin && !['start', 'apply', 'copy', 'view'].includes(b.dataset.tpl)) return;   // un modèle QQlock ne se renomme ni ne se supprime
+    if (t.builtin && !['start', 'apply', 'copy', 'view'].includes(b.dataset.tpl)) return;   // un modèle ITM ne se renomme ni ne se supprime
     switch (b.dataset.tpl) {
       case 'copy': {
         const now = Date.now(), c = { id: uid(), name: `${t.name} (${T('ma version', 'my version', 'mi versión')})`, createdAt: now, updatedAt: now, data: t.data };
@@ -2377,18 +2377,18 @@ function exportTournament(id) {
   if (id === S.id) save();
   const s = id === S.id ? S : readTournament(id);
   if (!s) return;
-  download(`${safeName(s.name)}.qqlock.json`, { app: 'QQlock', version: 2, type: 'tournament', exportedAt: new Date().toISOString(), tournament: s });
+  download(`${safeName(s.name)}.itm.json`, { app: 'ITM', version: 2, type: 'tournament', exportedAt: new Date().toISOString(), tournament: s });
   toast('Tournoi exporté');
 }
 function exportAll() {
   save();
   const list = readIndex().map(m => readTournament(m.id)).filter(Boolean);
-  download(`QQlock-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`,
-    { app: 'QQlock', version: 3, type: 'backup', exportedAt: new Date().toISOString(), tournaments: list, players: DB, seasons: readSeasons(), templates: readTemplates(), groups: readGroups(), groupMain: mainGroupName() });
+  download(`ITM-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`,
+    { app: 'ITM', version: 3, type: 'backup', exportedAt: new Date().toISOString(), tournaments: list, players: DB, seasons: readSeasons(), templates: readTemplates(), groups: readGroups(), groupMain: mainGroupName() });
   toast(`${list.length} tournoi${list.length > 1 ? 's' : ''} et ${DB.length} joueur${DB.length > 1 ? 's' : ''} exportés`);
 }
 function importData(obj) {
-  if (!obj || !['QQlock', 'ChipClock'].includes(obj.app)) throw new Error('format');
+  if (!obj || !['ITM', 'QQlock', 'ChipClock'].includes(obj.app)) throw new Error('format');
   // On n'importe que de vrais tournois (un objet avec une structure et une liste de joueurs), jamais un objet vide
   const isTournament = t => t && typeof t === 'object' && Array.isArray(t.structure) && t.structure.length && Array.isArray(t.entrants);
   const raw = Array.isArray(obj.tournaments) ? obj.tournaments : (obj.tournament ? [obj.tournament] : []);
@@ -2456,9 +2456,10 @@ function renderHome() {
   renderHomeClub(all);
   if (!all.length && !clubMode) {
     el.innerHTML = `<div class="home-welcome">
-      <img src="${document.documentElement.dataset.theme === 'emerald' ? 'logo-emerald.svg' : 'logo.svg'}" alt="" class="home-logo">
+      <img src="itm.svg" alt="ITM" class="home-logo">
       <div class="home-welcome-txt">
-        <h2>Bienvenue sur <span class="wm-card"><span class="q-black">Q</span><span class="q-red">Qlock</span></span></h2>
+        <h2>${T('Bienvenue sur ITM', 'Welcome to ITM', 'Bienvenido a ITM')}</h2>
+        <p class="home-tag">Instant Tournament Manager</p>
         <p class="muted">${T('Pour commencer, quel type de tournois organisez-vous ?', 'To get started, what kind of tournaments do you run?', 'Para empezar, ¿qué tipo de torneos organizas?')}</p>
         <div class="club-pick">
           <button class="club-opt" data-club="money"><b>💶 ${T('Club avec argent', 'Cash club', 'Club con dinero')}</b><span>${T('Buy-in, prizepool et répartition des gains : parties entre amis, clubs.', 'Buy-in, prize pool and payouts: home games, clubs.', 'Buy-in, bote y reparto de premios: partidas entre amigos, clubes.')}</span></button>
@@ -2477,17 +2478,18 @@ function renderHome() {
   }
   if (!all.length) {
     el.innerHTML = `<div class="home-welcome">
-      <img src="${document.documentElement.dataset.theme === 'emerald' ? 'logo-emerald.svg' : 'logo.svg'}" alt="" class="home-logo">
+      <img src="itm.svg" alt="ITM" class="home-logo">
       <div class="home-welcome-txt">
-        <h2>Bienvenue sur <span class="wm-card"><span class="q-black">Q</span><span class="q-red">Qlock</span></span></h2>
+        <h2>${T('Bienvenue sur ITM', 'Welcome to ITM', 'Bienvenido a ITM')}</h2>
+        <p class="home-tag">Instant Tournament Manager</p>
         <p class="muted">L'horloge et la gestion complète de vos tournois de poker. Tout est enregistré dans ce navigateur.</p>
         <ol class="home-steps">
           <li><b>Créez votre tournoi</b><span>${freeClub() ? T('tapis, recaves, structure des blindes, lots à gagner', 'stack, rebuys, blind structure, prizes to win', 'fichas, recompras, estructura de ciegas, premios') : 'buy-in, tapis, recaves, structure des blindes'}</span></li>
-          <li><b>Inscrivez les joueurs</b><span>QQlock les place aux tables et s'en souvient</span></li>
+          <li><b>Inscrivez les joueurs</b><span>ITM les place aux tables et s'en souvient</span></li>
           <li><b>Lancez l'horloge</b><span>${freeClub() ? T('sons, annonces vocales, écran TV, lots affichés', 'sounds, voice announcements, TV screen, prizes on display', 'sonidos, anuncios de voz, pantalla TV, premios a la vista') : 'sons, annonces vocales, écran TV, payout automatique'}</span></li>
         </ol>
         <button class="btn primary home-cta" data-home="new">＋ Créer mon premier tournoi</button>
-        <p class="home-import">Vous avez une sauvegarde QQlock ? <a href="#" data-home="import">Importer un fichier</a></p>
+        <p class="home-import">Vous avez une sauvegarde ITM ? <a href="#" data-home="import">Importer un fichier</a></p>
       </div></div>`;
     return;
   }
@@ -2635,7 +2637,7 @@ function openTvWindow() {
   save();
   if (tvWin && !tvWin.closed) { tvWin.focus(); return toast('L\'écran TV est déjà ouvert'); }
   const url = location.href.split('?')[0].split('#')[0] + '?tv=1';
-  tvWin = window.open(url, 'qqlock-tv', 'width=1280,height=760');
+  tvWin = window.open(url, 'itm-tv', 'width=1280,height=760');
   if (!tvWin) return toast('Fenêtre bloquée : autorisez les fenêtres pop-up pour ce site');
   toast('Écran TV ouvert : glissez la fenêtre sur la télé, puis double-cliquez pour le plein écran');
 }
@@ -2664,7 +2666,7 @@ function initDisplayMode() {
   $('#tvFull').addEventListener('click', toggleFullscreen);
 }
 
-/* QQlock ouvert deux fois (deux onglets, ou l'appli installée + un onglet) : sans ceci, chaque onglet
+/* ITM ouvert deux fois (deux onglets, ou l'appli installée + un onglet) : sans ceci, chaque onglet
    réenregistre sa propre version et efface ce que l'autre vient de faire (une élimination, une recave…).
    Règle : l'onglet où l'on travaille (celui qui a le focus) a la main ; l'autre reprend tout ce qui est enregistré. */
 function followOtherTabs() {
@@ -3125,7 +3127,7 @@ function printHtml(title, body) {
     body{font-family:system-ui,'Segoe UI',sans-serif;margin:28px;color:#1b1b1b}h1{font-size:22px;margin:0 0 4px}.sub{color:#666;font-size:13px;margin:0 0 16px}
     table{border-collapse:collapse;width:100%;font-size:13px}th,td{border-bottom:1px solid #ddd;padding:6px 8px;text-align:left}th{font-size:11px;text-transform:uppercase;color:#555}
     .r{text-align:right}.foot{margin-top:18px;color:#888;font-size:11px}</style></head><body>${body}
-    <p class="foot">QQlock · ${esc(new Date().toLocaleDateString(LOCALE))}</p><script>window.onload=function(){window.print()}<\/script></body></html>`);
+    <p class="foot">ITM · ${esc(new Date().toLocaleDateString(LOCALE))}</p><script>window.onload=function(){window.print()}<\/script></body></html>`);
   w.document.close();
 }
 function shareStandings(kind) {
@@ -3304,7 +3306,7 @@ function nightChips(dates, editable) {
     return `<button type="button" class="sp-date ${st}" ${attrs} title="${title}"><b>${x.n || '—'}</b> ${esc(fmtDay(x.date, false))}${lab ? ` <small>${lab}</small>` : ''}</button>`;
   }).join('');
 }
-/* ---------- Petit calendrier QQlock ----------
+/* ---------- Petit calendrier ITM ----------
    Les manches de la saison (bordeaux) et celles des autres saisons du même groupe (doré), avec leur dernière manche (🏁) :
    en préparant une nouvelle saison, on voit où s'arrête la précédente et si deux manches tombent le même jour. */
 const monthOf = k => k.slice(0, 7);
@@ -3544,7 +3546,7 @@ function seasonWizard() {
         </div>
         <div class="wz-cal" data-cal></div>
         <p class="wz-err" data-err hidden></p>
-        <p class="help">${T('QQlock calcule les dates de toutes les manches, et l’accueil propose « Lancer la manche » le jour venu. Bar fermé ce jour-là ? Vous pourrez sauter la date dans la configuration.', 'QQlock works out every round’s date, and the home page offers “Start the round” on the day. Bar closed one round? Skip the date in the settings.', 'QQlock calcula las fechas de todas las jornadas y el inicio propone «Iniciar la jornada» ese día. ¿Bar cerrado una jornada? Puedes saltar la fecha en la configuración.')}</p>`;
+        <p class="help">${T('ITM calcule les dates de toutes les manches, et l’accueil propose « Lancer la manche » le jour venu. Bar fermé ce jour-là ? Vous pourrez sauter la date dans la configuration.', 'ITM works out every round’s date, and the home page offers “Start the round” on the day. Bar closed one round? Skip the date in the settings.', 'ITM calcula las fechas de todas las jornadas y el inicio propone «Iniciar la jornada» ese día. ¿Bar cerrado una jornada? Puedes saltar la fecha en la configuración.')}</p>`;
     if (step === 2) return `<h3>${T('Comment gagne-t-on des points ?', 'How are points earned?', '¿Cómo se ganan puntos?')}</h3>
         <div class="choice-list">
           ${[['linear', T('Simple (conseillé)', 'Simple (recommended)', 'Simple (recomendado)'), T('Nombre de joueurs − place + 1 : sur 10 joueurs, le 1er marque 10 pts et le dernier 1 pt.', 'Players − place + 1: with 10 players, 1st scores 10 and last scores 1.', 'Jugadores − puesto + 1: con 10 jugadores, el 1º suma 10 y el último 1.')],
@@ -4215,7 +4217,7 @@ function bindEvents() {
   $('#btnImport').addEventListener('click', () => $('#importFile').click());
   $('#importFile').addEventListener('change', e => {
     const f = e.target.files[0]; if (!f) return;
-    f.text().then(txt => importData(JSON.parse(txt))).catch(() => toast('Fichier invalide : choisissez un export QQlock (.json)'));
+    f.text().then(txt => importData(JSON.parse(txt))).catch(() => toast('Fichier invalide : choisissez un export ITM ou QQlock (.json)'));
     e.target.value = '';
   });
   $('#lobbyList').addEventListener('click', e => {
