@@ -17,7 +17,7 @@
 try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.documentElement.dataset.theme = 'emerald'; } catch (e) {}</script>
 <link rel="stylesheet" href="fonts/fonts.css">
 <!-- ?v= : numéro de version, à augmenter à chaque modification pour que les navigateurs rechargent les fichiers -->
-<link rel="stylesheet" href="styles.css?v=90">
+<link rel="stylesheet" href="styles.css?v=105">
 <meta http-equiv="Cache-Control" content="no-cache">
 </head>
 <body>
@@ -139,6 +139,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
             <div class="plate-name" id="infoName"></div>
           </div>
         </div>
+        <div class="b-title" id="infoTitle"></div>
         <div class="b-ticker" id="ticker" hidden></div>
         <div class="b-move" id="moveNotice" role="status" aria-live="polite" hidden></div>
         <div class="b-times">
@@ -148,12 +149,12 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
         </div>
       </div>
 
-      <!-- Colonne gauche : jetons + classement -->
+      <!-- Colonne gauche : infos (même style que les étiquettes de temps) + classement -->
       <div class="b-left">
-        <div class="chips">
-          <div class="chip"><div class="chip-in"><span class="chip-k">Joueurs</span><b id="infoPlayers">0/0</b></div></div>
-          <div class="chip chip-b"><div class="chip-in"><span class="chip-k">Tapis moyen</span><b id="infoAvg">—</b><small id="infoAvgBB"></small></div></div>
-          <div class="chip chip-c"><div class="chip-in"><span class="chip-k" id="infoPoolK">Prizepool</span><b id="infoPool">0 €</b><small id="infoExtra"></small></div></div>
+        <div class="stat-tags">
+          <div class="time-tag"><span>Joueurs</span><b id="infoPlayers">0/0</b></div>
+          <div class="time-tag" title="Tapis moyen des joueurs encore en jeu"><span>Moyenne</span><b id="infoAvg">—</b><small id="infoAvgBB"></small></div>
+          <div class="time-tag"><span id="infoPoolK">Prizepool</span><b id="infoPool">0 €</b><small id="infoExtra"></small></div>
         </div>
         <div class="card-panel grow"><h3>Classement</h3><div id="boardRank" class="scroll"></div></div>
       </div>
@@ -204,7 +205,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
       <!-- Colonne droite : niveaux + payout -->
       <div class="b-right">
         <div class="card-panel half"><h3>Niveaux</h3><div id="boardStruct" class="scroll"></div></div>
-        <div class="card-panel half"><h3>Payout</h3><div id="boardPayouts" class="scroll"></div></div>
+        <div class="card-panel half"><h3 id="boardPayoutsH">Payout</h3><div id="boardPayouts" class="scroll"></div></div>
       </div>
     </div>
   </section>
@@ -450,7 +451,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
         </div>
         <div id="placesHint" class="places-hint money-f"></div>
         <p class="help money-f">Buy-in, recaves, addon, bounty et frais se règlent dans l'onglet <b>Structure</b>.</p>
-        <p class="help freeroll-only">Freeroll : écrivez le lot de chaque place dans le tableau. Ils s'affichent sur l'horloge et l'écran TV. Ce sont les lots <b>de la soirée</b> ; les lots <b>de fin de saison</b> se règlent dans l'onglet Saisons. Pas de lot ce soir ? Laissez tout vide : il n'y aura ni bulle ni main par main.</p>
+        <p class="help freeroll-only">Freeroll : écrivez le lot de chaque place dans le tableau. Ils s'affichent sur l'horloge et l'écran TV. Ce sont les lots <b>de la manche</b> ; les lots <b>de fin de saison</b> se règlent dans l'onglet Saisons. Pas de lot pour ce tournoi ? Laissez tout vide : il n'y aura ni bulle ni main par main.</p>
         <div id="lotSeason" class="lot-season freeroll-only"></div>
 
         <h3 class="expert-only money-f">Mode expert</h3>
@@ -510,7 +511,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
         <div class="lobby-head">
           <div>
             <h2>Saisons</h2>
-            <p class="muted" id="seasonListSub">Vos championnats : le classement se calcule tout seul, soirée après soirée.</p>
+            <p class="muted" id="seasonListSub">Vos championnats : le classement se calcule tout seul, manche après manche.</p>
           </div>
           <div class="lobby-actions"><button class="btn primary" id="btnSeasonNew">＋ Préparer une nouvelle saison</button></div>
         </div>
@@ -562,7 +563,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
         <div class="sv-pane" data-pane="settings" id="seasonSettings">
           <div class="cfg-tabs" id="cfgTabs" role="tablist">
             <button type="button" data-cfg="season">1. La saison</button>
-            <button type="button" data-cfg="nights">2. Les soirées</button>
+            <button type="button" data-cfg="nights">2. Les manches</button>
             <button type="button" data-cfg="points">3. Les points</button>
             <button type="button" data-cfg="lots">4. Les lots</button>
           </div>
@@ -584,11 +585,11 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
             </div>
           </div>
 
-          <!-- 2. Les soirées -->
+          <!-- 2. Les manches -->
           <div class="cfg-pane" data-cfgp="nights">
             <h3>Quand jouez-vous ?</h3>
             <div class="form">
-              <label>Jour des soirées
+              <label>Jour des manches
                 <select id="spDay">
                   <option value="">— pas de jour fixe —</option>
                   <option value="1">Lundi</option><option value="2">Mardi</option><option value="3">Mercredi</option><option value="4">Jeudi</option>
@@ -596,14 +597,14 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
                 </select>
               </label>
               <label>Heure<input type="time" id="spTime"></label>
-              <label>Première soirée le<input type="date" id="spStart" min="2000-01-01" max="2100-12-31"></label>
-              <label>Nombre de soirées prévues<input type="number" id="spPlanned" min="0" max="100" placeholder="ex. 16"></label>
+              <label>Première manche le<input type="date" id="spStart" min="2000-01-01" max="2100-12-31"></label>
+              <label>Nombre de manches prévues<input type="number" id="spPlanned" min="0" max="100" placeholder="ex. 16"></label>
             </div>
             <div id="spDates" class="sp-dates"></div>
-            <p class="help" id="spDatesHelp">Bar fermé ou jour férié ? Cliquez sur une date pour la sauter : la soirée est repoussée d'une semaine et ne compte pas.</p>
+            <p class="help" id="spDatesHelp">Bar fermé ou jour férié ? Cliquez sur une date pour la sauter : la manche est repoussée d'une semaine et ne compte pas.</p>
             <div id="spCal" class="cfg-cal"></div>
-            <h3 class="cfg-h2">Format des soirées</h3>
-            <div class="form"><label class="cfg-wide">Chaque soirée reprend<select id="spFormat"></select></label></div>
+            <h3 class="cfg-h2">Format des manches</h3>
+            <div class="form"><label class="cfg-wide">Chaque manche reprend<select id="spFormat"></select></label></div>
             <p class="sp-tpl-sum" id="spFormatSum"></p>
             <p class="help" id="spFormatHelp"></p>
           </div>
@@ -620,7 +621,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
               <label>Meilleurs résultats comptés<input type="number" id="scBest" min="0" placeholder="tous"></label>
             </div>
             <p class="help">Les KO sont comptés dans tous les tournois (QQlock demande toujours qui a éliminé qui).</p>
-            <p class="help">Meilleurs résultats : avec 8, seuls les 8 meilleurs tournois de chaque joueur comptent (ses plus mauvaises soirées et ses absences ne le pénalisent pas). Laissez vide pour tout compter.</p>
+            <p class="help">Meilleurs résultats : avec 8, seuls les 8 meilleurs tournois de chaque joueur comptent (ses plus mauvaises manches et ses absences ne le pénalisent pas). Laissez vide pour tout compter.</p>
           </div>
 
           <!-- 4. Les lots -->
@@ -629,7 +630,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
             <p class="help sv-sub">Pour les premiers du classement de la saison. Le classement les affiche dès maintenant (« si la saison finissait aujourd'hui »).</p>
             <div class="form"><label>Places récompensées<input type="number" id="spPlaces" min="0" max="50" placeholder="aucune"></label></div>
             <div id="spLots" class="sp-lots"></div>
-            <h3 class="cfg-h2">🎁 Lots de chaque soirée</h3>
+            <h3 class="cfg-h2">🎁 Lots de chaque manche</h3>
             <div id="spNight"></div>
           </div>
         </div>
@@ -673,7 +674,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
       <label class="set-line">Changer d'annonce toutes les
         <select id="annEvery"><option value="8">8 s</option><option value="12">12 s</option><option value="20">20 s</option><option value="30">30 s</option></select>
       </label>
-      <p class="help">Elles défilent une à une en haut de l'horloge et sur l'écran TV : règles de la maison, message du soir, sponsor du bar… Laissez vide pour ne rien afficher.</p>
+      <p class="help">Elles défilent une à une en haut de l'horloge et sur l'écran TV : règles de la maison, message du jour, sponsor du bar… Laissez vide pour ne rien afficher.</p>
     </section>
     <section class="set-block">
       <h4>Main par main (bulle)</h4>
@@ -729,6 +730,6 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
 <button class="tv-full" id="tvFull" title="Plein écran">⛶ Plein écran</button>
 <div class="fs-hint">Bougez la souris pour afficher le menu · Échap pour quitter le plein écran</div>
 <div id="toast" class="toast"></div>
-<script src="app.js?v=84"></script>
+<script src="app.js?v=90"></script>
 </body>
 </html>

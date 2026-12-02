@@ -229,7 +229,7 @@ const askAlert = msg => qqDialog({ msg, cancel: false, ok: T('Compris', 'Got it'
    ========================================================= */
 const KEY_DB = 'chipclock.players.v1';
 
-/* Tournoi « de base » (validé par Fiffou) : soirée entre amis, 8 joueurs, 4 h 30, rythme Normal (niveaux de 20 min),
+/* Tournoi « de base » (validé par Fiffou) : manche entre amis, 8 joueurs, 4 h 30, rythme Normal (niveaux de 20 min),
    tapis de 10 000 (≈ 100 grosses blindes), freezeout, payout 50/30/20. La structure vient de l'assistant
    (blindes régulières, payables avec la mallette si elle est indiquée) ; calculée une fois puis gardée en mémoire. */
 const BASE_ASSIST = { players: 8, hours: 4.5, pace: 'normal' };
@@ -326,6 +326,23 @@ function load() {
    que si l'organisateur l'ouvre vraiment (Nouveau tournoi, onglet Horloge…). */
 let ghost = false;
 let S = load();
+/* Une fois : les manches de saison créées quand elles s'appelaient « Soirée N · date » deviennent « Manche N · date ».
+   Seulement ce nom automatique, sur un tournoi de saison daté : un nom écrit à la main n'est jamais touché.
+   Écriture directe (sans changer la date de mise à jour) pour ne pas modifier l'ordre des listes. */
+function renameNights() {
+  if (DISPLAY) return;
+  try { if (localStorage.getItem('chipclock.mig.manche')) return; } catch (e) { return; }
+  const auto = /^Soirée (\d+ · )/, ix = readIndex();
+  ix.forEach(m => {
+    if (!auto.test(m.name || '')) return;
+    const t = m.id === S.id ? S : readTournament(m.id);
+    if (!t || !t.seasonId || !t.seasonDate || !auto.test(t.name)) return;
+    t.name = m.name = t.name.replace(auto, 'Manche $1');
+    if (t !== S || !ghost) store(tKey(t.id), t);
+  });
+  writeIndex(ix);
+  store('chipclock.mig.manche', '1');
+}
 let DB = (() => { try { return JSON.parse(localStorage.getItem(KEY_DB)) || []; } catch (e) { return []; } })();
 let lastSave = 0;
 function save() {
@@ -405,7 +422,7 @@ function setClubMode(m) {
 /* Freeroll : tournoi gratuit (bars, associations) où l'on gagne des lots saisis par l'organisateur, pas d'argent */
 const isFreeroll = (s = S) => freeClub() || !!(s && s.payout && s.payout.freeroll);
 const lotOf = (s, place) => String(((s.payout && s.payout.lots) || [])[place - 1] || '').trim();
-/* Freeroll sans aucun lot de soirée (lots seulement en fin de saison) : ni bulle, ni main par main, ni « dans les lots » */
+/* Freeroll sans aucun lot de manche (lots seulement en fin de saison) : ni bulle, ni main par main, ni « dans les lots » */
 /* Freeroll : places récompensées = jusqu'au dernier lot écrit (une place sans lot ne déclenche pas la bulle) */
 const lastLot = s => { let n = 0; for (let i = 1; i <= (s.payout.places || 0); i++) if (lotOf(s, i)) n = i; return n; };
 const nightLots = (s = S) => !(s.payout && s.payout.freeroll) || lastLot(s) > 0;   // drapeau du tournoi lui-même : un ancien tournoi avec argent garde ses places payées
@@ -659,7 +676,7 @@ function checkRegAnnounce() {
   }
   regPrev = left;
 }
-/* Annonces qui défilent en haut de l'horloge et de la TV (règles de la maison, message du soir, sponsor).
+/* Annonces qui défilent en haut de l'horloge et de la TV (règles de la maison, message du jour, sponsor).
    L'annonce affichée dépend de l'heure : l'horloge et la fenêtre TV montrent toujours la même. */
 const annData = () => { try { return { text: '', every: 12, ...JSON.parse(localStorage.getItem('chipclock.ann') || '{}') }; } catch (e) { return { text: '', every: 12 }; } };
 let annShown = null;
@@ -857,7 +874,7 @@ function renderBoard() {
   const it = cur(), ln = levelNumbers(), st = stats();
 
   // Infos
-  $('#infoName').textContent = S.name;
+  $('#infoName').textContent = S.name; $('#infoTitle').textContent = S.name;   // écran TV / plein écran : le nom au centre
   $('#infoPlayers').textContent = `${st.active}/${st.entries}`;
   const lvl = blindsAt(S.clock.index);
   if (st.active) {
@@ -865,7 +882,13 @@ function renderBoard() {
     $('#infoAvg').textContent = fmtChips(avg);
     $('#infoAvgBB').textContent = lvl ? `${(avg / lvl.bb).toFixed(1).replace('.', ',')} BB` : '';
   } else { $('#infoAvg').textContent = '—'; $('#infoAvgBB').textContent = ''; }
-  if (isFreeroll()) { $('#infoPoolK').textContent = T('Lots', 'Prizes', 'Premios'); $('#infoPool').textContent = '🎁 ' + prizePlaces(); }
+  const poolTag = $('#infoPool').parentElement; poolTag.hidden = false;
+  if (isFreeroll() && !nightLots()) {   // manche sans lot : la manche de la saison à la place d'un « 🎁 0 »
+    const bsn = boardSeason();
+    if (bsn && bsn.night) { $('#infoPoolK').textContent = T('Manche', 'Round', 'Jornada'); $('#infoPool').textContent = bsn.night; }
+    else poolTag.hidden = true;
+  }
+  else if (isFreeroll()) { $('#infoPoolK').textContent = T('Lots', 'Prizes', 'Premios'); $('#infoPool').textContent = '🎁 ' + prizePlaces(); }
   else { $('#infoPoolK').textContent = 'Prizepool'; $('#infoPool').textContent = fmtMoney(Math.round(st.pool * 100)); }
   const extra = [];
   if (S.settings.rebuysOn && st.rebuys) extra.push(`${st.rebuys} rec.`);
@@ -937,13 +960,30 @@ function renderBoardSeats() {
   }).join('');
 }
 
+/* Saison du tournoi affiché, et numéro de cette manche dans la saison (« 5 », ou « 5/12 » si le nombre de manches est prévu) */
+function boardSeason() {
+  const season = S.seasonId && readSeasons().find(x => x.id === S.seasonId);
+  if (!season) return null;
+  // Même numéro que le calendrier de la saison (« Manche 5 · mar. 2 févr. ») ; sans calendrier, l'ordre des tournois
+  const entry = seasonDates(season).find(x => x.t && x.t.id === S.id);
+  const ids = readIndex().filter(m => m.seasonId === season.id).sort((a, b) => a.createdAt - b.createdAt).map(m => m.id);
+  const n = entry ? entry.n : ids.indexOf(S.id) + 1, planned = seasonPrizes(season).planned;
+  return { season, night: n ? (planned ? `${n}/${planned}` : String(n)) : '' };
+}
 function renderBoardPayouts() {
   const c = payoutCalc(), act = active().length, n = isFreeroll() ? prizePlaces() : S.payout.places;
   const pm = placesMap();
-  if (!nightLots()) {   // freeroll sans lot ce soir : seulement les points de saison
-    $('#boardPayouts').innerHTML = `<div class="empty">${T('Pas de lot ce soir : on joue pour le classement de saison', 'No prizes tonight: playing for the season standings', 'Sin premios esta noche: se juega por la clasificación de temporada')}</div>`;
+  if (!nightLots()) {   // freeroll sans lot pour cette manche : on joue pour la saison, on montre donc son classement
+    const bsn = boardSeason(), list = bsn ? seasonStandings(bsn.season).list.slice(0, 10) : [];
+    const here = new Set(S.entrants.map(e => e.pid || e.name.toLowerCase()));
+    $('#boardPayoutsH').textContent = list.length ? T('Saison', 'Season', 'Temporada') : 'Payout';
+    $('#boardPayouts').innerHTML = list.length
+      ? `<div class="rank-sub">${esc(bsn.season.name)}</div>` + list.map((x, i) =>
+        `<div class="pay-row season${here.has(x.key) ? '' : ' away'}"><span class="p">${i + 1}${i ? 'e' : 'er'}</span><span class="w">${esc(x.name)}</span><span class="a">${x.points} pts</span></div>`).join('')
+      : `<div class="empty">${T('Pas de lot pour cette manche : on joue pour le classement de saison', 'No prizes this round: playing for the season standings', 'Sin premios en esta jornada: se juega por la clasificación de temporada')}</div>`;
     return;
   }
+  $('#boardPayoutsH').textContent = isFreeroll() ? T('Lots', 'Prizes', 'Premios') : 'Payout';
   const byPlace = {};
   S.entrants.forEach(e => { if (pm[e.id]) byPlace[pm[e.id]] = e.name; });
   let banner = '';
@@ -1037,6 +1077,7 @@ function renderBoardRank() {
       <span class="n"><span data-profile="${esc(playerKey(e))}">${esc(e.name)}</span>${bs && bs.kos[e.id] ? ` <small class="bty">${bs.kos[e.id]} KO</small>` : ''}</span>${gain(pm[e.id], e)}</div>`).join('');
 
   const tab = winner || !act.length ? 'out' : rankTab;
+  $('#boardRank').classList.toggle('show-seats', !out.length && act.some(e => e.table));   // écran TV : chacun y cherche sa place
   $('#boardRank').innerHTML = S.entrants.length ? `
     <div class="rank-tabs">${winner ? '' : `<button type="button" data-rtab="in" class="${tab === 'in' ? 'on' : ''}">${T('En jeu', 'In play', 'En juego')} · ${act.length}</button>`}<button type="button" data-rtab="out" class="${tab === 'out' ? 'on' : ''}">${winner ? T('Classement final', 'Final standings', 'Clasificación final') : T('Éliminés', 'Eliminated', 'Eliminados')} · ${out.length}</button></div>
     <div class="rank-pane" data-p="in"${tab === 'in' ? '' : ' hidden'}>${inHtml}</div>
@@ -1780,7 +1821,7 @@ function setPlaces(n) {
   if (!Array.isArray(S.payout.lots)) S.payout.lots = [];
   save(); renderPayoutTable(); renderBoard();
 }
-/* Onglet Lots : à quelle saison compte ce tournoi, ses lots de fin de saison, et « lots habituels » de chaque soirée */
+/* Onglet Lots : à quelle saison compte ce tournoi, ses lots de fin de saison, et « lots habituels » de chaque manche */
 function renderLotSeason() {
   const el = $('#lotSeason'); if (!el || !S) return;
   const x = readSeasons().find(y => y.id === S.seasonId);
@@ -1796,17 +1837,17 @@ function renderLotSeason() {
     <div class="ls-sub">${T('Lots de fin de saison', 'End-of-season prizes', 'Premios de fin de temporada')}</div>
     ${endLots ? `<ol class="ls-list">${endLots}</ol>` : `<p class="help">${T('Aucun pour l’instant.', 'None yet.', 'Ninguno por ahora.')}</p>`}
     <button type="button" class="btn small-btn" data-ls="season">${T('Régler dans Saisons', 'Set in Seasons', 'Ajustar en Temporadas')}</button>
-    <div class="ls-sub">${T('Lots de chaque soirée', 'Prizes for each night', 'Premios de cada noche')}</div>
+    <div class="ls-sub">${T('Lots de chaque manche', 'Prizes for each round', 'Premios de cada jornada')}</div>
     ${same ? `<p class="help ls-ok">✓ ${T('Ce sont les lots habituels de la saison : chaque nouveau tournoi les reprend.', 'These are the season’s usual prizes: each new tournament uses them.', 'Son los premios habituales de la temporada: cada torneo nuevo los usa.')}</p>`
-      : `<p class="help">${nl ? T('Ce tournoi a des lots différents des lots habituels de la saison.', 'This tournament has different prizes from the season’s usual ones.', 'Este torneo tiene premios distintos de los habituales.') : T('Le bar donne les mêmes lots chaque soir ? Enregistrez-les : chaque nouveau tournoi de la saison les reprendra.', 'Same prizes every night? Save them: each new tournament of the season will use them.', '¿Los mismos premios cada noche? Guárdalos: cada torneo nuevo de la temporada los usará.')}</p>
-        <button type="button" class="btn small-btn" data-ls="save" ${x.closed ? 'disabled' : ''}>💾 ${T('Utiliser ces lots à chaque soirée', 'Use these prizes every night', 'Usar estos premios cada noche')}</button>`}`;
+      : `<p class="help">${nl ? T('Ce tournoi a des lots différents des lots habituels de la saison.', 'This tournament has different prizes from the season’s usual ones.', 'Este torneo tiene premios distintos de los habituales.') : T('Le bar donne les mêmes lots à chaque manche ? Enregistrez-les : chaque nouveau tournoi de la saison les reprendra.', 'Same prizes every round? Save them: each new tournament of the season will use them.', '¿Los mismos premios cada jornada? Guárdalos: cada torneo nuevo de la temporada los usará.')}</p>
+        <button type="button" class="btn small-btn" data-ls="save" ${x.closed ? 'disabled' : ''}>💾 ${T('Utiliser ces lots à chaque manche', 'Use these prizes every round', 'Usar estos premios cada jornada')}</button>`}`;
 }
 function renderPayoutTable() {
   const fr = isFreeroll();
   renderLotSeason();
   $('#placesLbl').textContent = fr ? T('Places récompensées', 'Prize places', 'Puestos premiados') : 'Places payées';
-  $('#payTitle').textContent = fr ? T('Lots de la soirée', 'Tonight’s prizes', 'Premios de la noche') : 'Payout';
-  $('#payoutTable thead').innerHTML = fr ? `<tr><th>${T('Place', 'Place', 'Puesto')}</th><th>${T('Lot de la soirée', 'Tonight’s prize', 'Premio de la noche')}</th></tr>`
+  $('#payTitle').textContent = fr ? T('Lots de la manche', 'Prizes for this round', 'Premios de la jornada') : 'Payout';
+  $('#payoutTable thead').innerHTML = fr ? `<tr><th>${T('Place', 'Place', 'Puesto')}</th><th>${T('Lot de la manche', 'Prize for this round', 'Premio de la jornada')}</th></tr>`
     : '<tr><th>Place</th><th>Pourcentage</th><th class="right">Gain exact</th><th class="right col-round">Gain arrondi</th></tr>';
   if (fr) {
     $('#payoutBody').innerHTML = Array.from({ length: S.payout.places }, (_, i) => `
@@ -1932,7 +1973,7 @@ function chooseNewTournamentInGroup() {
     return;
   }
   const opts = [
-    ...(act && act.template ? [{ id: '__season', label: `🃏 ${T('Soirée type de', 'Standard night of', 'Noche tipo de')} « ${act.name} »`, desc: tplSummary(act.template) }] : []),
+    ...(act && act.template ? [{ id: '__season', label: `🃏 ${T('Manche type de', 'Standard round of', 'Jornada tipo de')} « ${act.name} »`, desc: tplSummary(act.template) }] : []),
     ...(ghost ? [] : [{ id: '__same', label: 'Comme le tournoi ouvert', desc: `Reprend « ${S.name} » sans les joueurs` }]),
     ...tpls.map(t => ({ id: t.id, label: `📋 ${t.name}`, desc: tplSummary(t.data) })),
     { id: '__blank', label: 'Réglages par défaut', desc: 'Structure standard, sans recave ni modèle' },
@@ -2390,7 +2431,7 @@ function importData(obj) {
 }
 
 /* Accueil : bienvenue (première visite) ou « Reprendre » + Nouveau tournoi + podium de la saison */
-/* Accueil : une carte « prochaine soirée » par groupe qui a une saison en cours avec un calendrier */
+/* Accueil : une carte « prochaine manche » par groupe qui a une saison en cours avec un calendrier */
 function homeNights(res) {
   let night = '';
   const allS = readSeasons();
@@ -2400,10 +2441,10 @@ function homeNights(res) {
     if (nx && !(res && nx.t && nx.t.id === res.id)) {
       const isToday = nx.date === isoDay(new Date());
       night += `<div class="home-card home-night">
-      <div class="home-kicker">🃏 ${hasGroups() ? esc(groupName(g)) + ' · ' : ''}${esc(actS.name)} · ${T('Soirée', 'Night', 'Noche')} ${nx.n}${pl ? ' / ' + pl : ''}</div>
-      <h3>${isToday ? T('Ce soir', 'Tonight', 'Esta noche') : esc(cap(fmtDay(nx.date)))}${time ? ' · ' + esc(time.replace(/^0/, '').replace(':00', ' h').replace(':', ' h ')) : ''}</h3>
-      <div class="home-meta">${nx.t ? T('Tournoi déjà créé : il attend les joueurs', 'Tournament already created: waiting for players', 'Torneo ya creado: esperando jugadores') : actS.template ? esc(tplSummary(actS.template)) : T('Format du dernier tournoi (pas encore de soirée type)', 'Format of the last tournament (no standard night yet)', 'Formato del último torneo (aún sin noche tipo)')}</div>
-      <button class="btn primary home-cta" data-home="night" data-group="${g}">▶ ${nx.t ? T('Ouvrir la soirée', 'Open the night', 'Abrir la noche') : T('Lancer la soirée', 'Start the night', 'Iniciar la noche')}</button></div>`;
+      <div class="home-kicker">🃏 ${hasGroups() ? esc(groupName(g)) + ' · ' : ''}${esc(actS.name)} · ${T('Manche', 'Round', 'Jornada')} ${nx.n}${pl ? ' / ' + pl : ''}</div>
+      <h3>${isToday ? T('Aujourd’hui', 'Today', 'Hoy') : esc(cap(fmtDay(nx.date)))}${time ? ' · ' + esc(time.replace(/^0/, '').replace(':00', ' h').replace(':', ' h ')) : ''}</h3>
+      <div class="home-meta">${nx.t ? T('Tournoi déjà créé : il attend les joueurs', 'Tournament already created: waiting for players', 'Torneo ya creado: esperando jugadores') : actS.template ? esc(tplSummary(actS.template)) : T('Format du dernier tournoi (pas encore de manche type)', 'Format of the last tournament (no standard round yet)', 'Formato del último torneo (aún sin jornada tipo)')}</div>
+      <button class="btn primary home-cta" data-home="night" data-group="${g}">▶ ${nx.t ? T('Ouvrir la manche', 'Open the round', 'Abrir la jornada') : T('Lancer la manche', 'Start the round', 'Iniciar la jornada')}</button></div>`;
     }
   });
   return night;
@@ -2907,7 +2948,7 @@ function activeSeason(list = readSeasons(), g = currentGroupId) { return list.fi
 const seasonLabel = x => x.name + (x.closed ? T(' (terminée)', ' (ended)', ' (terminada)') : x.upcoming ? T(' (à venir)', ' (upcoming)', ' (próxima)') : '');
 /* Saisons qui se terminent et commencent toutes seules :
    - une saison se termine quand tous ses tournois prévus sont joués (sauf si l'organisateur l'a rouverte ensuite : keepOpen) ;
-   - une saison « à venir » démarre le jour de sa première soirée, et la saison en cours de son groupe se termine alors. */
+   - une saison « à venir » démarre le jour de sa première manche, et la saison en cours de son groupe se termine alors. */
 function seasonTick(announce = true) {
   if (DISPLAY) return;
   const list = readSeasons(); if (!list.length) return;
@@ -2969,9 +3010,9 @@ function virtualSeason(id) {
   const y = +m[1];
   return { id, virtual: true, name: T(`Année ${y}`, `Year ${y}`, `Año ${y}`) + gl, scoring: defaultScoring(), match: t => gm(t) && new Date(t.createdAt).getFullYear() === y };
 }
-/* ---------- Calendrier de la saison et soirée type ----------
+/* ---------- Calendrier de la saison et manche type ----------
    season.schedule = { weekday: 0-6 (getDay), time: 'HH:MM', start: 'AAAA-MM-JJ', skipped: ['AAAA-MM-JJ'] }
-   season.template = format complet (comme un modèle) repris par chaque soirée de la saison */
+   season.template = format complet (comme un modèle) repris par chaque manche de la saison */
 const isoDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const dayDate = k => new Date(k + 'T12:00:00');
 /* Date « AAAA-MM-JJ » valide et raisonnable (une année tapée à 5 ou 6 chiffres ne doit jamais bloquer l'appli) */
@@ -2992,15 +3033,15 @@ function seasonDates(season, idx = readIndex()) {
   }
   return out;
 }
-/* Prochaine soirée : la première date à venir (aujourd'hui compris) qui n'est ni sautée ni terminée */
+/* Prochaine manche : la première date à venir (aujourd'hui compris) qui n'est ni sautée ni terminée */
 function nextNight(season) {
   const today = isoDay(new Date());
   return seasonDates(season).find(x => !x.skipped && x.date >= today && !(x.t && x.t.status === 'done')) || null;
 }
-/* Crée (ou rouvre) le tournoi d'une soirée de la saison, avec la soirée type */
+/* Crée (ou rouvre) le tournoi d'une manche de la saison, avec la manche type */
 function launchNight(season, entry) {
   if (entry && entry.t) { const s = entry.t.id === S.id && !ghost ? S : readTournament(entry.t.id); if (s) return openTournament(s); }
-  const name = entry ? `${T('Soirée', 'Night', 'Noche')} ${entry.n} · ${fmtDay(entry.date, false)}` : `${season.name} · ${new Date().toLocaleDateString(LOCALE)}`;
+  const name = entry ? `${T('Manche', 'Round', 'Jornada')} ${entry.n} · ${fmtDay(entry.date, false)}` : `${season.name} · ${new Date().toLocaleDateString(LOCALE)}`;
   const extra = { seasonId: season.id, seasonDate: entry ? entry.date : '', groupId: season.groupId || '' };
   if (season.template) newTournament(clone(season.template), name, extra, true);
   else newTournament(ghost ? null : S, name, extra);
@@ -3055,7 +3096,7 @@ function seasonStandings(season) {
   return { list, tournaments, done };
 }
 
-/* Jour et heure des soirées, en clair : « Le mardi · 20 h » */
+/* Jour et heure des manches, en clair : « Le mardi · 20 h » */
 const fmtHour = t => t ? t.replace(/^0/, '').replace(':00', ' h').replace(':', ' h ') : '';
 function scheduleLabel(s) {
   const sc = s.schedule || {};
@@ -3105,13 +3146,13 @@ function shareStandings(kind) {
   const medal = i => ['🥇', '🥈', '🥉'][i] || `${i + 1}.`;
   if (kind === 'copy') {
     const nx = !season.virtual && !season.closed && !season.upcoming ? nextNight(season) : null, top = list.slice(0, 10);
-    const text = [`🏆 ${season.name} — ${T(`classement après ${done.length} soirée${done.length > 1 ? 's' : ''}`, `standings after ${done.length} night${done.length > 1 ? 's' : ''}`, `clasificación tras ${done.length} noche${done.length > 1 ? 's' : ''}`)}${season.closed ? ' · ' + T('saison terminée', 'season over', 'temporada terminada') : ''}`, '',
+    const text = [`🏆 ${season.name} — ${T(`classement après ${done.length} manche${done.length > 1 ? 's' : ''}`, `standings after ${done.length} round${done.length > 1 ? 's' : ''}`, `clasificación tras ${done.length} jornada${done.length > 1 ? 's' : ''}`)}${season.closed ? ' · ' + T('saison terminée', 'season over', 'temporada terminada') : ''}`, '',
       ...top.map((p, i) => `${medal(i)} ${p.name} · ${p.points} pt${p.points > 1 ? 's' : ''}${lot(i) ? ` · 🎁 ${lot(i)}` : ''}`),
       ...(list.length > top.length ? [T(`… et ${list.length - top.length} autres joueurs`, `… and ${list.length - top.length} more players`, `… y ${list.length - top.length} jugadores más`)] : []),
-      ...(nx ? ['', `🃏 ${T('Prochaine soirée', 'Next night', 'Próxima noche')} : ${fmtDay(nx.date)}${(season.schedule || {}).time ? ' · ' + fmtHour(season.schedule.time) : ''}`] : [])].join('\n');
+      ...(nx ? ['', `🃏 ${T('Prochaine manche', 'Next round', 'Próxima jornada')} : ${fmtDay(nx.date)}${(season.schedule || {}).time ? ' · ' + fmtHour(season.schedule.time) : ''}`] : [])].join('\n');
     return copyText(text).then(ok => toast(ok ? T('Classement copié : collez-le dans WhatsApp (appui long → Coller)', 'Standings copied: paste them into WhatsApp', 'Clasificación copiada: pégala en WhatsApp') : T('Copie impossible sur cet appareil', 'Copy not possible on this device', 'No se puede copiar en este dispositivo')));
   }
-  printHtml(season.name, `<h1>🏆 ${esc(season.name)}</h1><p class="sub">${esc(T(`${done.length} soirée${done.length > 1 ? 's' : ''} · ${list.length} joueurs classés`, `${done.length} night${done.length > 1 ? 's' : ''} · ${list.length} ranked players`, `${done.length} noche${done.length > 1 ? 's' : ''} · ${list.length} jugadores`))}</p>
+  printHtml(season.name, `<h1>🏆 ${esc(season.name)}</h1><p class="sub">${esc(T(`${done.length} manche${done.length > 1 ? 's' : ''} · ${list.length} joueurs classés`, `${done.length} round${done.length > 1 ? 's' : ''} · ${list.length} ranked players`, `${done.length} jornada${done.length > 1 ? 's' : ''} · ${list.length} jugadores`))}</p>
     <table><thead><tr><th>#</th><th>${T('Joueur', 'Player', 'Jugador')}</th><th class="r">${T('Points', 'Points', 'Puntos')}</th><th class="r">${T('Tournois', 'Tournaments', 'Torneos')}</th><th class="r">${T('Victoires', 'Wins', 'Victorias')}</th><th class="r">${esc(paidLbl)}</th>${money ? `<th class="r">${T('Gains', 'Winnings', 'Ganancias')}</th>` : ''}<th class="r">KO</th>${pz.places ? `<th>${T('Lot', 'Prize', 'Premio')}</th>` : ''}</tr></thead>
     <tbody>${list.map((p, i) => `<tr><td>${medal(i)}</td><td><b>${esc(p.name)}</b></td><td class="r"><b>${p.points}</b></td><td class="r">${p.played}</td><td class="r">${p.wins}</td><td class="r">${p.itm}</td>${money ? `<td class="r">${fmtMoney(p.gains)}</td>` : ''}<td class="r">${p.kos}</td>${pz.places ? `<td>${esc(lot(i))}</td>` : ''}</tr>`).join('')}</tbody></table>`);
 }
@@ -3205,15 +3246,15 @@ function renderSeasonList() {
       : s.closed ? `<span class="ss-badge closed">🏁 ${T('Terminée', 'Ended', 'Terminada')}</span>`
       : s.upcoming ? `<span class="ss-badge soon">🗓 ${T('À venir', 'Upcoming', 'Próxima')}</span>` : `<span class="ss-badge">${T('Ouverte', 'Open', 'Abierta')}</span>`;
     const meta = [multi && fg === 'all' ? '👥 ' + esc(groupName(s.groupId)) : '', esc(scheduleLabel(s)),
-      pz.planned ? T(`${done.length} / ${pz.planned} soirées`, `${done.length} / ${pz.planned} nights`, `${done.length} / ${pz.planned} noches`)
-        : T(`${done.length} soirée${done.length > 1 ? 's' : ''} jouée${done.length > 1 ? 's' : ''}`, `${done.length} night${done.length > 1 ? 's' : ''} played`, `${done.length} noche${done.length > 1 ? 's' : ''} jugada${done.length > 1 ? 's' : ''}`)].filter(Boolean).join(' · ');
+      pz.planned ? T(`${done.length} / ${pz.planned} manches`, `${done.length} / ${pz.planned} rounds`, `${done.length} / ${pz.planned} jornadas`)
+        : T(`${done.length} manche${done.length > 1 ? 's' : ''} jouée${done.length > 1 ? 's' : ''}`, `${done.length} round${done.length > 1 ? 's' : ''} played`, `${done.length} jornada${done.length > 1 ? 's' : ''} jugada${done.length > 1 ? 's' : ''}`)].filter(Boolean).join(' · ');
     const lead = list[0] ? (s.closed ? `🏆 ${T('Champion', 'Champion', 'Campeón')} : <b>${esc(list[0].name)}</b> · ${list[0].points} pts`
       : `🥇 <b>${esc(list[0].name)}</b> · ${list[0].points} pts${list[1] ? ` <span class="muted">· 🥈 ${esc(list[1].name)} ${list[1].points}</span>` : ''}`)
       : `<span class="muted">${T('Pas encore de classement', 'No standings yet', 'Aún sin clasificación')}</span>`;
     const nx = isAct ? nextNight(s) : null;
     const st0 = (s.schedule || {}).start;
     const night = s.upcoming && !s.closed ? `<div class="sc-next soon"><span>🗓 ${validDay(st0) ? T('Commence', 'Starts', 'Empieza') + ' ' + esc(fmtDay(st0)) : T('Date de début à choisir', 'Start date to set', 'Fecha de inicio por elegir')}</span></div>`
-      : isAct ? `<div class="sc-next"><span>🃏 ${nx ? (nx.date === today ? T('Ce soir', 'Tonight', 'Esta noche') : esc(cap(fmtDay(nx.date)))) + ` · ${T('soirée', 'night', 'noche')} ${nx.n}` : T('Prochaine soirée', 'Next night', 'Próxima noche')}</span>
+      : isAct ? `<div class="sc-next"><span>🃏 ${nx ? (nx.date === today ? T('Aujourd’hui', 'Today', 'Hoy') : esc(cap(fmtDay(nx.date)))) + ` · ${T('manche', 'round', 'jornada')} ${nx.n}` : T('Prochaine manche', 'Next round', 'Próxima jornada')}</span>
       <button type="button" class="btn primary small-btn" data-snight="${s.id}">▶ ${nx && nx.t ? T('Ouvrir', 'Open', 'Abrir') : T('Lancer', 'Start', 'Iniciar')}</button></div>` : '';
     return `<div class="t-card season-card ${isAct ? 'current' : ''}" data-sopen="${s.id}">
       <div class="t-top"><h4>${esc(s.name)}</h4>${status}</div>
@@ -3221,7 +3262,7 @@ function renderSeasonList() {
       ${s.upcoming && !s.closed ? '' : `<div class="sc-lead">${lead}</div>`}${night}
       <div class="t-actions"><span class="spacer"></span><button type="button" class="btn small-btn ghost" data-sopen="${s.id}">${T('Voir la saison', 'View season', 'Ver temporada')} →</button></div></div>`;
   };
-  const addCard = `<button type="button" class="season-add" data-snew>＋ ${T('Préparer une nouvelle saison', 'Prepare a new season', 'Preparar una nueva temporada')}<small>${T('Jour des soirées, barème de points, lots : on vous guide en 4 étapes.', 'Night day, points, prizes: a 4-step guide.', 'Día, puntos, premios: una guía en 4 pasos.')}</small></button>`;
+  const addCard = `<button type="button" class="season-add" data-snew>＋ ${T('Préparer une nouvelle saison', 'Prepare a new season', 'Preparar una nueva temporada')}<small>${T('Jour des manches, barème de points, lots : on vous guide en 4 étapes.', 'Round day, points, prizes: a 4-step guide.', 'Día, puntos, premios: una guía en 4 pasos.')}</small></button>`;
   // Trois sections, comme la page Tournois : en cours (grandes cartes), à venir (par date de début), terminées (tableau compact)
   const cur = seasons.filter(x => rankOf(x) === 0 || rankOf(x) === 2);
   const up = seasons.filter(x => rankOf(x) === 1).sort((a, b) => ((a.schedule || {}).start || '9').localeCompare((b.schedule || {}).start || '9'));
@@ -3239,11 +3280,11 @@ function renderSeasonList() {
     + `<h3 class="lobby-sub">${T('À venir', 'Upcoming', 'Próximas')} <span class="pill">${up.length}</span></h3><div class="lobby-grid season-up">${up.map(card).join('')}${addCard}</div>`
     + (ended.length ? `<h3 class="lobby-sub">${T('Terminées', 'Ended', 'Terminadas')} <span class="pill">${ended.length}</span></h3>
       <div class="table-wrap"><table class="grid done-table season-done"><thead><tr><th>${T('Saison', 'Season', 'Temporada')}</th>${multi ? `<th class="c-grp">${T('Groupe', 'Group', 'Grupo')}</th>` : ''}
-        <th class="c-period">${T('Période', 'Period', 'Periodo')}</th><th class="right">${T('Soirées', 'Nights', 'Noches')}</th><th class="c-win">${T('Champion', 'Champion', 'Campeón')}</th><th class="right c-pts">${T('Points', 'Points', 'Puntos')}</th>
+        <th class="c-period">${T('Période', 'Period', 'Periodo')}</th><th class="right">${T('Manches', 'Rounds', 'Jornadas')}</th><th class="c-win">${T('Champion', 'Champion', 'Campeón')}</th><th class="right c-pts">${T('Points', 'Points', 'Puntos')}</th>
       </tr></thead><tbody>${endedRows}</tbody></table></div>` : '');
   $('#btnSeasonNew').hidden = !seasons.length;   // sans saison, la grande carte « Préparer » suffit
-  $('#seasonListSub').textContent = seasons.length ? T('Vos championnats : le classement se calcule tout seul, soirée après soirée.', 'Your championships: standings update by themselves, night after night.', 'Tus campeonatos: la clasificación se calcula sola, noche tras noche.')
-    : T('Une saison, c’est un championnat sur plusieurs soirées : chaque tournoi terminé rapporte des points, et le classement se calcule tout seul.', 'A season is a championship over several nights: each finished tournament earns points and the standings update by themselves.', 'Una temporada es un campeonato de varias noches: cada torneo terminado da puntos y la clasificación se calcula sola.');
+  $('#seasonListSub').textContent = seasons.length ? T('Vos championnats : le classement se calcule tout seul, manche après manche.', 'Your championships: standings update by themselves, round after round.', 'Tus campeonatos: la clasificación se calcula sola, jornada tras jornada.')
+    : T('Une saison, c’est un championnat sur plusieurs manches : chaque tournoi terminé rapporte des points, et le classement se calcule tout seul.', 'A season is a championship over several rounds: each finished tournament earns points and the standings update by themselves.', 'Una temporada es un campeonato de varias jornadas: cada torneo terminado da puntos y la clasificación se calcula sola.');
   // Autres classements (lecture seule)
   const idx = readIndex().filter(inF), years = [...new Set(idx.map(m => new Date(m.createdAt).getFullYear()))].sort((a, b) => b - a);
   $('#seasonOther').innerHTML = idx.length ? `<span class="muted">${T('Autres classements', 'Other rankings', 'Otras clasificaciones')} :</span>`
@@ -3252,7 +3293,7 @@ function renderSeasonList() {
   // Sans groupe : une simple entrée discrète pour en créer (ex. Famille, Collègues)
   if (!multi) $('#seasonOther').innerHTML += `<span class="spacer"></span><button type="button" class="link-btn" data-grp="new" title="${esc(T('Séparer vos joueurs en plusieurs groupes, chacun avec ses saisons et son classement', 'Split your players into several groups, each with its own seasons and ranking', 'Separa a tus jugadores en varios grupos, cada uno con sus temporadas y su clasificación'))}">👥 ${T('Plusieurs groupes de joueurs ?', 'Several player groups?', '¿Varios grupos de jugadores?')}</button>`;
 }
-/* Les soirées de la saison, en pastilles (lecture seule sur la page de la saison ; cliquables dans la configuration pour sauter une date) */
+/* Les manches de la saison, en pastilles (lecture seule sur la page de la saison ; cliquables dans la configuration pour sauter une date) */
 function nightChips(dates, editable) {
   const today = isoDay(new Date());
   return dates.map(x => {
@@ -3264,8 +3305,8 @@ function nightChips(dates, editable) {
   }).join('');
 }
 /* ---------- Petit calendrier QQlock ----------
-   Les soirées de la saison (bordeaux) et celles des autres saisons du même groupe (doré), avec leur dernière soirée (🏁) :
-   en préparant une nouvelle saison, on voit où s'arrête la précédente et si deux soirées tombent le même jour. */
+   Les manches de la saison (bordeaux) et celles des autres saisons du même groupe (doré), avec leur dernière manche (🏁) :
+   en préparant une nouvelle saison, on voit où s'arrête la précédente et si deux manches tombent le même jour. */
 const monthOf = k => k.slice(0, 7);
 const shiftMonth = (mk, n) => { const [y, m] = mk.split('-').map(Number), d = new Date(y, m - 1 + n, 1, 12); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
 function otherNights(groupId, exceptId) {
@@ -3288,24 +3329,24 @@ function miniCal(month, mine, others, clickable) {
     if (i === 35 && d.getMonth() !== m - 1) break;
     const k = isoDay(d), me = mineMap[k], ot = others.map[k] || [];
     const cls = ['mcal-d', d.getMonth() !== m - 1 ? 'out' : '', k === today ? 'today' : '', me ? (me.skipped ? 'skip' : 'mine') : '', ot.length ? 'other' : '', me && !me.skipped && ot.length ? 'clash' : '', me && me.n === 1 ? 'first' : ''].filter(Boolean).join(' ');
-    const tip = [me ? (me.skipped ? T('Date sautée', 'Skipped date', 'Fecha saltada') : `${T('Cette saison', 'This season', 'Esta temporada')} · ${T('soirée', 'night', 'noche')} ${me.n}`) : '',
-      ...ot.map(o => `${o.name} · ${T('soirée', 'night', 'noche')} ${o.n}${o.last ? ' · ' + T('dernière', 'last', 'última') : ''}`)].filter(Boolean).join('\n');
+    const tip = [me ? (me.skipped ? T('Date sautée', 'Skipped date', 'Fecha saltada') : `${T('Cette saison', 'This season', 'Esta temporada')} · ${T('manche', 'round', 'jornada')} ${me.n}`) : '',
+      ...ot.map(o => `${o.name} · ${T('manche', 'round', 'jornada')} ${o.n}${o.last ? ' · ' + T('dernière', 'last', 'última') : ''}`)].filter(Boolean).join('\n');
     const fin = ot.some(o => o.last) ? '<span class="fin">🏁</span>' : '';
-    cells += clickable ? `<button type="button" class="${cls}" data-calday="${k}" title="${esc(tip || T('Choisir comme première soirée', 'Pick as first night', 'Elegir como primera noche'))}">${d.getDate()}${fin}</button>`
+    cells += clickable ? `<button type="button" class="${cls}" data-calday="${k}" title="${esc(tip || T('Choisir comme première manche', 'Pick as first round', 'Elegir como primera jornada'))}">${d.getDate()}${fin}</button>`
       : `<span class="${cls}" title="${esc(tip)}">${d.getDate()}${fin}</span>`;
   }
   return `<div class="mcal"><div class="mcal-head"><button type="button" data-calnav="-1" aria-label="${esc(T('Mois précédent', 'Previous month', 'Mes anterior'))}">‹</button>
     <b>${esc(cap(first.toLocaleDateString(LOCALE, { month: 'long', year: 'numeric' })))}</b>
     <button type="button" data-calnav="1" aria-label="${esc(T('Mois suivant', 'Next month', 'Mes siguiente'))}">›</button></div>
     <div class="mcal-grid">${dow}${cells}</div>
-    <div class="mcal-legend"><span><i class="lg-mine"></i>${T('Cette saison', 'This season', 'Esta temporada')}</span><span><i class="lg-other"></i>${T('Autres saisons', 'Other seasons', 'Otras temporadas')}</span><span>🏁 ${T('dernière soirée', 'last night', 'última noche')}</span></div></div>`;
+    <div class="mcal-legend"><span><i class="lg-mine"></i>${T('Cette saison', 'This season', 'Esta temporada')}</span><span><i class="lg-other"></i>${T('Autres saisons', 'Other seasons', 'Otras temporadas')}</span><span>🏁 ${T('dernière manche', 'last round', 'última jornada')}</span></div></div>`;
 }
-/* Sous le calendrier : où s'arrêtent les autres saisons, et les soirées qui tombent le même jour */
+/* Sous le calendrier : où s'arrêtent les autres saisons, et les manches qui tombent le même jour */
 function calInfo(mine, others) {
   const clash = mine.filter(e => !e.skipped && others.map[e.date]);
   const names = [...new Set(clash.flatMap(e => others.map[e.date].map(o => o.name)))];
-  return `<div class="mcal-info">${others.ends.map(e => `<span>🏁 « ${esc(e.name)} »${e.upcoming ? ' (' + T('à venir', 'upcoming', 'próxima') + ')' : ''} : ${T('dernière soirée le', 'last night on', 'última noche el')} <b>${esc(fmtDay(e.last))}</b></span>`).join('')}
-    ${clash.length ? `<span class="warn">⚠ ${T(`${clash.length} soirée${clash.length > 1 ? 's' : ''} en même temps que « ${names.join(' », « ')} »`, `${clash.length} night${clash.length > 1 ? 's' : ''} at the same time as “${names.join('”, “')}”`, `${clash.length} noche${clash.length > 1 ? 's' : ''} a la vez que «${names.join('», «')}»`)}</span>` : ''}</div>`;
+  return `<div class="mcal-info">${others.ends.map(e => `<span>🏁 « ${esc(e.name)} »${e.upcoming ? ' (' + T('à venir', 'upcoming', 'próxima') + ')' : ''} : ${T('dernière manche le', 'last round on', 'última jornada el')} <b>${esc(fmtDay(e.last))}</b></span>`).join('')}
+    ${clash.length ? `<span class="warn">⚠ ${T(`${clash.length} manche${clash.length > 1 ? 's' : ''} en même temps que « ${names.join(' », « ')} »`, `${clash.length} round${clash.length > 1 ? 's' : ''} at the same time as “${names.join('”, “')}”`, `${clash.length} jornada${clash.length > 1 ? 's' : ''} a la vez que «${names.join('», «')}»`)}</span>` : ''}</div>`;
 }
 function renderSeason() {
   seasonTick();
@@ -3328,7 +3369,7 @@ function renderSeason() {
   $('#seasonState').innerHTML = season.closed
     ? `<span class="ss-badge closed">🏁 ${T('Saison terminée', 'Season ended', 'Temporada terminada')}</span><span class="muted">${T('Elle n’accepte plus de tournois.', 'It no longer accepts tournaments.', 'Ya no acepta torneos.')}</span>`
     : isAct ? `<span class="ss-badge live">● ${T('Saison en cours', 'Current season', 'Temporada en curso')}</span><span class="muted">${T('Les nouveaux tournois y sont ajoutés automatiquement.', 'New tournaments are added to it automatically.', 'Los torneos nuevos se añaden automáticamente.')}${seasonPrizes(season).planned ? ' ' + T('Elle se termine toute seule après le dernier tournoi prévu.', 'It ends by itself after the last planned tournament.', 'Termina sola tras el último torneo previsto.') : ''}</span>`
-    : season.upcoming ? `<span class="ss-badge soon">🗓 ${T('Saison à venir', 'Upcoming season', 'Temporada próxima')}</span><span class="muted">${validDay((season.schedule || {}).start) ? T(`Elle démarrera toute seule le ${fmtDay(season.schedule.start)}.`, `It will start by itself on ${fmtDay(season.schedule.start)}.`, `Empezará sola el ${fmtDay(season.schedule.start)}.`) : T('Choisissez la date de sa première soirée (onglet Les soirées).', 'Pick its first night’s date (Nights tab).', 'Elige la fecha de su primera noche (pestaña Las noches).')}</span>`
+    : season.upcoming ? `<span class="ss-badge soon">🗓 ${T('Saison à venir', 'Upcoming season', 'Temporada próxima')}</span><span class="muted">${validDay((season.schedule || {}).start) ? T(`Elle démarrera toute seule le ${fmtDay(season.schedule.start)}.`, `It will start by itself on ${fmtDay(season.schedule.start)}.`, `Empezará sola el ${fmtDay(season.schedule.start)}.`) : T('Choisissez la date de sa première manche (onglet Les manches).', 'Pick its first round’s date (Rounds tab).', 'Elige la fecha de su primera jornada (pestaña Las jornadas).')}</span>`
     : `<span class="ss-badge">${T('Saison ouverte', 'Open season', 'Temporada abierta')}</span>`;
   $('#seasonBadge').innerHTML = season.virtual ? `<span class="ss-badge">${T('Lecture seule', 'Read only', 'Solo lectura')}</span>`
     : season.closed ? `<span class="ss-badge closed">🏁 ${T('Terminée', 'Ended', 'Terminada')}</span>`
@@ -3358,8 +3399,8 @@ function renderSeason() {
   if (cfgCal.id !== season.id) cfgCal = { id: season.id, month: monthOf(validDay((season.schedule || {}).start) ? season.schedule.start : isoDay(new Date())) };
   const othN = season.virtual ? null : otherNights(season.groupId || '', season.id);
   $('#spCal').innerHTML = season.virtual ? '' : miniCal(cfgCal.month, dates, othN, false) + calInfo(dates, othN);
-  $('#seasonNights').innerHTML = dates.length ? `<h4 class="sn-h">${T('Les soirées', 'The nights', 'Las noches')}${scheduleLabel(season) ? ` <span class="muted">· ${esc(scheduleLabel(season))}</span>` : ''}</h4><div class="sp-dates ro">${nightChips(dates, false)}</div>` : '';
-  // 2. Format des soirées : le dernier tournoi, un modèle, ou le tournoi ouvert
+  $('#seasonNights').innerHTML = dates.length ? `<h4 class="sn-h">${T('Les manches', 'The rounds', 'Las jornadas')}${scheduleLabel(season) ? ` <span class="muted">· ${esc(scheduleLabel(season))}</span>` : ''}</h4><div class="sp-dates ro">${nightChips(dates, false)}</div>` : '';
+  // 2. Format des manches : le dernier tournoi, un modèle, ou le tournoi ouvert
   const tpls = readTemplates().sort((x, y) => x.name.localeCompare(y.name, LOCALE));
   const fmtVal = !season.template ? '' : season.templateId && tpls.some(t => t.id === season.templateId) ? 'tpl:' + season.templateId : 'cur';
   $('#spFormat').innerHTML = `<option value="">${T('Le format du dernier tournoi joué', 'The last tournament’s format', 'El formato del último torneo')}</option>`
@@ -3371,13 +3412,13 @@ function renderSeason() {
   $('#spFormatSum').hidden = !season.template;
   $('#spFormatHelp').innerHTML = tpls.length ? T('Les modèles se créent et se modifient dans l’onglet <b>Modèles</b>.', 'Templates are created and edited in the <b>Templates</b> tab.', 'Las plantillas se crean y editan en la pestaña <b>Plantillas</b>.')
     : T('Pour choisir un format précis (tapis, structure, recaves…), enregistrez un tournoi comme modèle : bouton « Enregistrer comme modèle » de la Structure, puis retrouvez-le dans l’onglet <b>Modèles</b>.', 'To pick a precise format (stack, structure, rebuys…), save a tournament as a template (Structure → “Save as template”), then find it in the <b>Templates</b> tab.', 'Para elegir un formato preciso (stack, estructura, recompras…), guarda un torneo como plantilla (Estructura → «Guardar como plantilla»).');
-  // 4. Lots de chaque soirée : saisis ici, seulement pour les soirées avec lots (club à lots ou format freeroll)
+  // 4. Lots de chaque manche : saisis ici, seulement pour les manches avec lots (club à lots ou format freeroll)
   const nl = season.nightLots || { places: 0, lots: [] };
   const lotNights = freeClub() || !!(season.template && season.template.payout && season.template.payout.freeroll) || nl.places > 0;
-  $('#spNight').innerHTML = lotNights ? `<p class="help sv-sub">${T('Le bar donne les mêmes lots chaque soir ? Écrivez-les ici : chaque nouvelle soirée de la saison les reprend (on peut toujours les changer dans l’onglet Lots du tournoi).', 'Same prizes every night? Write them here: each new night of the season reuses them (you can still change them in the tournament’s Prizes tab).', '¿Los mismos premios cada noche? Escríbelos aquí: cada nueva noche de la temporada los reutiliza.')}</p>
+  $('#spNight').innerHTML = lotNights ? `<p class="help sv-sub">${T('Le bar donne les mêmes lots à chaque manche ? Écrivez-les ici : chaque nouvelle manche de la saison les reprend (on peut toujours les changer dans l’onglet Lots du tournoi).', 'Same prizes every round? Write them here: each new round of the season reuses them (you can still change them in the tournament’s Prizes tab).', '¿Los mismos premios cada jornada? Escríbelos aquí: cada nueva jornada de la temporada los reutiliza.')}</p>
       <div class="form"><label>${T('Places récompensées', 'Prize places', 'Puestos premiados')}<input type="number" id="spNightPlaces" min="0" max="20" value="${nl.places || ''}" placeholder="${esc(T('aucune', 'none', 'ninguno'))}"></label></div>
       <div class="sp-lots">${Array.from({ length: Math.min(20, nl.places || 0) }, (_, i) => `<label class="sp-lot"><span>${i + 1}${i ? 'e' : 'er'}</span><input type="text" maxlength="80" data-nlot="${i}" value="${esc(nl.lots[i] || '')}" placeholder="${esc(T('ex. une tournée offerte', 'e.g. a free round', 'p. ej. una ronda gratis'))}"></label>`).join('')}</div>`
-    : `<p class="help">${T('Vos soirées se jouent avec de l’argent : chaque soirée paie ses gagnants selon le Payout du tournoi. Les lots de chaque soirée servent aux soirées gratuites (freeroll) ou au mode « club à lots ».', 'Your nights are played for money: each night pays its winners according to the tournament’s Payout. Prizes for each night are for free nights (freeroll) or the “prize club” mode.', 'Tus noches se juegan con dinero: cada noche paga según el Payout del torneo. Los premios de cada noche sirven para noches gratuitas (freeroll) o el modo «club con premios».')}</p>`;
+    : `<p class="help">${T('Vos manches se jouent avec de l’argent : chaque manche paie ses gagnants selon le Payout du tournoi. Les lots de chaque manche servent aux manches gratuites (freeroll) ou au mode « club à lots ».', 'Your rounds are played for money: each round pays its winners according to the tournament’s Payout. Prizes for each round are for free rounds (freeroll) or the “prize club” mode.', 'Tus jornadas se juegan con dinero: cada jornada paga según el Payout del torneo. Los premios de cada jornada sirven para jornadas gratuitas (freeroll) o el modo «club con premios».')}</p>`;
   $('#spLots').innerHTML = Array.from({ length: Math.min(50, pz.places || 0) }, (_, i) => `<label class="sp-lot"><span>${i + 1}${i ? 'e' : 'er'}</span>
     <input type="text" maxlength="80" data-splot="${i}" value="${esc(pz.lots[i] || '')}" placeholder="${esc(T('Lot de fin de saison', 'End-of-season prize', 'Premio de fin de temporada'))}"></label>`).join('');
 
@@ -3395,20 +3436,20 @@ function renderSeason() {
   const tbl = $('#standingsBody').closest('table');
   tbl.classList.toggle('no-gains', !showGains); tbl.classList.toggle('with-lot', showLot);
   $('#stLotHead').textContent = seasonDone ? T('Lot gagné', 'Prize won', 'Premio ganado') : T('Lot (si la saison finissait aujourd\'hui)', 'Prize (if the season ended today)', 'Premio (si la temporada acabara hoy)');
-  // Prochaine soirée de cette saison (comme sur l'accueil) : seulement pour la saison en cours de son groupe
+  // Prochaine manche de cette saison (comme sur l'accueil) : seulement pour la saison en cours de son groupe
   const nxs = !season.virtual && isAct ? nextNight(season) : null;
   const st1 = (season.schedule || {}).start;
   $('#seasonNext').innerHTML = season.upcoming && !season.closed ? `<div class="season-next soon">
-    <div class="sn-txt"><b>🗓 ${validDay(st1) ? T('Première soirée', 'First night', 'Primera noche') + ' : ' + esc(fmtDay(st1)) + ((season.schedule || {}).time ? ' · ' + esc(fmtHour(season.schedule.time)) : '') : T('Date de la première soirée à choisir', 'First night’s date to set', 'Fecha de la primera noche por elegir')}</b>
+    <div class="sn-txt"><b>🗓 ${validDay(st1) ? T('Première manche', 'First round', 'Primera jornada') + ' : ' + esc(fmtDay(st1)) + ((season.schedule || {}).time ? ' · ' + esc(fmtHour(season.schedule.time)) : '') : T('Date de la première manche à choisir', 'First round’s date to set', 'Fecha de la primera jornada por elegir')}</b>
       <span class="muted">${T('Saison à venir : elle démarrera toute seule ce jour-là, et la saison en cours se terminera.', 'Upcoming season: it will start by itself on that day, and the current season will end.', 'Temporada próxima: empezará sola ese día y la temporada en curso terminará.')}</span></div>
     <div class="sn-acts"><button type="button" class="btn primary" id="btnSeasonPrep">🛠 ${T('Préparer la saison', 'Prepare the season', 'Preparar la temporada')}</button>
       <button type="button" class="btn ghost small-btn" id="btnSeasonStart">▶ ${T('Démarrer maintenant', 'Start now', 'Empezar ahora')}</button></div></div>`
     : season.virtual || !isAct ? '' : `<div class="season-next">
     <div class="sn-txt">${nxs
-      ? `<b>🃏 ${nxs.date === isoDay(new Date()) ? T('Ce soir', 'Tonight', 'Esta noche') : esc(cap(fmtDay(nxs.date)))}${(season.schedule || {}).time ? ' · ' + esc(fmtHour(season.schedule.time)) : ''}</b>
-         <span class="muted">${T('Soirée', 'Night', 'Noche')} ${nxs.n}${pz.planned ? ' / ' + pz.planned : ''}${nxs.t ? ' · ' + T('tournoi déjà créé', 'tournament already created', 'torneo ya creado') : ''}</span>`
-      : `<b>🃏 ${T('Nouvelle soirée de la saison', 'New night of the season', 'Nueva noche de la temporada')}</b><span class="muted">${season.template ? esc(tplSummary(season.template)) : T('Format du dernier tournoi', 'Format of the last tournament', 'Formato del último torneo')}</span>`}</div>
-    <button type="button" class="btn primary" id="btnSeasonNight">▶ ${nxs && nxs.t ? T('Ouvrir la soirée', 'Open the night', 'Abrir la noche') : T('Lancer la soirée', 'Start the night', 'Iniciar la noche')}</button></div>`;
+      ? `<b>🃏 ${nxs.date === isoDay(new Date()) ? T('Aujourd’hui', 'Today', 'Hoy') : esc(cap(fmtDay(nxs.date)))}${(season.schedule || {}).time ? ' · ' + esc(fmtHour(season.schedule.time)) : ''}</b>
+         <span class="muted">${T('Manche', 'Round', 'Jornada')} ${nxs.n}${pz.planned ? ' / ' + pz.planned : ''}${nxs.t ? ' · ' + T('tournoi déjà créé', 'tournament already created', 'torneo ya creado') : ''}</span>`
+      : `<b>🃏 ${T('Nouvelle manche de la saison', 'New round of the season', 'Nueva jornada de la temporada')}</b><span class="muted">${season.template ? esc(tplSummary(season.template)) : T('Format du dernier tournoi', 'Format of the last tournament', 'Formato del último torneo')}</span>`}</div>
+    <button type="button" class="btn primary" id="btnSeasonNight">▶ ${nxs && nxs.t ? T('Ouvrir la manche', 'Open the round', 'Abrir la jornada') : T('Lancer la manche', 'Start the round', 'Iniciar la jornada')}</button></div>`;
   // Podium : les premiers du classement et leur lot de fin de saison
   const podN = list.length ? Math.max(Math.min(3, list.length), Math.min(pz.places || 0, 5, list.length)) : 0;
   $('#seasonPodium').innerHTML = list.slice(0, podN).map((p, i) => {
@@ -3440,7 +3481,7 @@ function renderSeason() {
   const all = readIndex().filter(m => inGroup(m, season.groupId)).sort((a, b) => b.createdAt - a.createdAt);
   $('#stCount').textContent = season.virtual ? '' : `(${all.filter(m => m.seasonId === season.id).length})`;
   $('#stLocked').hidden = !season.closed && !season.upcoming;
-  $('#stLocked').textContent = season.upcoming ? T('Saison à venir : les tournois la rejoindront à partir de sa première soirée.', 'Upcoming season: tournaments will join it from its first night.', 'Temporada próxima: los torneos se añadirán desde su primera noche.') : T('Saison terminée : rouvrez-la pour modifier ses tournois.', 'Season ended: reopen it to change its tournaments.', 'Temporada terminada: reábrela para modificar sus torneos.');
+  $('#stLocked').textContent = season.upcoming ? T('Saison à venir : les tournois la rejoindront à partir de sa première manche.', 'Upcoming season: tournaments will join it from its first round.', 'Temporada próxima: los torneos se añadirán desde su primera jornada.') : T('Saison terminée : rouvrez-la pour modifier ses tournois.', 'Season ended: reopen it to change its tournaments.', 'Temporada terminada: reábrela para modificar sus torneos.');
   // Trois groupes : dans cette saison, sans saison (à ajouter), dans une autre saison (déplacement avec confirmation)
   const sNames = Object.fromEntries(seasons.map(x => [x.id, x.name]));
   const row = m => {
@@ -3463,7 +3504,7 @@ function seasonWizard() {
     groupId: hasGroups() && seasonListGroup !== 'all' ? seasonListGroup : currentGroupId,
     weekday: '', time: '20:00', start: isoDay(new Date()), planned: '', mode: 'linear', ko: 0, part: 0, bestN: '', places: '', lots: [], when: 'now' };
   /* Une saison est déjà en cours dans ce groupe : on propose de préparer la suivante « pour plus tard »,
-     en reprenant ses habitudes (jour, heure, barème) et en démarrant après sa dernière soirée prévue */
+     en reprenant ses habitudes (jour, heure, barème) et en démarrant après sa dernière manche prévue */
   const prevOf = () => activeSeason(readSeasons(), w.groupId);
   const afterPrev = prev => { const d = seasonDates(prev), last = d.length ? dayDate(d[d.length - 1].date) : new Date(); last.setDate(last.getDate() + 7); return isoDay(last); };
   const usePrev = () => {
@@ -3476,7 +3517,7 @@ function seasonWizard() {
   };
   usePrev();
   let step = 0;
-  const STEPS = [T('La saison', 'The season', 'La temporada'), T('Les soirées', 'The nights', 'Las noches'), T('Les points', 'Points', 'Los puntos'), T('Les lots', 'Prizes', 'Los premios')];
+  const STEPS = [T('La saison', 'The season', 'La temporada'), T('Les manches', 'The rounds', 'Las jornadas'), T('Les points', 'Points', 'Los puntos'), T('Les lots', 'Prizes', 'Los premios')];
   const ov = document.createElement('div');
   ov.className = 'modal-ov';
   const days = [1, 2, 3, 4, 5, 6, 0].map(d => `<option value="${d}">${cap(new Date(2026, 0, 4 + d).toLocaleDateString(LOCALE, { weekday: 'long' }))}</option>`).join('');
@@ -3488,22 +3529,22 @@ function seasonWizard() {
         ${hasGroups() ? `<label>${T('Groupe de joueurs', 'Player group', 'Grupo de jugadores')}<select data-w="groupId">${allGroupIds().map(g => `<option value="${g}" ${g === w.groupId ? 'selected' : ''}>👥 ${esc(groupName(g))}</option>`).join('')}</select></label>` : ''}</div>
         <p class="wz-err" data-err hidden></p>
         ${prev ? `<div class="choice-list wz-when">
-          <button type="button" class="btn choice ${w.when === 'later' ? 'on' : ''}" data-wwhen="later"><b>${w.when === 'later' ? '✓ ' : ''}${T('La préparer pour plus tard', 'Prepare it for later', 'Prepararla para más tarde')}</b><small>${T(`« ${esc(prev.name)} » continue jusqu’au bout. La nouvelle saison démarrera toute seule le jour de sa première soirée.`, `“${esc(prev.name)}” carries on to the end. The new season will start by itself on its first night.`, `«${esc(prev.name)}» sigue hasta el final. La nueva temporada empezará sola el día de su primera noche.`)}</small></button>
+          <button type="button" class="btn choice ${w.when === 'later' ? 'on' : ''}" data-wwhen="later"><b>${w.when === 'later' ? '✓ ' : ''}${T('La préparer pour plus tard', 'Prepare it for later', 'Prepararla para más tarde')}</b><small>${T(`« ${esc(prev.name)} » continue jusqu’au bout. La nouvelle saison démarrera toute seule le jour de sa première manche.`, `“${esc(prev.name)}” carries on to the end. The new season will start by itself on its first round.`, `«${esc(prev.name)}» sigue hasta el final. La nueva temporada empezará sola el día de su primera jornada.`)}</small></button>
           <button type="button" class="btn choice ${w.when === 'now' ? 'on' : ''}" data-wwhen="now"><b>${w.when === 'now' ? '✓ ' : ''}${T('La démarrer maintenant', 'Start it now', 'Empezarla ahora')}</b><small>${T(`« ${esc(prev.name)} » se termine aujourd’hui (vous pourrez la rouvrir).`, `“${esc(prev.name)}” ends today (you can reopen it).`, `«${esc(prev.name)}» termina hoy (podrás reabrirla).`)}</small></button>
         </div>` : ''}
         <p class="help">${T('Les tournois créés ensuite rejoindront automatiquement cette saison.', 'Tournaments created afterwards will join this season automatically.', 'Los torneos creados después se añadirán automáticamente a esta temporada.')}</p>`;
     }
     if (step === 1) return `<h3>${T('Quand jouez-vous ?', 'When do you play?', '¿Cuándo jugáis?')}</h3>
-        ${w.when === 'later' && prevOf() ? `<p class="notice">🗓 ${T(`Saison à venir : elle démarrera toute seule le jour de sa première soirée, et « ${esc(prevOf().name)} » se terminera alors.`, `Upcoming season: it will start by itself on its first night, and “${esc(prevOf().name)}” will then end.`, `Temporada próxima: empezará sola el día de su primera noche y «${esc(prevOf().name)}» terminará entonces.`)}</p>` : ''}
+        ${w.when === 'later' && prevOf() ? `<p class="notice">🗓 ${T(`Saison à venir : elle démarrera toute seule le jour de sa première manche, et « ${esc(prevOf().name)} » se terminera alors.`, `Upcoming season: it will start by itself on its first round, and “${esc(prevOf().name)}” will then end.`, `Temporada próxima: empezará sola el día de su primera jornada y «${esc(prevOf().name)}» terminará entonces.`)}</p>` : ''}
         <div class="form">
-          <label>${T('Jour des soirées', 'Night day', 'Día de las noches')}<select data-w="weekday"><option value="">${T('— pas de jour fixe —', '— no fixed day —', '— sin día fijo —')}</option>${days}</select></label>
+          <label>${T('Jour des manches', 'Round day', 'Día de las jornadas')}<select data-w="weekday"><option value="">${T('— pas de jour fixe —', '— no fixed day —', '— sin día fijo —')}</option>${days}</select></label>
           <label>${T('Heure', 'Time', 'Hora')}<input type="time" data-w="time" value="${esc(w.time)}"></label>
-          <label>${T('Première soirée le', 'First night on', 'Primera noche el')}<input type="date" data-w="start" min="2000-01-01" max="2100-12-31" value="${esc(w.start)}"></label>
-          <label>${T('Nombre de soirées prévues', 'Planned nights', 'Noches previstas')}<input type="number" data-w="planned" min="0" max="100" value="${esc(String(w.planned))}" placeholder="${esc(T('ex. 16', 'e.g. 16', 'p. ej. 16'))}"></label>
+          <label>${T('Première manche le', 'First round on', 'Primera jornada el')}<input type="date" data-w="start" min="2000-01-01" max="2100-12-31" value="${esc(w.start)}"></label>
+          <label>${T('Nombre de manches prévues', 'Planned rounds', 'Jornadas previstas')}<input type="number" data-w="planned" min="0" max="100" value="${esc(String(w.planned))}" placeholder="${esc(T('ex. 16', 'e.g. 16', 'p. ej. 16'))}"></label>
         </div>
         <div class="wz-cal" data-cal></div>
         <p class="wz-err" data-err hidden></p>
-        <p class="help">${T('QQlock calcule les dates de toutes les soirées, et l’accueil propose « Lancer la soirée » le jour venu. Bar fermé un soir ? Vous pourrez sauter la date dans la configuration.', 'QQlock works out every night’s date, and the home page offers “Start the night” on the day. Bar closed one night? Skip the date in the settings.', 'QQlock calcula las fechas de todas las noches y el inicio propone «Iniciar la noche» ese día. ¿Bar cerrado una noche? Puedes saltar la fecha en la configuración.')}</p>`;
+        <p class="help">${T('QQlock calcule les dates de toutes les manches, et l’accueil propose « Lancer la manche » le jour venu. Bar fermé ce jour-là ? Vous pourrez sauter la date dans la configuration.', 'QQlock works out every round’s date, and the home page offers “Start the round” on the day. Bar closed one round? Skip the date in the settings.', 'QQlock calcula las fechas de todas las jornadas y el inicio propone «Iniciar la jornada» ese día. ¿Bar cerrado una jornada? Puedes saltar la fecha en la configuración.')}</p>`;
     if (step === 2) return `<h3>${T('Comment gagne-t-on des points ?', 'How are points earned?', '¿Cómo se ganan puntos?')}</h3>
         <div class="choice-list">
           ${[['linear', T('Simple (conseillé)', 'Simple (recommended)', 'Simple (recomendado)'), T('Nombre de joueurs − place + 1 : sur 10 joueurs, le 1er marque 10 pts et le dernier 1 pt.', 'Players − place + 1: with 10 players, 1st scores 10 and last scores 1.', 'Jugadores − puesto + 1: con 10 jugadores, el 1º suma 10 y el último 1.')],
@@ -3515,11 +3556,11 @@ function seasonWizard() {
           <label>${T('Bonus de participation', 'Participation bonus', 'Bonus de participación')}<input type="number" data-w="part" min="0" value="${esc(String(w.part))}"></label>
           <label>${T('Meilleurs résultats comptés', 'Best results counted', 'Mejores resultados contados')}<input type="number" data-w="bestN" min="0" value="${esc(String(w.bestN))}" placeholder="${esc(T('tous', 'all', 'todos'))}"></label>
         </div>
-        <p class="help">${T('Meilleurs résultats : avec 8, seuls les 8 meilleurs tournois de chaque joueur comptent (une absence ne pénalise pas). Un barème personnalisé se règle dans la configuration.', 'Best results: with 8, only each player’s 8 best tournaments count (missing a night is not penalised). Custom scoring is in the settings.', 'Mejores resultados: con 8, solo cuentan los 8 mejores torneos de cada jugador. Un baremo personalizado se ajusta en la configuración.')}</p>`;
+        <p class="help">${T('Meilleurs résultats : avec 8, seuls les 8 meilleurs tournois de chaque joueur comptent (une absence ne pénalise pas). Un barème personnalisé se règle dans la configuration.', 'Best results: with 8, only each player’s 8 best tournaments count (missing a round is not penalised). Custom scoring is in the settings.', 'Mejores resultados: con 8, solo cuentan los 8 mejores torneos de cada jugador. Un baremo personalizado se ajusta en la configuración.')}</p>`;
     return `<h3>${T('Des lots pour les premiers de la saison ?', 'Prizes for the season’s top players?', '¿Premios para los primeros de la temporada?')}</h3>
         <div class="form"><label>${T('Places récompensées', 'Prize places', 'Puestos premiados')}<input type="number" data-w="places" min="0" max="10" value="${esc(String(w.places))}" placeholder="${esc(T('aucune', 'none', 'ninguno'))}"></label></div>
         <div class="sp-lots" data-wlots>${lotInputs()}</div>
-        <p class="help">${T('Facultatif : vous pourrez les écrire plus tard. Le classement les affiche dès la première soirée. Les lots de chaque soirée, eux, se règlent dans l’onglet Lots d’un tournoi.', 'Optional: you can add them later. The standings show them from the first night. Prizes for each night are set in a tournament’s Prizes tab.', 'Opcional: puedes añadirlos más tarde. La clasificación los muestra desde la primera noche. Los premios de cada noche se ajustan en la pestaña Premios de un torneo.')}</p>`;
+        <p class="help">${T('Facultatif : vous pourrez les écrire plus tard. Le classement les affiche dès la première manche. Les lots de chaque manche, eux, se règlent dans l’onglet Lots d’un tournoi.', 'Optional: you can add them later. The standings show them from the first round. Prizes for each round are set in a tournament’s Prizes tab.', 'Opcional: puedes añadirlos más tarde. La clasificación los muestra desde la primera jornada. Los premios de cada jornada se ajustan en la pestaña Premios de un torneo.')}</p>`;
   };
   /* Champs des lots de fin de saison (étape 4), redessinés seuls quand le nombre de places change */
   const lotInputs = () => Array.from({ length: Math.max(0, Math.min(10, Math.round(num(w.places)) || 0)) }, (_, i) => `<label class="sp-lot"><span>${i + 1}${i ? 'e' : 'er'}</span><input type="text" maxlength="80" data-wlot="${i}" value="${esc(w.lots[i] || '')}" placeholder="${esc(T('ex. bouteille de champagne', 'e.g. bottle of champagne', 'p. ej. botella de cava'))}"></label>`).join('');
@@ -3535,7 +3576,7 @@ function seasonWizard() {
     const f = ov.querySelector('input[data-w]'); if (f && step !== 2) f.focus();
   };
   const collect = () => ov.querySelectorAll('[data-w]').forEach(el => { w[el.dataset.w] = el.value; });
-  // Calendrier de l'étape 2 : les soirées de la nouvelle saison et celles des autres saisons du groupe
+  // Calendrier de l'étape 2 : les manches de la nouvelle saison et celles des autres saisons du groupe
   const myNights = () => {
     const d = w.weekday === '' ? [] : seasonDates({ id: '__new', schedule: { weekday: +w.weekday, start: w.start, skipped: [] }, prizes: { planned: Math.round(num(w.planned)) || 0 } }, []);
     return d.length ? d : validDay(w.start) ? [{ date: w.start, n: 1 }] : [];
@@ -3549,8 +3590,8 @@ function seasonWizard() {
   const err = msg => { const e = ov.querySelector('[data-err]'); if (e) { e.textContent = msg; e.hidden = false; } };
   const valid = () => {
     if (step === 0 && !w.name.trim()) return err(T('Donnez un nom à la saison.', 'Give the season a name.', 'Ponle un nombre a la temporada.')), false;
-    if (step === 1 && w.when === 'later' && !(validDay(w.start) && w.start > isoDay(new Date()))) return err(T('Pour une saison à venir, choisissez la date de sa première soirée (après aujourd’hui).', 'For an upcoming season, pick its first night’s date (after today).', 'Para una temporada próxima, elige la fecha de su primera noche (después de hoy).')), false;
-    if (step === 1 && w.weekday !== '' && !validDay(w.start)) return err(T('Choisissez la date de la première soirée (entre 2000 et 2100).', 'Pick the first night’s date (between 2000 and 2100).', 'Elige la fecha de la primera noche (entre 2000 y 2100).')), false;
+    if (step === 1 && w.when === 'later' && !(validDay(w.start) && w.start > isoDay(new Date()))) return err(T('Pour une saison à venir, choisissez la date de sa première manche (après aujourd’hui).', 'For an upcoming season, pick its first round’s date (after today).', 'Para una temporada próxima, elige la fecha de su primera jornada (después de hoy).')), false;
+    if (step === 1 && w.weekday !== '' && !validDay(w.start)) return err(T('Choisissez la date de la première manche (entre 2000 et 2100).', 'Pick the first round’s date (between 2000 and 2100).', 'Elige la fecha de la primera jornada (entre 2000 y 2100).')), false;
     return true;
   };
   const finish = () => {
@@ -3566,7 +3607,7 @@ function seasonWizard() {
     if (later) {
       s.upcoming = true;
       if (!s.schedule) s.schedule = { weekday: null, time: w.time || '', start: w.start, skipped: [] };
-      // même format et mêmes lots de soirée que la saison en cours (modifiables dans la configuration)
+      // même format et mêmes lots de manche que la saison en cours (modifiables dans la configuration)
       if (prev.template) { s.template = clone(prev.template); if (prev.templateId) s.templateId = prev.templateId; }
       if (prev.nightLots) s.nightLots = clone(prev.nightLots);
     }
@@ -3588,7 +3629,7 @@ function seasonWizard() {
     const m = e.target.closest('[data-wmode]'); if (m) { collect(); w.mode = m.dataset.wmode; render(); }
     const cn = e.target.closest('[data-calnav]'); if (cn) { w.calMonth = shiftMonth(w.calMonth, +cn.dataset.calnav); return drawCal(); }
     const cd = e.target.closest('[data-calday]');
-    if (cd) {   // un clic sur un jour : première soirée ce jour-là, et ce jour de la semaine
+    if (cd) {   // un clic sur un jour : première manche ce jour-là, et ce jour de la semaine
       collect(); w.start = cd.dataset.calday; w.weekday = String(dayDate(w.start).getDay()); w.calMonth = monthOf(w.start);
       ov.querySelector('[data-w="start"]').value = w.start; ov.querySelector('[data-w="weekday"]').value = w.weekday;
       const er = ov.querySelector('[data-err]'); if (er) er.hidden = true;
@@ -3648,7 +3689,7 @@ function updateSeason(fn) {
 function bindSeasonEvents() {
   $('#btnSeasonNew').addEventListener('click', seasonWizard);
   $('#btnSeasonBack').addEventListener('click', () => { seasonOpen = false; renderSeason(); window.scrollTo(0, 0); });
-  // Liste des saisons : ouvrir une carte, lancer la soirée, filtrer par groupe, autres classements
+  // Liste des saisons : ouvrir une carte, lancer la manche, filtrer par groupe, autres classements
   $('#seasonList').addEventListener('click', e => {
     const t = e.target;
     const gb = t.closest('[data-grp]'); if (gb) { if (seasonListGroup !== 'all') setCurrentGroup(seasonListGroup); return groupAction(gb.dataset.grp); }
@@ -3707,9 +3748,9 @@ function bindSeasonEvents() {
     x.nightLots = { places: S.payout.places, lots: (S.payout.lots || []).slice(0, S.payout.places).map(v => String(v || '').trim()) };
     while (x.nightLots.lots.length < x.nightLots.places) x.nightLots.lots.push('');
     writeSeasons(list); renderLotSeason();
-    toast(T(`Lots enregistrés pour chaque soirée de « ${x.name} »`, `Prizes saved for each night of “${x.name}”`, `Premios guardados para cada noche de «${x.name}»`));
+    toast(T(`Lots enregistrés pour chaque manche de « ${x.name} »`, `Prizes saved for each round of “${x.name}”`, `Premios guardados para cada jornada de «${x.name}»`));
   });
-  // Lots de chaque soirée, saisis directement dans la configuration
+  // Lots de chaque manche, saisis directement dans la configuration
   $('#spNight').addEventListener('change', e => {
     const t = e.target;
     if (t.id === 'spNightPlaces') {
@@ -3756,15 +3797,15 @@ function bindSeasonEvents() {
     const k = b.dataset.day;
     updateSeason(s => { const sk = new Set((s.schedule || {}).skipped || []); sk.has(k) ? sk.delete(k) : sk.add(k); s.schedule = { ...s.schedule, skipped: [...sk] }; });
   });
-  // Format des soirées : dernier tournoi (rien d'enregistré), un modèle, ou le tournoi ouvert
+  // Format des manches : dernier tournoi (rien d'enregistré), un modèle, ou le tournoi ouvert
   $('#spFormat').addEventListener('change', e => {
     const v = e.target.value;
     if (v === 'cur') return;
     if (v === '') return updateSeason(s => { delete s.template; delete s.templateId; });
-    if (v === 'open') { if (ghost) return; updateSeason(s => { s.template = templateDataFrom(S); delete s.templateId; }); return toast(T(`Chaque soirée reprendra le format de « ${S.name} »`, `Each night will use the format of “${S.name}”`, `Cada noche usará el formato de «${S.name}»`)); }
+    if (v === 'open') { if (ghost) return; updateSeason(s => { s.template = templateDataFrom(S); delete s.templateId; }); return toast(T(`Chaque manche reprendra le format de « ${S.name} »`, `Each round will use the format of “${S.name}”`, `Cada jornada usará el formato de «${S.name}»`)); }
     const t = readTemplates().find(x => 'tpl:' + x.id === v); if (!t) return;
     updateSeason(s => { s.template = clone(t.data); s.templateId = t.id; });
-    toast(T(`Chaque soirée reprendra le modèle « ${t.name} »`, `Each night will use the template “${t.name}”`, `Cada noche usará la plantilla «${t.name}»`));
+    toast(T(`Chaque manche reprendra le modèle « ${t.name} »`, `Each round will use the template “${t.name}”`, `Cada jornada usará la plantilla «${t.name}»`));
   });
   $('#spFormatHelp').addEventListener('click', e => { if (e.target.closest('b')) showTab('templates'); });
   $('#spPlanned').addEventListener('change', e => updateSeason(s => { s.prizes = { ...seasonPrizes(s), planned: Math.max(0, Math.round(num(e.target.value))) }; }));
@@ -4466,6 +4507,7 @@ function initFullscreen() {
   // Au démarrage : on arrive toujours sur l'accueil (carte « Reprendre »),
   // sauf si l'horloge tourne (ex. F5 en pleine partie) : on retombe alors directement dessus.
   const resumeOnStart = !ghost && !isFinished() && S.clock.running;
+  renameNights();
   if (S.clock.remaining == null) S.clock.remaining = itemMs(cur());
   if (S.clock.running) { silent = true; advanceBy(Date.now() - (S.clock.savedAt || Date.now())); silent = DISPLAY; }
   if (S.payout.percents.length !== S.payout.places) S.payout.percents = presetPercents(S.payout.places);
