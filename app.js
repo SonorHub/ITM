@@ -1815,12 +1815,26 @@ function endResult() {
     const prev = {}; before.forEach((p, i) => { prev[p.key] = i; });
     const here = new Set(S.entrants.map(e => e.pid || e.name.toLowerCase()));
     const max = list.length <= 12 ? list.length : 10;   // tout le monde jusqu'à 12 joueurs, sinon les 10 premiers (lisible sur une télé)
-    rank = { name: season.name, first: !before.length, more: list.length - max, rows: list.slice(0, max).map((p, i) => {
+    const all = list.map((p, i) => {
       const h = p.history.find(x => x.tid === S.id);
-      return { name: p.name, points: p.points, tonight: h ? h.pts : null, here: here.has(p.key), move: prev[p.key] == null ? 'new' : prev[p.key] - i };
-    }) };
+      return { key: p.key, name: p.name, pos: i + 1, points: p.points, tonight: h ? h.pts : null, here: here.has(p.key), move: prev[p.key] == null ? 'new' : prev[p.key] - i };
+    });
+    const w = S.entrants.find(e => pm[e.id] === 1), wk = w && (w.pid || w.name.toLowerCase());
+    const climb = before.length ? all.filter(x => x.here && x.move !== 'new' && x.move >= 2).sort((a, b) => b.move - a.move)[0] : null;
+    const fall = before.length ? all.filter(x => x.here && x.move !== 'new' && x.move <= -2).sort((a, b) => a.move - b.move)[0] : null;
+    rank = { name: season.name, first: !before.length, more: list.length - max, rows: all.slice(0, max), winner: all.find(x => x.key === wk) || null, climb, fall };
   }
-  return { winner: places[0] ? places[0].name : '', places, rank };
+  // Statistiques de la soirée : le plus de KO (éliminations seulement), la plus belle remontée au classement de saison
+  const stats = [], kos = {};
+  (S.kos || []).filter(k => k.type === 'elim' && k.by).forEach(k => { kos[k.by] = (kos[k.by] || 0) + 1; });
+  const topKo = Math.max(0, ...Object.values(kos));
+  if (topKo >= 2) {
+    const who = S.entrants.filter(e => kos[e.id] === topKo).map(e => e.name);
+    if (who.length <= 2) stats.push({ ico: '🎯', label: T('Plus de KO', 'Most knockouts', 'Más eliminaciones'), value: `${who.join(T(' et ', ' and ', ' y '))} (${topKo})` });
+  }
+  if (rank && rank.climb) stats.push({ ico: '🚀', label: T('Plus belle remontée', 'Biggest climb', 'Mayor remontada'), value: `${rank.climb.name} ▲${rank.climb.move}` });
+  if (rank && rank.fall) stats.push({ ico: '📉', label: T('Plus grosse chute', 'Biggest drop', 'Mayor caída'), value: `${rank.fall.name} ▼${-rank.fall.move}` });
+  return { winner: places[0] ? places[0].name : '', places, rank, stats };
 }
 let endHtml = '';
 function renderEndScreen() {
@@ -1832,7 +1846,9 @@ function renderEndScreen() {
   const nm = n => esc(n.length > 18 ? n.slice(0, 17) + '…' : n);   // pseudo entier, sauf s'il est très long
   const step = (x, cls) => x ? `<div class="es-step ${cls}"><div class="es-pname">${nm(x.name)}</div><div class="es-gain">${esc(x.gain)}</div><div class="es-block">${x.place}</div></div>` : '';
   const arrow = m => m === 'new' ? `<span class="es-mv new">${T('nouveau', 'new', 'nuevo')}</span>` : m > 0 ? `<span class="es-mv up">▲${m}</span>` : m < 0 ? `<span class="es-mv down">▼${-m}</span>` : '<span class="es-mv">=</span>';
-  const k = r.rank;
+  const k = r.rank, wr = k && k.winner;
+  const wMove = !wr || k.first ? '' : wr.move === 'new' ? ` (${T('nouveau', 'new', 'nuevo')})` : wr.move > 0 ? ` (▲${wr.move})` : wr.move < 0 ? ` (▼${-wr.move})` : '';
+  const wLine = wr ? T(`${wr.tonight != null ? `+${wr.tonight} pts ce soir · ` : ''}${ordinal(wr.pos)} de la saison${wMove}`, `${wr.tonight != null ? `+${wr.tonight} pts tonight · ` : ''}${ordinal(wr.pos)} in the season${wMove}`, `${wr.tonight != null ? `+${wr.tonight} pts hoy · ` : ''}${ordinal(wr.pos)} de la temporada${wMove}`) : '';
   const html = `<div class="es-box">
     <img src="itm.svg" alt="ITM" class="es-logo">
     <div class="es-kicker">🏆 ${T('Tournoi terminé', 'Tournament over', 'Torneo terminado')} · ${esc(S.name)}</div>
@@ -1840,11 +1856,13 @@ function renderEndScreen() {
       <div class="es-left">
         <div class="es-winner">${nm(r.winner)}</div>
         <div class="es-sub">${T('remporte le tournoi', 'wins the tournament', 'gana el torneo')}${S.deal && S.deal.ended ? ' · 🤝 ' + T('deal', 'deal', 'trato') : ''}</div>
+        ${wLine ? `<div class="es-wline">${esc(wLine)}</div>` : ''}
         <div class="es-podium">${step(pod[1], 'p2')}${step(pod[0], 'p1')}${step(pod[2], 'p3')}</div>
         ${rest.length ? `<ul class="es-rest">${rest.map(x => `<li><span>${ordinal(x.place)}</span><b>${nm(x.name)}</b><em>${esc(x.gain)}</em></li>`).join('')}</ul>` : ''}
+        ${r.stats.length ? `<div class="es-stats">${r.stats.map(x => `<span>${x.ico} ${esc(x.label)} : <b>${esc(x.value)}</b></span>`).join('')}</div>` : ''}
       </div>
       ${k ? `<div class="es-right">
-        <div class="es-rh">${T('Classement', 'Standings', 'Clasificación')} · <b>${esc(k.name)}</b></div>
+        <div class="es-rh">${T('Classement', 'Standings', 'Clasificación')}<b>${esc(k.name)}</b></div>
         <ul class="es-rank"><li class="es-hd here"><span>${T('ce soir', 'tonight', 'hoy')}</span><span>${T('total', 'total', 'total')}</span></li>${k.rows.map((x, i) => `<li class="${x.here ? 'here' : ''}" style="--i:${i}"><span class="es-rk">${i + 1}</span>${k.first ? '' : arrow(x.move)}<b>${nm(x.name)}</b><span class="es-pts">${x.points} pts</span><small>${x.tonight != null ? '+' + x.tonight : ''}</small></li>`).join('')}</ul>
         ${k.more > 0 ? `<div class="es-more">${T(`… et ${k.more} autres joueurs`, `… and ${k.more} more players`, `… y ${k.more} jugadores más`)}</div>` : ''}
       </div>` : ''}
@@ -1860,6 +1878,7 @@ function setEndHidden(v) { S.endHidden = v; save(); renderEndScreen(); renderH4h
 function shareResult() {
   const r = endResult(), medal = p => ['🥇', '🥈', '🥉'][p - 1] || ordinal(p);
   const lines = [`🏆 ${S.name}`, '', ...r.places.map(x => `${medal(x.place)} ${x.name}${x.gain ? ' · ' + x.gain : ''}`)];
+  if (r.stats.length) lines.push('', ...r.stats.map(x => `${x.ico} ${x.label} : ${x.value}`));
   if (r.rank) lines.push('', `${T('Classement', 'Standings', 'Clasificación')} · ${r.rank.name}`,
     ...r.rank.rows.map((x, i) => `${i + 1}. ${x.name} · ${x.points} pts${x.tonight != null ? ` (+${x.tonight})` : ''}`),
     ...(r.rank.more > 0 ? [T(`… et ${r.rank.more} autres joueurs`, `… and ${r.rank.more} more players`, `… y ${r.rank.more} jugadores más`)] : []));
