@@ -1385,3 +1385,7 @@ body.display .board .scroll::-webkit-scrollbar { display: none; }
   .ent-table .m-status { display: block; color: var(--muted); }
 }
 .m-status { display: none; }
+/* Joueurs & tables : limite d'inscriptions sous le formulaire, réglages des tables au-dessus du tirage */
+.reg-max { margin-top: 10px; }
+.seat-form { grid-template-columns: repeat(auto-fit, minmax(230px, 300px)); gap: 9px 28px; margin: 0 0 12px; }
+@media (max-width: 640px) { .seat-form { grid-template-columns: minmax(0, 1fr); } }
