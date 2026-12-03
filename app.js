@@ -514,7 +514,12 @@ function advanceBy(dt) {
   S.clock.elapsed += dt;
   S.clock.remaining -= dt;
   while (S.clock.remaining <= 0) {
-    if (S.clock.index >= S.structure.length - 1) { S.clock.remaining = 0; S.clock.running = false; if (!silent) { speak('Fin de la structure des blindes'); save(); updateWakeLock(); } break; }
+    if (S.clock.index >= S.structure.length - 1) {
+      if (DISPLAY) { S.clock.remaining = 0; break; }   // la TV attend le niveau que l'organisateur ajoute
+      // Fin de la structure : on ajoute un niveau dans la même progression, le tournoi continue
+      S.structure.push(newLevelAfter(S.structure.length - 1));
+      if (!silent) { renderStructure(); scheduleClockSounds(); toast(T('Fin de la structure : un niveau a été ajouté', 'End of the structure: a level was added', 'Fin de la estructura: se añadió un nivel')); }
+    }
     const carry = S.clock.remaining;
     S.clock.index++;
     S.clock.remaining = itemMs(cur()) + carry;
@@ -578,8 +583,12 @@ function goTo(index) {
 }
 function toggleRun() {
   if (!S.structure.length) return;
-  if (!S.clock.running && S.clock.remaining <= 0) return toast('Fin de la structure atteinte');
   if (!S.clock.running && isFinished()) return toast(T('Tournoi terminé', 'Tournament over', 'Torneo terminado'));
+  if (!S.clock.running && S.clock.remaining <= 0) {   // bloqué à 00:00 en fin de structure (anciennes versions) : on ajoute un niveau et on repart
+    S.structure.push(newLevelAfter(S.structure.length - 1));
+    S.clock.index = S.structure.length - 1; S.clock.remaining = itemMs(cur());
+    renderStructure(); renderBoard(); announceLevel();
+  }
   S.clock.running = !S.clock.running;
   lastTick = Date.now();
   ensureAudio();
@@ -772,15 +781,12 @@ const SFX_NOTES = {
   newLevel: [[523, 0, 0.18, 'sawtooth', 0.18], [659, 0.15, 0.18, 'sawtooth', 0.18], [784, 0.3, 0.18, 'sawtooth', 0.18], [1047, 0.45, 0.7, 'sawtooth', 0.2], [1047, 0.45, 0.7, 'sine', 0.3]],
   // Pause : carillon doux et descendant
   pause: [[1175, 0, 0.9, 'sine', 0.35], [988, 0.35, 0.9, 'sine', 0.35], [784, 0.7, 0.9, 'sine', 0.35], [587, 1.05, 1.6, 'sine', 0.35]],
-  // Fin de la structure
-  end: [[784, 0, 0.3, 'triangle'], [784, 0.35, 0.3, 'triangle'], [1047, 0.7, 1.2, 'triangle']],
 };
 const SFX = {
   oneMinute: (d) => playNotes(SFX_NOTES.oneMinute, d),
   countdown: (n, d) => playNotes(n === 1 ? SFX_NOTES.tickLast : SFX_NOTES.tick, d),
   newLevel: (d) => playNotes(SFX_NOTES.newLevel, d),
   pause: (d) => playNotes(SFX_NOTES.pause, d),
-  end: (d) => playNotes(SFX_NOTES.end, d),
 };
 
 /* Programme à l'avance tous les sons de l'heure à venir, à l'horloge interne de la carte son.
@@ -813,7 +819,7 @@ function scheduleClockSounds() {
     t += itemMs(it);
     itemEvents(it, t);
   }
-  if (k >= S.structure.length && t < HORIZON) ev.push([t, d => SFX.end(d)]);
+  if (k >= S.structure.length && t < HORIZON) ev.push([t, d => SFX.newLevel(d)]);   // un niveau sera ajouté en fin de structure
   ev.forEach(([ms, fn]) => { const g = fn(ms / 1000); if (g) scheduledGroups.push(g); });
 }
 
@@ -955,6 +961,7 @@ function renderBoard() {
   renderBoardRank();
   renderBoardSeats();
   renderH4h();
+  renderEndScreen();
 }
 
 /* Quand tout le monde est à une seule table, les joueurs s'affichent assis autour du tapis */
@@ -1792,6 +1799,75 @@ function toggleH4hTable(t) {
   if (tables.length && tables.every(x => done[x])) return nextH4hRound();
   save(); renderBoard();
 }
+/* ---------- Écran de fin de tournoi : podium, places payées, classement de la saison, Partager ---------- */
+const ordinal = n => T(n === 1 ? '1er' : `${n}e`, n + ((n % 100 > 10 && n % 100 < 14) ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'), `${n}º`);
+function endResult() {
+  const pm = placesMap(), fin = payoutCalc().final, bs = bountyOn() ? bountyState() : null, fr = isFreeroll();
+  const gain = (e, p) => fr ? (nightLots() && lotOf(S, p) ? '🎁 ' + lotOf(S, p) : '')
+    : (v => v ? fmtMoney(v) : '')(prizeOf(e, p, fin) + (bs ? Math.round(bs.cash[e.id] * 100) : 0));
+  const places = S.entrants.filter(e => pm[e.id] && pm[e.id] <= Math.max(3, prizePlaces())).sort((a, b) => pm[a.id] - pm[b.id])
+    .map(e => ({ name: e.name, place: pm[e.id], gain: gain(e, pm[e.id]) }));
+  const season = S.seasonId && readSeasons().find(x => x.id === S.seasonId);
+  let rank = null;
+  if (season) {
+    const list = seasonStandings(season).list;
+    const before = seasonStandings({ ...season, match: m => m.seasonId === season.id && m.id !== S.id }).list;   // classement d'avant ce tournoi, pour les flèches
+    const prev = {}; before.forEach((p, i) => { prev[p.key] = i; });
+    const here = new Set(S.entrants.map(e => e.pid || e.name.toLowerCase()));
+    const max = list.length <= 12 ? list.length : 10;   // tout le monde jusqu'à 12 joueurs, sinon les 10 premiers (lisible sur une télé)
+    rank = { name: season.name, first: !before.length, more: list.length - max, rows: list.slice(0, max).map((p, i) => {
+      const h = p.history.find(x => x.tid === S.id);
+      return { name: p.name, points: p.points, tonight: h ? h.pts : null, here: here.has(p.key), move: prev[p.key] == null ? 'new' : prev[p.key] - i };
+    }) };
+  }
+  return { winner: places[0] ? places[0].name : '', places, rank };
+}
+let endHtml = '';
+function renderEndScreen() {
+  const el = $('#endScreen'); if (!el) return;
+  const show = isFinished() && !S.endHidden;
+  el.hidden = !show;
+  if (!show) { el.innerHTML = endHtml = ''; return; }
+  const r = endResult(), pod = r.places.slice(0, 3), rest = r.places.slice(3);
+  const nm = n => esc(n.length > 18 ? n.slice(0, 17) + '…' : n);   // pseudo entier, sauf s'il est très long
+  const step = (x, cls) => x ? `<div class="es-step ${cls}"><div class="es-pname">${nm(x.name)}</div><div class="es-gain">${esc(x.gain)}</div><div class="es-block">${x.place}</div></div>` : '';
+  const arrow = m => m === 'new' ? `<span class="es-mv new">${T('nouveau', 'new', 'nuevo')}</span>` : m > 0 ? `<span class="es-mv up">▲${m}</span>` : m < 0 ? `<span class="es-mv down">▼${-m}</span>` : '<span class="es-mv">=</span>';
+  const k = r.rank;
+  const html = `<div class="es-box">
+    <img src="itm.svg" alt="ITM" class="es-logo">
+    <div class="es-kicker">🏆 ${T('Tournoi terminé', 'Tournament over', 'Torneo terminado')} · ${esc(S.name)}</div>
+    <div class="es-main${k ? ' with-rank' : ''}">
+      <div class="es-left">
+        <div class="es-winner">${nm(r.winner)}</div>
+        <div class="es-sub">${T('remporte le tournoi', 'wins the tournament', 'gana el torneo')}${S.deal && S.deal.ended ? ' · 🤝 ' + T('deal', 'deal', 'trato') : ''}</div>
+        <div class="es-podium">${step(pod[1], 'p2')}${step(pod[0], 'p1')}${step(pod[2], 'p3')}</div>
+        ${rest.length ? `<ul class="es-rest">${rest.map(x => `<li><span>${ordinal(x.place)}</span><b>${nm(x.name)}</b><em>${esc(x.gain)}</em></li>`).join('')}</ul>` : ''}
+      </div>
+      ${k ? `<div class="es-right">
+        <div class="es-rh">${T('Classement', 'Standings', 'Clasificación')} · <b>${esc(k.name)}</b></div>
+        <ul class="es-rank"><li class="es-hd here"><span>${T('ce soir', 'tonight', 'hoy')}</span><span>${T('total', 'total', 'total')}</span></li>${k.rows.map((x, i) => `<li class="${x.here ? 'here' : ''}" style="--i:${i}"><span class="es-rk">${i + 1}</span>${k.first ? '' : arrow(x.move)}<b>${nm(x.name)}</b><span class="es-pts">${x.points} pts</span><small>${x.tonight != null ? '+' + x.tonight : ''}</small></li>`).join('')}</ul>
+        ${k.more > 0 ? `<div class="es-more">${T(`… et ${k.more} autres joueurs`, `… and ${k.more} more players`, `… y ${k.more} jugadores más`)}</div>` : ''}
+      </div>` : ''}
+    </div>
+    ${DISPLAY ? '' : `<div class="es-actions">
+      <button type="button" class="btn primary" data-es="share">📤 ${T('Partager', 'Share', 'Compartir')}</button>
+      <button type="button" class="btn" data-es="rank">${T('Classement complet', 'Full standings', 'Clasificación completa')}</button>
+      <button type="button" class="btn ghost" data-es="close">${T('Fermer', 'Close', 'Cerrar')}</button></div>`}
+  </div>`;
+  if (endHtml !== html) el.innerHTML = endHtml = html;   // même contenu : on ne touche à rien, sinon l'animation d'entrée se rejouerait
+}
+function setEndHidden(v) { S.endHidden = v; save(); renderEndScreen(); renderH4h(); }
+function shareResult() {
+  const r = endResult(), medal = p => ['🥇', '🥈', '🥉'][p - 1] || ordinal(p);
+  const lines = [`🏆 ${S.name}`, '', ...r.places.map(x => `${medal(x.place)} ${x.name}${x.gain ? ' · ' + x.gain : ''}`)];
+  if (r.rank) lines.push('', `${T('Classement', 'Standings', 'Clasificación')} · ${r.rank.name}`,
+    ...r.rank.rows.map((x, i) => `${i + 1}. ${x.name} · ${x.points} pts${x.tonight != null ? ` (+${x.tonight})` : ''}`),
+    ...(r.rank.more > 0 ? [T(`… et ${r.rank.more} autres joueurs`, `… and ${r.rank.more} more players`, `… y ${r.rank.more} jugadores más`)] : []));
+  const text = lines.join('\n');
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) return navigator.share({ text }).catch(() => { });   // téléphone : WhatsApp, SMS…
+  copyText(text).then(ok => toast(ok ? T('Résultat copié : collez-le dans WhatsApp', 'Result copied: paste it into WhatsApp', 'Resultado copiado: pégalo en WhatsApp') : T('Copie impossible sur cet appareil', 'Copy not possible on this device', 'No se puede copiar en este dispositivo')));
+}
+
 function renderH4h() {
   const el = $('#h4h'); if (!el) return;
   const h = S.h4h;
@@ -1800,7 +1876,8 @@ function renderH4h() {
   if (isFinished()) {   // tournoi terminé (vainqueur ou deal) : plus de bulle, plus de « Reprendre l'horloge »
     const w = active()[0];
     el.classList.add('itm');
-    el.innerHTML = `<div class="h4h-title">🏆 ${T('Tournoi terminé', 'Tournament over', 'Torneo terminado')}</div><div class="h4h-rule">${esc(w ? w.name : '')}${S.deal && S.deal.ended ? ' · 🤝 ' + T('deal', 'deal', 'trato') : ''}</div>`;
+    el.innerHTML = `<div class="h4h-title">🏆 ${T('Tournoi terminé', 'Tournament over', 'Torneo terminado')}</div><div class="h4h-rule">${esc(w ? w.name : '')}${S.deal && S.deal.ended ? ' · 🤝 ' + T('deal', 'deal', 'trato') : ''}</div>`
+      + (DISPLAY || !S.endHidden ? '' : `<button type="button" class="h4h-next" data-h4="result">🏆 ${T('Voir le résultat', 'Show the result', 'Ver el resultado')}</button>`);
     return;
   }
   if (h && h.on && h.burst) {
@@ -4216,6 +4293,14 @@ function bindEvents() {
     if (b.dataset.h4 === 'start') startH4h();
     if (b.dataset.h4 === 'next') nextH4hRound();
     if (b.dataset.h4 === 'itm') endH4hInMoney();
+    if (b.dataset.h4 === 'result') setEndHidden(false);
+  });
+  $('#endScreen').addEventListener('click', e => {
+    const b = e.target.closest('[data-es]'); if (!b) return;
+    if (b.dataset.es === 'share') return shareResult();
+    setEndHidden(true);
+    // Sans saison, le bloc Classement de l'horloge montre déjà toutes les places une fois le tournoi fini
+    if (b.dataset.es === 'rank' && S.seasonId && readSeasons().some(x => x.id === S.seasonId)) openSeasonPage(S.seasonId);
   });
   $('#clubModeSel').addEventListener('change', e => { setClubMode(e.target.value); toast(freeClub() ? T('Club à lots : uniquement des freerolls avec lots', 'Prize club: freerolls with prizes only', 'Club de premios: solo freerolls con premios') : T('Club avec argent', 'Cash club', 'Club con dinero')); });
   // Premier lancement : choix du type de club sur l'accueil
