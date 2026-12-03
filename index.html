@@ -17,7 +17,7 @@
 try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.documentElement.dataset.theme = 'emerald'; } catch (e) {}</script>
 <link rel="stylesheet" href="fonts/fonts.css">
 <!-- ?v= : numéro de version, à augmenter à chaque modification pour que les navigateurs rechargent les fichiers -->
-<link rel="stylesheet" href="styles.css?v=125">
+<link rel="stylesheet" href="styles.css?v=133">
 <meta http-equiv="Cache-Control" content="no-cache">
 </head>
 <body>
@@ -126,6 +126,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
 
   <!-- ============ TOURNOI ============ -->
   <section id="tab-tournoi" class="tab active">
+    <div class="end-screen" id="endScreen" hidden></div>
     <div class="board" id="board">
       <!-- Bandeau : identité + temps -->
       <div class="b-head">
@@ -734,6 +735,6 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
 <button class="tv-full" id="tvFull" title="Plein écran">⛶ Plein écran</button>
 <div class="fs-hint">Bougez la souris pour afficher le menu · Échap pour quitter le plein écran</div>
 <div id="toast" class="toast"></div>
-<script src="app.js?v=106"></script>
+<script src="app.js?v=112"></script>
 </body>
 </html>
