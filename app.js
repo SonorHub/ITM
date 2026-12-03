@@ -1590,7 +1590,7 @@ async function register(p) {
   if (S.table.maxPlayers && S.entrants.length >= S.table.maxPlayers) {
     if (!await askConfirm(T(`Le maximum de ${S.table.maxPlayers} joueurs est atteint.
 
-Inscrire ${p.name} quand même ? La limite sera retirée pour ce tournoi (vous pourrez la remettre dans Joueurs & tables).`, `The maximum of ${S.table.maxPlayers} players is reached.
+Inscrire ${p.name} quand même ? La limite sera retirée pour ce tournoi (vous pourrez la remettre dans Structure → Entrée).`, `The maximum of ${S.table.maxPlayers} players is reached.
 
 Register ${p.name} anyway? The limit will be removed for this tournament.`, `Se alcanzó el máximo de ${S.table.maxPlayers} jugadores.
 
@@ -1883,7 +1883,8 @@ function renderPayoutTable() {
   const fr = isFreeroll();
   renderLotSeason();
   $('#placesLbl').textContent = fr ? T('Places récompensées', 'Prize places', 'Puestos premiados') : 'Places payées';
-  $('#payTitle').textContent = fr ? T('Lots de la manche', 'Prizes for this round', 'Premios de la jornada') : 'Payout';
+  // Freeroll : on garde ce titre (seule exception) pour ne pas confondre avec les lots de fin de saison
+  $('#payTitle').innerHTML = `${T('Lots de la manche', 'Prizes for this round', 'Premios de la jornada')}<small>${T('Ce que gagnent les joueurs de ce tournoi', 'What the players of this tournament win', 'Lo que ganan los jugadores de este torneo')}</small>`;
   $('#payoutTable thead').innerHTML = fr ? `<tr><th>${T('Place', 'Place', 'Puesto')}</th><th>${T('Lot de la manche', 'Prize for this round', 'Premio de la jornada')}</th></tr>`
     : '<tr><th>Place</th><th>Pourcentage</th><th class="right">Gain exact</th><th class="right col-round">Gain arrondi</th></tr>';
   if (fr) {

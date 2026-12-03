@@ -17,7 +17,7 @@
 try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.documentElement.dataset.theme = 'emerald'; } catch (e) {}</script>
 <link rel="stylesheet" href="fonts/fonts.css">
 <!-- ?v= : numéro de version, à augmenter à chaque modification pour que les navigateurs rechargent les fichiers -->
-<link rel="stylesheet" href="styles.css?v=121">
+<link rel="stylesheet" href="styles.css?v=123">
 <meta http-equiv="Cache-Control" content="no-cache">
 </head>
 <body>
@@ -82,7 +82,6 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
     <div class="lobby">
       <div class="lobby-head">
         <div>
-          <h2>Joueurs</h2>
           <p class="muted">Tous les joueurs enregistrés et leur bilan (tournois terminés). Cliquez sur un joueur pour voir sa fiche complète.</p>
         </div>
         <div class="lobby-actions">
@@ -98,7 +97,6 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
     <div class="lobby">
       <div class="lobby-head">
         <div>
-          <h2>Modèles</h2>
           <p class="muted">Un modèle garde tout le réglage d'un tournoi (format, niveaux, tables, payout) sans les joueurs, pour le relancer en un clic.</p>
         </div>
       </div>
@@ -115,7 +113,6 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
     <div class="lobby">
       <div class="lobby-head">
         <div>
-          <h2>Tournois</h2>
           <p class="muted">Chaque tournoi est enregistré automatiquement dans ce navigateur. Ouvrez-le pour reprendre là où vous en étiez.</p>
         </div>
         <div class="lobby-actions">
@@ -212,9 +209,6 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
   <!-- ============ STRUCTURE (format + niveaux) ============ -->
   <section id="tab-structure" class="tab">
     <div class="struct-page">
-      <div class="sp-top">
-        <h2>Structure<small>Format du tournoi et niveaux de blindes</small></h2>
-      </div>
 
       <!-- ===== Haut de page : le Format à gauche, les outils des blindes à droite ===== -->
       <div class="sp-grid">
@@ -252,6 +246,13 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
               <div class="fmt-name"><b>Fin des inscriptions</b><small>0 = sans limite</small></div>
               <div class="fmt-fields">
                 <label title="Dernier niveau où l'on peut s'inscrire (la pause qui suit est comprise). L'horloge affiche le compte à rebours.">Jusqu'au niveau<input type="number" min="0" step="1" data-bind="settings.regUntil"></label>
+              </div>
+            </div>
+            <div class="fmt-row">
+              <span class="fmt-ico">👥</span>
+              <div class="fmt-name"><b>Max joueurs</b><small>vide = sans limite · pour ce tournoi seulement</small></div>
+              <div class="fmt-fields">
+                <label title="Laissez vide (ou 0) pour ne pas limiter les inscriptions">Joueurs<input type="number" min="0" placeholder="sans limite" data-bind="table.maxPlayers"></label>
               </div>
             </div>
           </div>
@@ -409,16 +410,12 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
   <section id="tab-joueurs" class="tab">
     <div class="split">
       <aside class="side">
-        <h2>Joueurs &amp; tables<small>Inscriptions et placement</small></h2>
         <h3>Inscrire un joueur</h3>
         <form id="regForm" class="reg">
           <input id="regName" list="dbDatalist" placeholder="Nom du joueur…" autocomplete="off">
           <button class="btn primary" type="submit">Inscrire</button>
         </form>
         <datalist id="dbDatalist"></datalist>
-        <div class="form reg-max">
-          <label title="Laissez vide (ou 0) pour ne pas limiter les inscriptions. Ne vaut que pour ce tournoi.">Max joueurs<input type="number" min="0" placeholder="sans limite" data-bind="table.maxPlayers"></label>
-        </div>
 
         <h3>Joueurs enregistrés <span id="dbCount" class="pill"></span></h3>
         <input id="dbSearch" class="search" placeholder="Rechercher…">
@@ -453,13 +450,13 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
   <section id="tab-payouts" class="tab">
     <div class="split">
       <aside class="side">
-        <h2><span id="payTitle">Payout</span><small class="money-f">Répartition du prizepool</small><small class="freeroll-only">Ce que gagnent les joueurs de ce tournoi</small></h2>
+        <h2 class="freeroll-only" id="payTitle"></h2>
         <div class="form">
           <label><span id="placesLbl">Places payées</span><input type="number" id="placesInput" min="1" max="50"></label>
         </div>
         <div id="placesHint" class="places-hint money-f"></div>
         <p class="help money-f">Buy-in, recaves, addon, bounty et frais se règlent dans l'onglet <b>Structure</b>.</p>
-        <p class="help freeroll-only">Freeroll : écrivez le lot de chaque place dans le tableau. Ils s'affichent sur l'horloge et l'écran TV. Ce sont les lots <b>de la manche</b> ; les lots <b>de fin de saison</b> se règlent dans l'onglet Saisons. Pas de lot pour ce tournoi ? Laissez tout vide : il n'y aura ni bulle ni main par main.</p>
+        <p class="help freeroll-only">Écrivez le lot de chaque place : ils s'affichent sur l'horloge et l'écran TV. Sans lot, pas de bulle ni de main par main.</p>
         <div id="lotSeason" class="lot-season freeroll-only"></div>
 
         <h3 class="expert-only money-f">Mode expert</h3>
@@ -518,7 +515,6 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
       <div id="seasonList">
         <div class="lobby-head">
           <div>
-            <h2>Saisons</h2>
             <p class="muted" id="seasonListSub">Vos championnats : le classement se calcule tout seul, manche après manche.</p>
           </div>
           <div class="lobby-actions"><button class="btn primary" id="btnSeasonNew">＋ Préparer une nouvelle saison</button></div>
@@ -738,6 +734,6 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
 <button class="tv-full" id="tvFull" title="Plein écran">⛶ Plein écran</button>
 <div class="fs-hint">Bougez la souris pour afficher le menu · Échap pour quitter le plein écran</div>
 <div id="toast" class="toast"></div>
-<script src="app.js?v=101"></script>
+<script src="app.js?v=103"></script>
 </body>
 </html>
