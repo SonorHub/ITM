@@ -240,7 +240,7 @@ function baseStructure(settings) {
   return { plan: baseCache.plan, structure: baseCache.plan.structure.map(it => ({ ...it, id: uid() })) };
 }
 function defaultState() {
-  const settings = { startStack: 10000, rebuyChips: 10000, addonChips: 10000, antes: false, anteFrom: 5, rebuysOn: false, addonsOn: false, rebuyUntil: 0, regUntil: 0, assist: { ...BASE_ASSIST } };
+  const settings = { startStack: 10000, rebuyChips: 10000, addonChips: 10000, antes: false, anteFrom: 5, rebuysOn: false, addonsOn: false, rebuyUntil: 0, regUntil: 0, reentryOn: false, reentryMax: 1, assist: { ...BASE_ASSIST } };
   const { plan, structure } = baseStructure(settings);
   settings.gen = { sbStart: plan.sb0, minutes: plan.minutes, levels: plan.levels + plan.reserve, breakEvery: plan.breakEvery, breakMin: plan.breakMin };
   return {
@@ -429,17 +429,17 @@ const nightLots = (s = S) => !(s.payout && s.payout.freeroll) || lastLot(s) > 0;
 const prizePlaces = (s = S) => !(s.payout && s.payout.freeroll) ? s.payout.places : lastLot(s);
 function stats(s = S) {
   const e = s.entrants, p = s.payout, st = s.settings;
-  const entries = e.length;
+  const entries = e.length, reentries = sum(e.map(x => x.reentries || 0)), paid = entries + reentries;   // paid : entrées payées (re-entries comprises)
   const rebuys = st.rebuysOn === false ? 0 : sum(e.map(x => x.rebuys)), addons = st.addonsOn === false ? 0 : sum(e.map(x => x.addons));
-  if (isFreeroll(s)) return { entries, rebuys, addons, active: active(s).length, pool: 0, fees: 0, bounties: 0, forced: false,
-    chips: entries * st.startStack + rebuys * st.rebuyChips + addons * st.addonChips };
-  const gross = entries * p.buyin + rebuys * p.rebuyCost + addons * p.addonCost;
-  const fees = entries * p.fee;
-  const bounties = bountyOn(s) ? (entries + rebuys) * p.bounty : 0;
+  if (isFreeroll(s)) return { entries, reentries, paid, rebuys, addons, active: active(s).length, pool: 0, fees: 0, bounties: 0, forced: false,
+    chips: paid * st.startStack + rebuys * st.rebuyChips + addons * st.addonChips };
+  const gross = paid * p.buyin + rebuys * p.rebuyCost + addons * p.addonCost;
+  const fees = paid * p.fee;
+  const bounties = bountyOn(s) ? (paid + rebuys) * p.bounty : 0;
   let pool = gross - fees - bounties + p.added, forced = false;
   if (String(p.override).trim() !== '' && isFinite(num(p.override, NaN))) { pool = num(p.override); forced = true; }
-  const chips = entries * st.startStack + rebuys * st.rebuyChips + addons * st.addonChips;
-  return { entries, rebuys, addons, active: active(s).length, pool: Math.max(0, pool), fees, bounties, forced, chips };
+  const chips = paid * st.startStack + rebuys * st.rebuyChips + addons * st.addonChips;
+  return { entries, reentries, paid, rebuys, addons, active: active(s).length, pool: Math.max(0, pool), fees, bounties, forced, chips };
 }
 
 /* Bounties : on rejoue le journal des éliminations (S.kos) pour connaître les primes de chacun.
@@ -450,6 +450,7 @@ function bountyState(s = S) {
   s.entrants.forEach(e => { head[e.id] = B; cash[e.id] = 0; kos[e.id] = 0; });
   let unassigned = 0;
   (s.kos || []).forEach(ev => {
+    if (ev.type === 'reentry') { head[ev.victim] = B; return; }   // nouvelle entrée : tête neuve, rien à payer
     const h = head[ev.victim] != null ? head[ev.victim] : B;
     const won = pko ? h / 2 : B;
     if (ev.by && cash[ev.by] != null) { cash[ev.by] += won; kos[ev.by]++; if (pko) head[ev.by] += h / 2; }
@@ -895,6 +896,7 @@ function renderBoard() {
   else if (isFreeroll()) { $('#infoPoolK').textContent = T('Lots', 'Prizes', 'Premios'); $('#infoPool').textContent = '🎁 ' + prizePlaces(); }
   else { $('#infoPoolK').textContent = 'Prizepool'; $('#infoPool').textContent = fmtMoney(Math.round(st.pool * 100)); }
   const extra = [];
+  if (st.reentries) extra.push(`${st.reentries} re-entr${st.reentries > 1 ? 'ies' : 'y'}`);
   if (S.settings.rebuysOn && st.rebuys) extra.push(`${st.rebuys} rec.`);
   if (S.settings.addonsOn && st.addons) extra.push(`${st.addons} add.`);
   $('#infoExtra').textContent = extra.join(' · ');
@@ -1221,14 +1223,15 @@ function renderPlayers() {
     const rows = S.entrants.map((e, i) => `
       <tr class="${e.eliminated ? 'out' : ''}" data-id="${e.id}">
         <td class="num">${i + 1}</td>
-        <td><b data-profile="${esc(playerKey(e))}" title="Voir la fiche">${esc(e.name)}</b>${e.eliminated ? `<small class="m-status">${pm[e.id]}e</small>` : ''}</td>
+        <td><b data-profile="${esc(playerKey(e))}" title="Voir la fiche">${esc(e.name)}</b>${e.reentries ? ` <span class="pill" title="Re-entries">↻${e.reentries > 1 ? e.reentries : ''}</span>` : ''}${e.eliminated ? `<small class="m-status">${pm[e.id]}e</small>` : ''}</td>
         <td class="seatcell">${e.table ? `Table ${e.table} · Siège ${e.seat}` : '<span class="muted">—</span>'}</td>
         ${rb ? `<td><span class="counter"><button class="ibtn" data-act="rebuy-">−</button><b>${e.rebuys}</b><button class="ibtn ${rs === 'closed' ? 'dim' : ''}" data-act="rebuy+" ${rs === 'closed' ? 'title="Recaves terminées"' : ''}>＋</button></span></td>` : ''}
         ${ad ? `<td><span class="counter"><button class="ibtn" data-act="addon-">−</button><b>${e.addons}</b><button class="ibtn" data-act="addon+">＋</button></span></td>` : ''}
         ${bs ? `<td class="seatcell">${bs.kos[e.id]} KO · ${fmtMoney(Math.round(bs.cash[e.id] * 100))}</td>` : ''}
         <td class="col-status">${e.eliminated ? `<span class="status-out">Éliminé · ${pm[e.id]}e</span>` : pm[e.id] === 1 ? '<span class="status-in">🏆 Vainqueur</span>' : '<span class="status-in">En jeu</span>'}</td>
         <td class="acts">
-          ${e.eliminated ? '<button class="btn small-btn" data-act="unelim">Réintégrer</button>' : '<button class="btn small-btn" data-act="elim">Éliminer</button>'}
+          ${e.eliminated && canReenter(e) ? `<button class="btn small-btn primary" data-act="reentry" title="${T('Nouvelle entrée payante : tapis neuf, nouvelle place', 'New paid entry: fresh stack, new seat', 'Nueva entrada pagada: stack nuevo, nuevo asiento')}">↻ Re-entry</button>` : ''}
+          ${e.eliminated ? `<button class="btn small-btn" data-act="unelim" title="${T('Annule une élimination enregistrée par erreur', 'Undo an elimination recorded by mistake', 'Anula una eliminación registrada por error')}">Réintégrer</button>` : '<button class="btn small-btn" data-act="elim">Éliminer</button>'}
           <button class="ibtn danger" data-act="unreg" title="Désinscrire">🗑</button>
         </td>
       </tr>`).join('');
@@ -1540,6 +1543,34 @@ async function requestRebuy(e) {
   if (!bountyOn()) return apply(null);
   pickPlayer(`Qui a sorti ${e.name} ?`, 'Recave : le bounty de sa tête est attribué, puis il repart avec une nouvelle tête.', eliminatorCandidates(e), apply);
 }
+/* Re-entry : un joueur éliminé repaie une entrée et revient avec un tapis neuf, à une nouvelle place (table la moins remplie).
+   Seulement tant que les inscriptions sont ouvertes, jamais à la bulle ni dans les places payées, ni en main par main. */
+function canReenter(e) {
+  const st = S.settings, max = st.reentryMax == null ? 1 : st.reentryMax;
+  if (!st.reentryOn || !e.eliminated || isFinished()) return false;
+  if (max && (e.reentries || 0) >= max) return false;
+  if (regStatus() === 'closed' || (S.h4h && S.h4h.on)) return false;
+  const n = prizePlaces();
+  return !(n > 0 && active().length <= n + 1);   // bulle atteinte : plus d'entrée
+}
+async function requestReentry(e) {
+  if (!canReenter(e)) return;
+  const price = isFreeroll() ? '' : T(` : encaisser ${fmtMoney(Math.round(S.payout.buyin * 100))}`, `: collect ${fmtMoney(Math.round(S.payout.buyin * 100))}`, `: cobrar ${fmtMoney(Math.round(S.payout.buyin * 100))}`);
+  if (!await askConfirm(T(`Re-entry de ${e.name}${price}.
+
+Il repart avec un tapis neuf de ${fmtChips(S.settings.startStack)}, à une nouvelle place.`, `Re-entry for ${e.name}${price}.
+
+Fresh stack of ${fmtChips(S.settings.startStack)}, new seat.`, `Re-entry de ${e.name}${price}.
+
+Vuelve con un stack nuevo de ${fmtChips(S.settings.startStack)}, en un nuevo asiento.`))) return;
+  checkpoint(`Re-entry de ${e.name}`);
+  e.reentries = (e.reentries || 0) + 1;
+  e.eliminated = false; e.elimOrder = null;   // sa place finale sera celle de sa dernière élimination
+  S.kos.push({ victim: e.id, by: null, type: 'reentry', at: Date.now() });
+  if (seatingExists()) seatPlayer(e);
+  save(); refreshData();
+  toast(T(`↻ Re-entry de ${e.name}${e.table ? ` → Table ${e.table}, siège ${e.seat}` : ''}`, `↻ ${e.name} re-entered${e.table ? ` → Table ${e.table}, seat ${e.seat}` : ''}`, `↻ Re-entry de ${e.name}${e.table ? ` → Mesa ${e.table}, asiento ${e.seat}` : ''}`));
+}
 function removeLastKo(victimId, type) {
   for (let i = S.kos.length - 1; i >= 0; i--) if (S.kos[i].victim === victimId && S.kos[i].type === type) { S.kos.splice(i, 1); return; }
 }
@@ -1567,7 +1598,7 @@ Register ${p.name} anyway? The limit will be removed for this tournament.`, `Se 
     S.table.maxPlayers = 0; populateBinds();
   }
   checkpoint(`Inscription de ${p.name}`);
-  const e = { id: uid(), pid: p.id, name: p.name, rebuys: 0, addons: 0, eliminated: false, elimOrder: null, table: null, seat: null };
+  const e = { id: uid(), pid: p.id, name: p.name, rebuys: 0, addons: 0, reentries: 0, eliminated: false, elimOrder: null, table: null, seat: null };
   S.entrants.push(e);
   let msg = `${p.name} inscrit`;
   if (seatingExists()) { seatPlayer(e); msg += ` → Table ${e.table}, siège ${e.seat}`; }
@@ -1791,30 +1822,32 @@ function renderPayoutStats() {
     $('#payoutStats').innerHTML = `
       <div class="stat main"><div class="k">${T('Freeroll', 'Freeroll', 'Freeroll')}</div><div class="v">🎁 ${T('Lots', 'Prizes', 'Premios')}</div></div>
       <div class="stat"><div class="k">${T('Joueurs', 'Players', 'Jugadores')}</div><div class="v">${st.entries}</div></div>
+      ${st.reentries ? `<div class="stat"><div class="k">Re-entries</div><div class="v">${st.reentries}</div></div>` : ''}
       ${S.settings.rebuysOn ? `<div class="stat"><div class="k">${T('Recaves', 'Rebuys', 'Recompras')}</div><div class="v">${st.rebuys}</div></div>` : ''}
       ${S.settings.addonsOn ? `<div class="stat"><div class="k">Addons</div><div class="v">${st.addons}</div></div>` : ''}`;
-    renderPlacesHint(st.entries);
+    renderPlacesHint(st.paid);
     return;
   }
   $('#payoutStats').innerHTML = `
     <div class="stat main"><div class="k">Prizepool${st.forced ? ' (forcé)' : ''}</div><div class="v">${fmtMoney(Math.round(st.pool * 100))}</div></div>
     <div class="stat"><div class="k">Joueurs</div><div class="v">${st.entries}</div></div>
+    ${st.reentries ? `<div class="stat"><div class="k">Re-entries</div><div class="v">${st.reentries}</div></div>` : ''}
     ${S.settings.rebuysOn ? `<div class="stat"><div class="k">Recaves</div><div class="v">${st.rebuys}</div></div>` : ''}
     ${S.settings.addonsOn ? `<div class="stat"><div class="k">Addons</div><div class="v">${st.addons}</div></div>` : ''}
     <div class="stat"><div class="k">Frais</div><div class="v">${fmtMoney(Math.round(st.fees * 100))}</div></div>
     ${bountyOn() ? `<div class="stat"><div class="k">Bounties</div><div class="v">${fmtMoney(Math.round(st.bounties * 100))}</div></div>` : ''}`;
   if (bountyOn()) renderBountyTable();
-  renderPlacesHint(st.entries);
+  renderPlacesHint(st.paid);
 }
 /* Places payées conseillées : environ 15 % des inscrits */
 const suggestedPlaces = n => n <= 3 ? 1 : n <= 7 ? 2 : n <= 15 ? 3 : Math.min(30, Math.max(3, Math.round(n * 0.15)));
 function renderPlacesHint(n) {
   const el = $('#placesHint'); if (!el) return;
   if (n < 2) { el.innerHTML = ''; return; }
-  const sug = suggestedPlaces(n);
+  const sug = suggestedPlaces(n), who = n > S.entrants.length ? 'entrées' : 'inscrits';   // re-entries comprises
   el.innerHTML = sug === S.payout.places
-    ? `✓ ${sug} place${sug > 1 ? 's' : ''} payée${sug > 1 ? 's' : ''} : c'est l'usage pour ${n} inscrits.`
-    : `Conseillé pour ${n} inscrits : <b>${sug} place${sug > 1 ? 's' : ''}</b>. <button class="btn small-btn" id="btnPlacesSug" data-n="${sug}">Appliquer</button>`;
+    ? `✓ ${sug} place${sug > 1 ? 's' : ''} payée${sug > 1 ? 's' : ''} : c'est l'usage pour ${n} ${who}.`
+    : `Conseillé pour ${n} ${who} : <b>${sug} place${sug > 1 ? 's' : ''}</b>. <button class="btn small-btn" id="btnPlacesSug" data-n="${sug}">Appliquer</button>`;
 }
 function setPlaces(n) {
   n = Math.max(1, Math.min(50, Math.round(n)));
@@ -1918,8 +1951,9 @@ function activate(s, keepHistory = false, asGhost = false) {
   populateBinds();
   refreshData(); renderStructure(); renderPayoutTable(); renderClock();
   scheduleClockSounds(); updateWakeLock();
-  // Assistant de structure : ouvert pour une structure neuve, replié une fois la structure faite
-  openStructTool(!(S.settings.structDone || S.clock.elapsed > 0) ? 'assistBox' : null);   // tournoi neuf : l'assistant ; sinon le dernier outil utilisé
+  // Tournoi pas commencé : « Mes jetons » d'abord (on règle les jetons avant de générer les blindes) ; sinon le dernier outil utilisé.
+  // Pas après Annuler (keepHistory) : on garde l'onglet en cours.
+  if (!keepHistory) openStructTool(S.clock.elapsed > 0 ? null : 'chipBox');
 }
 function openTournament(s, stayInLobby = false) {
   // Sauvegarde le tournoi courant (sauf s'il vient d'être supprimé)
@@ -2021,10 +2055,11 @@ function tplSummary(d) {
   const parts = [`${d.payout.freeroll ? T('Freeroll (lots)', 'Freeroll (prizes)', 'Freeroll (premios)') : fmtMoney(Math.round(d.payout.buyin * 100))} · ${fmtChips(d.settings.startStack)} jetons`, `${lv} niveaux, ${pz} pause${pz > 1 ? 's' : ''} (${fmtHM(dur)})`];
   const opts = [];
   if (d.settings.regUntil) opts.push(T(`inscriptions jusqu'au niv. ${d.settings.regUntil}`, `registration until lvl ${d.settings.regUntil}`, `inscripciones hasta niv. ${d.settings.regUntil}`));
+  if (d.settings.reentryOn) opts.push(d.settings.reentryMax ? `re-entry ×${d.settings.reentryMax}` : T('re-entry illimitée', 'unlimited re-entry', 're-entry ilimitada'));
   if (d.settings.rebuysOn) opts.push(d.settings.rebuyUntil ? `recaves jusqu'au niv. ${d.settings.rebuyUntil}` : 'recaves');
   if (d.settings.addonsOn) opts.push('addon');
-  if (d.payout.bountyMode === 'ko') opts.push('bounty KO');
-  if (d.payout.bountyMode === 'pko') opts.push('bounty PKO');
+  if (!d.payout.freeroll && d.payout.bountyMode === 'ko') opts.push('bounty KO');   // un freeroll n'a pas de prime
+  if (!d.payout.freeroll && d.payout.bountyMode === 'pko') opts.push('bounty PKO');
   if (d.settings.antes) opts.push((d.settings.anteFrom || 1) > 1 ? `BB ante dès niv. ${d.settings.anteFrom}` : 'BB ante');
   parts.push(opts.length ? opts.join(', ') : 'freezeout');
   return parts.join(' · ');
@@ -3887,7 +3922,7 @@ const playerKey = e => e.pid || e.name.toLowerCase();
 function playerStats(key, seasonId = '', all = null) {
   const list = (all || allTournaments()).filter(t => !seasonId || (seasonId.startsWith('g:') ? inGroup(t, seasonId.slice(2)) : t.seasonId === seasonId));
   const res = { name: '', played: 0, live: 0, wins: 0, podiums: 0, itm: 0, finals: 0, sumPlace: 0, best: Infinity,
-    spent: 0, won: 0, biggest: 0, rebuys: 0, withRebuy: 0, addons: 0, kos: 0, busted: 0, victims: {}, killers: {}, history: [] };
+    spent: 0, won: 0, biggest: 0, rebuys: 0, withRebuy: 0, reentries: 0, addons: 0, kos: 0, busted: 0, victims: {}, killers: {}, history: [] };
   list.forEach(t => {
     const e = t.entrants.find(x => playerKey(x) === key);
     if (!e) return;
@@ -3897,7 +3932,7 @@ function playerStats(key, seasonId = '', all = null) {
     const fin = payoutCalc(t).final;
     const bs = bountyOn(t) ? bountyState(t) : null;
     const prize = prizeOf(e, place, fin, t) + (bs ? Math.round(bs.cash[e.id] * 100) : 0);
-    const spent = Math.round((p.buyin + e.rebuys * p.rebuyCost + e.addons * p.addonCost) * 100);
+    const spent = Math.round((p.buyin * (1 + (e.reentries || 0)) + e.rebuys * p.rebuyCost + e.addons * p.addonCost) * 100);
     const nameOf = id => { const x = t.entrants.find(y => y.id === id); return x ? x.name : null; };
     res.played++; res.sumPlace += place; res.best = Math.min(res.best, place);
     if (place === 1) res.wins++;
@@ -3905,7 +3940,7 @@ function playerStats(key, seasonId = '', all = null) {
     if (prize > 0 || place <= prizePlaces(t)) res.itm++;
     if (place <= Math.min(t.table.finalTable, N)) res.finals++;
     res.spent += spent; res.won += prize; res.biggest = Math.max(res.biggest, prize);
-    res.rebuys += e.rebuys; res.addons += e.addons; if (e.rebuys) res.withRebuy++;
+    res.rebuys += e.rebuys; res.addons += e.addons; res.reentries += e.reentries || 0; if (e.rebuys) res.withRebuy++;
     (t.kos || []).forEach(k => {
       if (k.by === e.id) { res.kos++; const n = nameOf(k.victim); if (n) res.victims[n] = (res.victims[n] || 0) + 1; }
       if (k.victim === e.id && k.type === 'elim') { res.busted++; const n = nameOf(k.by); if (n) res.killers[n] = (res.killers[n] || 0) + 1; }
@@ -3977,6 +4012,7 @@ function renderPlayerProfile() {
       ${card('Par tournoi', (st.rebuys / st.played).toFixed(1).replace('.', ','))}
       ${card('Tournois avec recave', pct(st.withRebuy, st.played))}
       ${card('Addons', st.addons)}
+      ${st.reentries ? card('Re-entries', st.reentries) : ''}
     </div>
     <h4>Éliminations</h4>
     <div class="pf-grid">
@@ -4008,6 +4044,8 @@ let activeTab = 'tournoi';
 /* Cache tout ce qui concerne les recaves / addons quand le tournoi n'en a pas */
 function applyFormat() {
   document.body.classList.toggle('no-rebuy', !S.settings.rebuysOn);
+  document.body.classList.toggle('no-reentry', !S.settings.reentryOn);
+  document.body.classList.toggle('rebuy-reentry', !!(S.settings.rebuysOn && S.settings.reentryOn));
   document.body.classList.toggle('no-addon', !S.settings.addonsOn);
   document.body.classList.toggle('no-antes', !S.settings.antes);
   document.body.classList.toggle('freeroll', isFreeroll());
@@ -4048,7 +4086,7 @@ function showTab(name) {
   if (name === 'club-players') renderClubPlayers();
   if (name === 'templates') renderTemplates();
   if (name === 'saison') renderSeason();
-  if (name === 'structure') { if (!STRUCT_PANELS.some(x => $('#' + x).open)) openStructTool(!(S.settings.structDone || S.clock.elapsed > 0) ? 'assistBox' : null); renderStructure(); renderFormatSummary(); renderAssist(); renderChipPlan(); }
+  if (name === 'structure') { if (!STRUCT_PANELS.some(x => $('#' + x).open)) openStructTool(S.clock.elapsed > 0 ? null : 'chipBox'); renderStructure(); renderFormatSummary(); renderAssist(); renderChipPlan(); }
   if (name === 'joueurs') renderPlayers();
   if (name === 'payouts') { renderPayoutTable(); renderBountyFields(); renderIcm(); }
   if (name === 'tournoi') renderBoard();
@@ -4079,7 +4117,7 @@ function bindEvents() {
     let v = el.type === 'checkbox' ? el.checked : el.dataset.type === 'text' ? el.value : Math.max(0, num(el.value));
     if (path === 'table.maxPlayers') v = Math.round(v) >= 2 ? Math.round(v) : 0;   // 0 ou vide = sans limite
     else if (path.startsWith('table.')) v = Math.max(2, Math.round(v));
-    if (path === 'settings.rebuyUntil' || path === 'settings.regUntil') v = Math.round(v);
+    if (path === 'settings.rebuyUntil' || path === 'settings.regUntil' || path === 'settings.reentryMax') v = Math.round(v);
     if (path === 'payout.buyin') {   // recave et addon au même prix que le buy-in : ils suivent
       const old = S.payout.buyin;
       if (S.payout.rebuyCost === old) S.payout.rebuyCost = v;
@@ -4095,7 +4133,7 @@ function bindEvents() {
     }
     if (path === 'settings.rebuysOn' && !v) { S.entrants.forEach(x => { x.rebuys = 0; }); S.kos = S.kos.filter(k => k.type !== 'rebuy'); }
     if (path === 'settings.addonsOn' && !v) S.entrants.forEach(x => { x.addons = 0; });
-    if (path === 'settings.rebuysOn' || path === 'settings.addonsOn') { applyFormat(); renderPlayers(); updatePayoutAmounts(); }
+    if (path === 'settings.rebuysOn' || path === 'settings.addonsOn' || path === 'settings.reentryOn' || path === 'settings.reentryMax') { applyFormat(); renderPlayers(); updatePayoutAmounts(); }
     if (path.startsWith('table.')) renderPlayers();
     if (path.startsWith('payout.')) { updatePayoutAmounts(); renderPlayers(); }
     if (path === 'payout.bountyMode') renderBountyFields();
@@ -4334,6 +4372,7 @@ function bindEvents() {
         if (!ent.addons) return;
         checkpoint(`Retrait d'un addon (${ent.name})`); ent.addons--; break;
       case 'elim': return requestEliminate(ent);
+      case 'reentry': return requestReentry(ent);
       case 'unelim': {
         // L'ordre des éliminations est conservé ; on retire juste ce joueur de la liste
         checkpoint(`Réintégration de ${ent.name}`);

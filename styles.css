@@ -477,7 +477,7 @@ tr.out td.acts { opacity: 1; }
 .fmt-switch input:checked + span { background: var(--accent); }
 .fmt-switch input:checked + span::after { transform: translateX(18px); background: #1c1503; }
 .fmt-switch input:focus-visible + span { outline: 2px solid var(--accent-2); outline-offset: 2px; }
-body.no-rebuy .rebuy-row .fmt-name, body.no-addon .addon-row .fmt-name, body.no-bounty .bounty-row .fmt-name { opacity: .5; }
+body.no-rebuy .rebuy-row .fmt-name, body.no-reentry .reentry-row .fmt-name, body.no-addon .addon-row .fmt-name, body.no-bounty .bounty-row .fmt-name { opacity: .5; }
 .fmt-summary { margin-top: 6px; padding: 12px 14px; border-radius: 10px; background: var(--accent-soft); color: var(--accent-2); font-weight: 600; line-height: 1.5; }
 .tpl-list { display: grid; gap: 10px; margin-top: 14px; }
 .tpl { border: 1px solid var(--line-2); border-radius: 12px; padding: 12px 14px; background: var(--panel-2); }
@@ -549,7 +549,7 @@ body.no-rebuy .rebuy-row .fmt-name, body.no-addon .addon-row .fmt-name, body.no-
 .fmt-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .fmt-card { border: 1px solid var(--line); border-radius: 14px; background: var(--panel-2); padding: 12px 16px 6px; min-width: 0; }
 .fmt-card h4 { margin: 0 0 2px; font-size: 12px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); }
-.fmt-card .fmt-row { grid-template-columns: 30px minmax(0, 1fr) auto; gap: 4px 10px; padding: 9px 0; }
+.fmt-card .fmt-row { grid-template-columns: 40px minmax(0, 1fr) auto; gap: 4px 10px; padding: 9px 0; }
 .fmt-card h4 + .fmt-row { border-top: 0; }
 .fmt-card .fmt-ico { width: 28px; height: 28px; font-size: 13px; }
 .fmt-card .fmt-name b { font-size: 14px; }
@@ -558,7 +558,7 @@ body.no-rebuy .rebuy-row .fmt-name, body.no-addon .addon-row .fmt-name, body.no-
 .fmt-card .fmt-fields:empty { display: none; }
 .fmt-card .fmt-fields label { font-size: 10px; }
 .fmt-card .fmt-fields input, .fmt-card .fmt-fields select { width: 112px; padding: 6px 8px; }
-.fmt-card .help { margin: 0 0 8px 40px; font-size: 11px; }
+.fmt-card .help { margin: 0 0 8px 50px; font-size: 11px; }
 .struct-page .fmt-summary { margin-top: 12px; }
 .tool-panels details:not([open]) { display: none; }
 .tool-panels .gen-box { margin: 0; border-color: var(--line); background: var(--panel-2); padding: 4px 16px 14px; }
@@ -574,7 +574,7 @@ body.no-rebuy .rebuy-row .fmt-name, body.no-addon .addon-row .fmt-name, body.no-
 .struct-head .sp-h { margin: 0 8px 0 0; }
 @media (max-width: 900px) { .sp-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 560px) {
-  .fmt-card .fmt-row { grid-template-columns: 30px minmax(0, 1fr); }
+  .fmt-card .fmt-row { grid-template-columns: 40px minmax(0, 1fr); }
   .fmt-card .fmt-fields { grid-column: 1 / -1; justify-content: flex-start; flex-wrap: wrap; }
   .fmt-card .help { margin-left: 0; }
   .fmt-cards { grid-template-columns: minmax(0, 1fr); }
@@ -633,6 +633,7 @@ body.no-rebuy .rebuy-row .fmt-name, body.no-addon .addon-row .fmt-name, body.no-
 
 /* ---------- Tournoi sans recave / sans addon ---------- */
 body.no-rebuy .rebuy-only, body.no-addon .addon-only, body.no-antes .antes-only { display: none !important; }
+body.no-reentry .reentry-only, body:not(.rebuy-reentry) .rebuy-reentry-only { display: none !important; }
 
 /* ---------- Bounty ---------- */
 .bty { color: var(--accent-2); font-weight: 700; }
@@ -919,7 +920,6 @@ html.in-phone .icon-btn { min-width: 40px; min-height: 40px; }
 .freeroll-only { display: none !important; }
 body.freeroll .freeroll-only { display: revert !important; }
 body.freeroll .money-f { display: none !important; }
-body.freeroll .fmt-fields.freeroll-only { display: flex !important; }
 .lot-input { width: 100%; min-width: 0; }
 .pay-row.lot .a { white-space: normal; text-align: right; font-size: .92em; }
 .rank-row .g.lot { font-weight: 600; font-size: .9em; white-space: normal; text-align: right; }
