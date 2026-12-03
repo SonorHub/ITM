@@ -574,6 +574,7 @@ function goTo(index) {
 function toggleRun() {
   if (!S.structure.length) return;
   if (!S.clock.running && S.clock.remaining <= 0) return toast('Fin de la structure atteinte');
+  if (!S.clock.running && isFinished()) return toast(T('Tournoi terminé', 'Tournament over', 'Torneo terminado'));
   S.clock.running = !S.clock.running;
   lastTick = Date.now();
   ensureAudio();
@@ -817,7 +818,8 @@ function scheduleClockSounds() {
 /* Badge « Inscriptions : encore mm:ss » sur l'horloge (rafraîchi à chaque seconde) */
 function renderRegTag() {
   const gs = regStatus(), gt = $('#regTag');
-  if (gt) {
+  if (gt && isFinished()) { gt.className = 'rebuy-tag reg-tag'; gt.textContent = ''; }
+  else if (gt) {
     const left = regMsLeft();
     gt.className = 'rebuy-tag reg-tag ' + (gs === 'closed' ? 'closed' : left != null && left <= 5 * 60000 ? 'last' : gs ? 'open' : '');
     gt.textContent = gs === 'closed' ? T('Inscriptions terminées', 'Registration closed', 'Inscripciones cerradas')
@@ -834,10 +836,12 @@ function renderClock() {
   const now = new Date(), hm = `${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')}`;
   if ($('#nowClock').textContent !== hm) $('#nowClock').textContent = hm;
   const nb = msToNextBreak();
-  $('#nextBreak').textContent = nb === null ? '--:--' : nb === 0 ? 'en cours' : fmtTime(nb);
+  const fin = isFinished();
+  $('#nextBreak').textContent = fin || nb === null ? '--:--' : nb === 0 ? 'en cours' : fmtTime(nb);
   const total = itemMs(it);
   $('#progressBar').style.width = total ? Math.min(100, Math.max(0, (1 - rem / total) * 100)) + '%' : '0%';
   $('#btnPlay').textContent = S.clock.running ? '⏸' : '▶';
+  $('#btnPlay').disabled = fin && !S.clock.running;
   $('#clockPanel').classList.toggle('paused', !S.clock.running);
   $('#clockPanel').classList.toggle('on-break', !!it && it.type === 'pause');
   $('#btnSound').classList.toggle('muted-off', !S.sound);
@@ -920,7 +924,7 @@ function renderBoard() {
     const after = nextLevelAfter(S.clock.index + 1);
     nextHtml = `Ensuite : <b>Pause ${nxt.min} min</b>${nxt.note ? ` <small>(${esc(nxt.note)})</small>` : ''}${after ? ` · puis <b>${blindTxt(after.it)}</b>` : ''}`;
   } else if (nxt) nextHtml = `Niveau suivant : <b>${blindTxt(nxt)}</b>`;
-  $('#nextLevel').innerHTML = nextHtml;
+  $('#nextLevel').innerHTML = isFinished() ? `🏆 ${T('Tournoi terminé', 'Tournament over', 'Torneo terminado')}` : nextHtml;
 
   // Fin des recaves
   const rs = rebuyStatus(), rt = $('#rebuyTag');
@@ -1217,19 +1221,19 @@ function renderPlayers() {
     const rows = S.entrants.map((e, i) => `
       <tr class="${e.eliminated ? 'out' : ''}" data-id="${e.id}">
         <td class="num">${i + 1}</td>
-        <td><b data-profile="${esc(playerKey(e))}" title="Voir la fiche">${esc(e.name)}</b></td>
+        <td><b data-profile="${esc(playerKey(e))}" title="Voir la fiche">${esc(e.name)}</b>${e.eliminated ? `<small class="m-status">${pm[e.id]}e</small>` : ''}</td>
         <td class="seatcell">${e.table ? `Table ${e.table} · Siège ${e.seat}` : '<span class="muted">—</span>'}</td>
         ${rb ? `<td><span class="counter"><button class="ibtn" data-act="rebuy-">−</button><b>${e.rebuys}</b><button class="ibtn ${rs === 'closed' ? 'dim' : ''}" data-act="rebuy+" ${rs === 'closed' ? 'title="Recaves terminées"' : ''}>＋</button></span></td>` : ''}
         ${ad ? `<td><span class="counter"><button class="ibtn" data-act="addon-">−</button><b>${e.addons}</b><button class="ibtn" data-act="addon+">＋</button></span></td>` : ''}
         ${bs ? `<td class="seatcell">${bs.kos[e.id]} KO · ${fmtMoney(Math.round(bs.cash[e.id] * 100))}</td>` : ''}
-        <td>${e.eliminated ? `<span class="status-out">Éliminé · ${pm[e.id]}e</span>` : pm[e.id] === 1 ? '<span class="status-in">🏆 Vainqueur</span>' : '<span class="status-in">En jeu</span>'}</td>
+        <td class="col-status">${e.eliminated ? `<span class="status-out">Éliminé · ${pm[e.id]}e</span>` : pm[e.id] === 1 ? '<span class="status-in">🏆 Vainqueur</span>' : '<span class="status-in">En jeu</span>'}</td>
         <td class="acts">
           ${e.eliminated ? '<button class="btn small-btn" data-act="unelim">Réintégrer</button>' : '<button class="btn small-btn" data-act="elim">Éliminer</button>'}
           <button class="ibtn danger" data-act="unreg" title="Désinscrire">🗑</button>
         </td>
       </tr>`).join('');
-    $('#entrantsWrap').innerHTML = `<div class="table-wrap"><table class="grid"><thead><tr>
-      <th>#</th><th>Joueur</th><th>Place</th>${rb ? '<th>Recaves</th>' : ''}${ad ? '<th>Addons</th>' : ''}${bs ? '<th>Bounty</th>' : ''}<th>Statut</th><th class="right">Actions</th>
+    $('#entrantsWrap').innerHTML = `<div class="table-wrap"><table class="grid ent-table"><thead><tr>
+      <th class="num">#</th><th>Joueur</th><th>Place</th>${rb ? '<th>Recaves</th>' : ''}${ad ? '<th>Addons</th>' : ''}${bs ? '<th>Bounty</th>' : ''}<th class="col-status">Statut</th><th class="right">Actions</th>
       </tr></thead><tbody>${rows}</tbody></table></div>`;
   }
   renderSeating();
@@ -1633,7 +1637,7 @@ function eliminate(e, by = null) {
   const pm = placesMap(), act = active();
   save(); refreshData();
   const killer = by && S.entrants.find(x => x.id === by);
-  if (act.length === 1 && S.entrants.length > 1) { toast(`🏆 ${act[0].name} remporte le tournoi !`); speak(`${act[0].name} remporte le tournoi !`); setTimeout(seasonTick, 3500); }
+  if (act.length === 1 && S.entrants.length > 1) { S.clock.running = false; save(); renderClock(); updateWakeLock(); toast(`🏆 ${act[0].name} remporte le tournoi !`); speak(`${act[0].name} remporte le tournoi !`); setTimeout(seasonTick, 3500); }
   else toast(T(`${e.name} éliminé — ${pm[e.id]}e place${killer ? ` · KO par ${killer.name}` : ''}`, `${e.name} eliminated — place ${pm[e.id]}${killer ? ` · KO by ${killer.name}` : ''}`, `${e.name} eliminado — puesto ${pm[e.id]}${killer ? ` · KO de ${killer.name}` : ''}`));
   // La bulle vient d'éclater pendant le main par main : l'horloge reste arrêtée le temps de régler la main
   // (un autre joueur a pu sauter sur la même main) ; l'organisateur relance avec « Reprendre l'horloge »
@@ -1803,14 +1807,14 @@ function renderPayoutStats() {
   renderPlacesHint(st.entries);
 }
 /* Places payées conseillées : environ 15 % des inscrits */
-const suggestedPlaces = n => Math.max(1, Math.round(n * 0.15));
+const suggestedPlaces = n => n <= 3 ? 1 : n <= 7 ? 2 : n <= 15 ? 3 : Math.min(30, Math.max(3, Math.round(n * 0.15)));
 function renderPlacesHint(n) {
   const el = $('#placesHint'); if (!el) return;
   if (n < 2) { el.innerHTML = ''; return; }
   const sug = suggestedPlaces(n);
   el.innerHTML = sug === S.payout.places
-    ? `✓ ${sug} place${sug > 1 ? 's' : ''} payée${sug > 1 ? 's' : ''} : c'est l'usage pour ${n} inscrits (environ 15 %).`
-    : `Conseillé pour ${n} inscrits : <b>${sug} place${sug > 1 ? 's' : ''}</b> (environ 15 %). <button class="btn small-btn" id="btnPlacesSug" data-n="${sug}">Appliquer</button>`;
+    ? `✓ ${sug} place${sug > 1 ? 's' : ''} payée${sug > 1 ? 's' : ''} : c'est l'usage pour ${n} inscrits.`
+    : `Conseillé pour ${n} inscrits : <b>${sug} place${sug > 1 ? 's' : ''}</b>. <button class="btn small-btn" id="btnPlacesSug" data-n="${sug}">Appliquer</button>`;
 }
 function setPlaces(n) {
   n = Math.max(1, Math.min(50, Math.round(n)));
@@ -2149,7 +2153,6 @@ function renderBuiltinTemplates() {
    « 👁 Voir la structure » : rappel des infos + tous les niveaux avec l'heure de passage.
    « ＋ Nouveau tournoi » : nom, buy-in, joueurs attendus (les modèles ITM se recalculent), KO, recaves, addon, BB Ante,
    fin des inscriptions, frais (rake). Le tournoi créé s'ouvre sur Joueurs & tables, pour inscrire les joueurs. */
-const recommendedPlaces = n => n <= 7 ? 2 : n <= 15 ? 3 : Math.min(30, Math.round(n * 0.13));
 function tplDefaults(t) {
   const d = t.data, st = d.settings, py = d.payout;
   return { name: `${t.name} — ${new Date().toLocaleDateString(LOCALE)}`, players: (t.spec && t.spec.players) || (st.assist && st.assist.players) || 8, hours: (t.spec && t.spec.hours) || 4,
@@ -2163,7 +2166,7 @@ function tplDataWith(t, o) {
   if (t.spec && !t.spec.levels) {
     d = builtinData({ ...t.spec, players: Math.max(2, Math.round(o.players) || t.spec.players), hours: Math.max(1, Math.min(24, o.hours || t.spec.hours)), buyin: o.buyin, bounty: o.ko ? o.bounty : 0,
       rebuy: o.rebuy ? o.rebuyChips : 0, rebuyUntil: o.rebuyUntil, addon: o.addon ? o.addonChips : 0, anteFrom: o.antes ? Math.max(1, o.anteFrom) : 0,
-      regUntil: o.regUntil, places: recommendedPlaces(Math.max(2, Math.round(o.players) || t.spec.players)) });
+      regUntil: o.regUntil, places: suggestedPlaces(Math.max(2, Math.round(o.players) || t.spec.players)) });
   } else {
     d = clone(t.data);
     Object.assign(d.settings, { rebuysOn: o.rebuy, rebuyChips: o.rebuyChips, rebuyUntil: o.rebuyUntil, addonsOn: o.addon, addonChips: o.addonChips,
@@ -2244,7 +2247,8 @@ function openCreateDialog(t) {
   const read = () => {
     const v = k => { const el = ov.querySelector(`[data-c="${k}"]`); return el ? (el.type === 'checkbox' ? el.checked : el.value) : undefined; };
     const r = { ...o };
-    ['players', 'regUntil', 'rebuyChips', 'rebuyUntil', 'addonChips', 'anteFrom'].forEach(k => { if (v(k) !== undefined) r[k] = num0(v(k)); });
+    if (v('players') !== undefined) r.players = Math.min(1000, num0(v('players')));
+    ['regUntil', 'rebuyChips', 'rebuyUntil', 'addonChips', 'anteFrom'].forEach(k => { if (v(k) !== undefined) r[k] = num0(v(k)); });
     ['buyin', 'bounty', 'fee', 'hours'].forEach(k => { if (v(k) !== undefined) r[k] = Math.max(0, num(v(k))); });
     ['ko', 'rebuy', 'addon', 'antes'].forEach(k => { if (v(k) !== undefined) r[k] = v(k); });
     r.name = (v('name') || '').trim() || o.name;
@@ -2757,12 +2761,13 @@ function renderIcm() {
     lastIcm = null; renderDeal();
     return;
   }
-  const avg = Math.round(stats().chips / act.length);
-  $('#icmBody').innerHTML = act.map(e => `<tr><td><b>${esc(e.name)}</b></td>
-    <td><input type="number" min="0" step="100" data-icm="${e.id}" value="${icmStacks[e.id] != null ? icmStacks[e.id] : avg}"></td>
+  const tot = Math.round(stats().chips), base = Math.floor(tot / act.length);
+  const def = i => base + (i < tot - base * act.length ? 1 : 0);   // le reste de la division va aux premiers : la somme tombe juste
+  $('#icmBody').innerHTML = act.map((e, i) => `<tr><td><b>${esc(e.name)}</b></td>
+    <td><input type="number" min="0" step="100" data-icm="${e.id}" value="${icmStacks[e.id] != null ? icmStacks[e.id] : def(i)}"></td>
     <td class="money rounded" data-icm-out="${e.id}"></td><td class="money" data-chop-out="${e.id}"></td>
     <td class="right"><span class="unit-in deal-in"><input type="number" min="0" step="any" data-deal-in="${e.id}"><i>€</i></span></td></tr>`).join('');
-  act.forEach(e => { if (icmStacks[e.id] == null) icmStacks[e.id] = avg; });
+  act.forEach((e, i) => { if (icmStacks[e.id] == null) icmStacks[e.id] = def(i); });
   updateIcm();
 }
 function updateIcm() {
