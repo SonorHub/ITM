@@ -1836,19 +1836,24 @@ function endResult() {
   if (rank && rank.fall) stats.push({ ico: '📉', label: T('Plus grosse chute', 'Biggest drop', 'Mayor caída'), value: `${rank.fall.name} ▼${-rank.fall.move}` });
   return { winner: places[0] ? places[0].name : '', places, rank, stats };
 }
+/* « +16 pts ce soir · 3e de la saison (▲13) » */
+function winnerLine(k) {
+  const wr = k.winner;
+  const wMove = k.first ? '' : wr.move === 'new' ? ` (${T('nouveau', 'new', 'nuevo')})` : wr.move > 0 ? ` (▲${wr.move})` : wr.move < 0 ? ` (▼${-wr.move})` : '';
+  return T(`${wr.tonight != null ? `+${wr.tonight} pts ce soir · ` : ''}${ordinal(wr.pos)} de la saison${wMove}`, `${wr.tonight != null ? `+${wr.tonight} pts tonight · ` : ''}${ordinal(wr.pos)} in the season${wMove}`, `${wr.tonight != null ? `+${wr.tonight} pts hoy · ` : ''}${ordinal(wr.pos)} de la temporada${wMove}`);
+}
 let endHtml = '';
 function renderEndScreen() {
   const el = $('#endScreen'); if (!el) return;
   const show = isFinished() && !S.endHidden;
   el.hidden = !show;
   if (!show) { el.innerHTML = endHtml = ''; return; }
+  loadShareLogo();   // prêt avant le clic sur Partager
   const r = endResult(), pod = r.places.slice(0, 3), rest = r.places.slice(3);
-  const nm = n => esc(n.length > 18 ? n.slice(0, 17) + '…' : n);   // pseudo entier, sauf s'il est très long
+  const nm = n => esc(shortName(n));
   const step = (x, cls) => x ? `<div class="es-step ${cls}"><div class="es-pname">${nm(x.name)}</div><div class="es-gain">${esc(x.gain)}</div><div class="es-block">${x.place}</div></div>` : '';
   const arrow = m => m === 'new' ? `<span class="es-mv new">${T('nouveau', 'new', 'nuevo')}</span>` : m > 0 ? `<span class="es-mv up">▲${m}</span>` : m < 0 ? `<span class="es-mv down">▼${-m}</span>` : '<span class="es-mv">=</span>';
-  const k = r.rank, wr = k && k.winner;
-  const wMove = !wr || k.first ? '' : wr.move === 'new' ? ` (${T('nouveau', 'new', 'nuevo')})` : wr.move > 0 ? ` (▲${wr.move})` : wr.move < 0 ? ` (▼${-wr.move})` : '';
-  const wLine = wr ? T(`${wr.tonight != null ? `+${wr.tonight} pts ce soir · ` : ''}${ordinal(wr.pos)} de la saison${wMove}`, `${wr.tonight != null ? `+${wr.tonight} pts tonight · ` : ''}${ordinal(wr.pos)} in the season${wMove}`, `${wr.tonight != null ? `+${wr.tonight} pts hoy · ` : ''}${ordinal(wr.pos)} de la temporada${wMove}`) : '';
+  const k = r.rank, wLine = k && k.winner ? winnerLine(k) : '';
   const html = `<div class="es-box">
     <img src="itm.svg" alt="ITM" class="es-logo">
     <div class="es-kicker">🏆 ${T('Tournoi terminé', 'Tournament over', 'Torneo terminado')} · ${esc(S.name)}</div>
@@ -1875,6 +1880,75 @@ function renderEndScreen() {
   if (endHtml !== html) el.innerHTML = endHtml = html;   // même contenu : on ne touche à rien, sinon l'animation d'entrée se rejouerait
 }
 function setEndHidden(v) { S.endHidden = v; save(); renderEndScreen(); renderH4h(); }
+const shortName = n => n.length > 18 ? n.slice(0, 17) + '…' : n;   // pseudo entier, sauf s'il est très long
+/* Copie d'itm.svg dans le code : un logo chargé depuis un fichier (appli ouverte en file://) interdirait d'exporter l'image de partage.
+   Si le logo change, changer aussi cette copie. */
+const SHARE_LOGO_SVG = '<svg width="292" height="112" xmlns="http://www.w3.org/2000/svg" viewBox="20 10 292 112"><defs><linearGradient id="gold" gradientUnits="userSpaceOnUse" x1="0" y1="20" x2="0" y2="108"><stop offset="0" stop-color="#ffe7a0"/><stop offset=".2" stop-color="#f3c24c"/><stop offset=".48" stop-color="#c8891d"/><stop offset=".7" stop-color="#8c5510"/><stop offset=".88" stop-color="#d49a33"/><stop offset="1" stop-color="#f4cf73"/></linearGradient><filter id="relief" x="-10%" y="-20%" width="120%" height="150%"><feGaussianBlur in="SourceAlpha" stdDeviation="1.6" result="b"/><feSpecularLighting in="b" surfaceScale="2.6" specularConstant=".6" specularExponent="34" lighting-color="#fff6d8" result="s"><feDistantLight azimuth="235" elevation="48"/></feSpecularLighting><feComposite in="s" in2="SourceAlpha" operator="in" result="s2"/><feTurbulence type="fractalNoise" baseFrequency=".015 .9" numOctaves="2" seed="7" result="n"/><feColorMatrix in="n" values="0 0 0 0 .35  0 0 0 0 .22  0 0 0 0 .05  0 0 0 .18 0" result="n2"/><feComposite in="n2" in2="SourceAlpha" operator="in" result="n3"/><feComposite in="SourceGraphic" in2="s2" operator="arithmetic" k2="1" k3=".75" result="lit"/><feMerge><feMergeNode in="lit"/><feMergeNode in="n3"/></feMerge><feDropShadow dx="0" dy="3.5" stdDeviation="3" flood-color="#100004" flood-opacity=".75"/></filter></defs><g filter="url(#relief)"><g transform="translate(24 0) skewX(-12)" fill="url(#gold)"><g fill="none" stroke="url(#gold)" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"><path d="M42 33 V95"/><path d="M116 33 V95"/><path d="M80 33 H184 V95"/><path d="M184 33 L226 62 L268 33 V95"/></g><path d="M226 66 C234 78 250 82 248 93 C246 103 234 104 230 97 L235 107 H217 L222 97 C218 104 206 103 204 93 C202 82 218 78 226 66 Z"/></g></g></svg>';
+let shareLogo = null;
+function loadShareLogo() {
+  if (!shareLogo) { shareLogo = new Image(); shareLogo.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(SHARE_LOGO_SVG); }
+  return shareLogo;
+}
+/* Image de partage, dessinée par le navigateur (format portrait téléphone) : gagnant, podium, stats, puis classement de saison (ou autres places payées) */
+function drawShareImage(r, withLogo = true) {
+  const k = r.rank;
+  const rows = k ? k.rows.slice(0, 10).map((p, i) => [`${i + 1}`, shortName(p.name), p.tonight != null ? '+' + p.tonight : '', `${p.points} pts`, k.first ? null : p.move])
+    : r.places.slice(3, 13).map(p => [ordinal(p.place), shortName(p.name), '', p.gain]);
+  // Hauteur ajustée au contenu (1440 au maximum : format portrait d'un téléphone)
+  const H = Math.min(1440, 750 + r.stats.length * 42 + (rows.length ? 22 + (k ? 58 : 20) + rows.length * 42 + 30 : 0) + 45);
+  const W = 1080, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d'), css = getComputedStyle(document.documentElement), v = n => css.getPropertyValue(n).trim();
+  const gold = v('--accent-2'), money = v('--good'), title = v('--title'), num = v('--num'), ui = v('--ui');
+  // Texte réduit jusqu'à tenir dans la largeur donnée
+  const text = (t, px, y, size, font, color, max = 960, weight = 700, align = 'center') => {
+    do x.font = `${weight} ${size}px ${font}`; while (x.measureText(t).width > max && --size > 12);
+    x.fillStyle = color; x.textAlign = align; x.fillText(t, px, y);
+  };
+  const bg = x.createRadialGradient(W / 2, 380, 40, W / 2, 500, 950);
+  bg.addColorStop(0, v('--felt-hi')); bg.addColorStop(.45, v('--felt')); bg.addColorStop(1, v('--felt-2'));
+  x.fillStyle = bg; x.fillRect(0, 0, W, H);
+  x.strokeStyle = 'rgba(246,215,126,.5)'; x.lineWidth = 2; x.strokeRect(22, 22, W - 44, H - 44);
+  const logo = loadShareLogo();
+  if (withLogo && logo.complete && logo.naturalWidth) x.drawImage(logo, W / 2 - 130, 45, 260, 100);
+  else text('ITM', W / 2, 125, 90, title, gold);
+  text(S.name.toUpperCase(), W / 2, 195, 32, title, gold);
+  text(shortName(r.winner), W / 2, 295, 92, title, gold);
+  text(T('remporte le tournoi', 'wins the tournament', 'gana el torneo') + (S.deal && S.deal.ended ? ' · 🤝 deal' : ''), W / 2, 348, 32, ui, '#fff');
+  const wr = r.rank && r.rank.winner;
+  if (wr) text(winnerLine(r.rank), W / 2, 392, 27, ui, money);
+  const base = 700;
+  const box = (bx, by, bw, bh, radii) => { x.beginPath(); if (x.roundRect) x.roundRect(bx, by, bw, bh, radii); else x.rect(bx, by, bw, bh); };   // vieux navigateurs : coins droits
+  const shade = (y1, y2, c1, c2) => { const g = x.createLinearGradient(0, y1, 0, y2); g.addColorStop(0, c1); g.addColorStop(1, c2); return g; };
+  [[1, 200, 190, '#eef0f2', '#b9bec4'], [0, 540, 240, gold, v('--accent')], [2, 880, 150, '#e6b48a', '#b27a4c']].forEach(([i, cx, top, c1, c2]) => {
+    const p = r.places[i]; if (!p) return;
+    const h = top - 40, y = base - h;
+    x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 24; x.shadowOffsetY = 8;
+    x.fillStyle = shade(y, base, c1, c2); box(cx - 150, y, 300, h, [14, 14, 0, 0]); x.fill();
+    x.shadowColor = 'transparent';
+    text(String(p.place), cx, y + h / 2 + 22, 62, num, '#1c1503', 280, 800);
+    if (p.gain) text(p.gain, cx, y - 16, 30, num, money, 310);
+    text(shortName(p.name), cx, y - (p.gain ? 58 : 18), 36, ui, '#fff', 310, 800);
+  });
+  let y = 750;
+  r.stats.forEach(s => { text(`${s.ico} ${s.label} : ${s.value}`, W / 2, y, 28, ui, '#fff', 960, 600); y += 42; });
+  if (!rows.length) return c;
+  y += 22;
+  // Cadre du classement, comme sur l'écran de fin
+  box(60, y - 42, W - 120, H - y - 6, 20); x.fillStyle = 'rgba(0,0,0,.28)'; x.fill(); x.strokeStyle = 'rgba(246,215,126,.35)'; x.stroke();
+  if (k) { text(`${T('Classement', 'Standings', 'Clasificación')} · ${k.name}`, W / 2, y + 8, 32, title, gold, 900); y += 58; } else y += 20;
+  const step = Math.min(42, (H - 68 - y) / rows.length);
+  rows.forEach(([a, b, d, e, m]) => {
+    const size = Math.min(29, step * .74);
+    text(a, 110, y, size, num, gold, 70, 700, 'left');
+    if (m != null) text(m === 'new' ? T('nouveau', 'new', 'nuevo') : m > 0 ? '▲' + m : m < 0 ? '▼' + -m : '=', 195, y, size * .78, ui,
+      m === 'new' ? gold : m > 0 ? '#7fdc8f' : m < 0 ? '#ff6b6b' : 'rgba(255,255,255,.5)', 100, 800, 'left');
+    text(b, 320, y, size, ui, '#fff', 390, 700, 'left');
+    text(d, 780, y, size * .85, ui, 'rgba(255,255,255,.65)', 90, 600, 'right');
+    text(e, 965, y, size, num, money, k ? 160 : 240, 700, 'right');
+    y += step;
+  });
+  return c;
+}
 function shareResult() {
   const r = endResult(), medal = p => ['🥇', '🥈', '🥉'][p - 1] || ordinal(p);
   const lines = [`🏆 ${S.name}`, '', ...r.places.map(x => `${medal(x.place)} ${x.name}${x.gain ? ' · ' + x.gain : ''}`)];
@@ -1882,9 +1956,30 @@ function shareResult() {
   if (r.rank) lines.push('', `${T('Classement', 'Standings', 'Clasificación')} · ${r.rank.name}`,
     ...r.rank.rows.map((x, i) => `${i + 1}. ${x.name} · ${x.points} pts${x.tonight != null ? ` (+${x.tonight})` : ''}`),
     ...(r.rank.more > 0 ? [T(`… et ${r.rank.more} autres joueurs`, `… and ${r.rank.more} more players`, `… y ${r.rank.more} jugadores más`)] : []));
-  const text = lines.join('\n');
-  if (navigator.share && matchMedia('(pointer: coarse)').matches) return navigator.share({ text }).catch(() => { });   // téléphone : WhatsApp, SMS…
-  copyText(text).then(ok => toast(ok ? T('Résultat copié : collez-le dans WhatsApp', 'Result copied: paste it into WhatsApp', 'Resultado copiado: pégalo en WhatsApp') : T('Copie impossible sur cet appareil', 'Copy not possible on this device', 'No se puede copiar en este dispositivo')));
+  const text = lines.join('\n'), filename = safeName(S.name) + '.png';
+  let file = null;
+  try {   // toDataURL (immédiat) et non toBlob : le menu de partage exige de suivre le clic sans délai
+    let url;
+    try { url = drawShareImage(r).toDataURL('image/png'); }
+    catch (e) { url = drawShareImage(r, false).toDataURL('image/png'); }   // navigateur qui refuse d'exporter un logo vectoriel : on l'écrit en lettres
+    const bytes = Uint8Array.from(atob(url.split(',')[1]), ch => ch.charCodeAt(0));
+    file = new File([bytes], filename, { type: 'image/png' });
+  } catch (e) { console.error(e); }
+  const copyAsText = () => copyText(text).then(ok => toast(!file ? (ok ? T('Résultat copié : collez-le dans WhatsApp', 'Result copied: paste it into WhatsApp', 'Resultado copiado: pégalo en WhatsApp') : T('Copie impossible sur cet appareil', 'Copy not possible on this device', 'No se puede copiar en este dispositivo'))
+    : ok ? T('Image dans Téléchargements, texte copié', 'Image in Downloads, text copied', 'Imagen en Descargas, texto copiado') : T('Image dans Téléchargements', 'Image in Downloads', 'Imagen en Descargas')));
+  const fallback = () => {
+    if (!file) return copyAsText();
+    const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    if (!navigator.clipboard || !navigator.clipboard.write || !window.ClipboardItem) return copyAsText();
+    // L'image dans le presse-papiers : un Ctrl+V dans WhatsApp Web l'envoie
+    navigator.clipboard.write([new ClipboardItem({ 'image/png': file })])
+      .then(() => toast(T('Image copiée : Ctrl+V dans WhatsApp (elle est aussi dans Téléchargements)', 'Image copied: Ctrl+V in WhatsApp (also in Downloads)', 'Imagen copiada: Ctrl+V en WhatsApp (también en Descargas)')), copyAsText);
+  };
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) {   // téléphone : WhatsApp, SMS…
+    const data = file && navigator.canShare && navigator.canShare({ files: [file] }) ? { files: [file], text } : null;
+    if (data) return navigator.share(data).catch(e => { if (e.name !== 'AbortError') fallback(); });
+  }
+  fallback();
 }
 
 function renderH4h() {
