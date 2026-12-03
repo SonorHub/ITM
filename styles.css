@@ -454,7 +454,7 @@ tr.out td.acts { opacity: 1; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 
 /* ---------- Onglet Format ---------- */
-.subbar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; }
+.subbar { display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(200px, 520px) minmax(max-content, 1fr); align-items: center; gap: 10px; }
 .subbar-side.right { justify-self: end; }
 .tpl-save { border-color: var(--accent); color: var(--accent-2); }
 .lobby-sub { font-family: var(--title); font-size: 17px; letter-spacing: 1.5px; color: var(--accent-2); margin: 8px 0 12px; }
@@ -1387,3 +1387,4 @@ body.display .board .scroll::-webkit-scrollbar { display: none; }
 .side > :first-child { margin-top: 0; }   /* plus de titre de page : le premier bloc remonte */
 #payTitle { margin-bottom: 12px; }
 #tab-payouts .side > #payTitle + .form { margin-top: 0; }
+#dbList .db-sep { list-style: none; color: var(--muted); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: 10px 12px 4px; background: var(--panel-2, transparent); }

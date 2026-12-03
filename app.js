@@ -348,6 +348,10 @@ let lastSave = 0;
 function save() {
   if (DISPLAY || ghost) return; // la fenêtre TV ne fait que lire ; le tournoi fantôme n'est pas enregistré
   S.clock.savedAt = Date.now();
+  if (S.autoName) {
+    const n = autoName(S), el = $('#tournamentName');
+    if (n !== S.name) { S.name = n; if (el && document.activeElement !== el) el.value = n; }
+  }
   writeTournament(S);
   try { localStorage.setItem(KEY_CURRENT, S.id); } catch (e) { }
   lastSave = Date.now();
@@ -1196,17 +1200,28 @@ const newPause = () => ({ id: uid(), type: 'pause', min: S.settings.gen.breakMin
 /* =========================================================
    Rendu : onglet Joueurs
    ========================================================= */
+/* Joueurs ayant déjà joué dans un groupe (gardé en mémoire tant que la liste des tournois ne change pas) */
+let groupPidsCache = { key: '', set: new Set() };
+function groupPids(g) {
+  const idx = readIndex().filter(m => inGroup(m, g) && m.id !== S.id), key = g + '|' + idx.map(m => m.id + m.entries).join(',');
+  if (groupPidsCache.key !== key) groupPidsCache = { key, set: new Set(idx.flatMap(m => { const t = readTournament(m.id); return t ? t.entrants.map(e => e.pid) : []; })) };
+  return groupPidsCache.set;
+}
 function renderPlayers() {
   // Base de joueurs mémorisés
   const q = $('#dbSearch').value.trim().toLowerCase();
   const inIds = new Set(S.entrants.map(e => e.pid));
   $('#dbCount').textContent = DB.length;
   $('#dbDatalist').innerHTML = DB.filter(p => !inIds.has(p.id)).map(p => `<option value="${esc(p.name)}">`).join('');
-  const list = DB.filter(p => !q || p.name.toLowerCase().includes(q));
+  let list = DB.filter(p => !q || p.name.toLowerCase().includes(q)), sep = -1;
+  if (hasGroups()) {
+    const mine = groupPids(S.groupId || ''), a = list.filter(p => mine.has(p.id) || inIds.has(p.id));
+    if (a.length && a.length < list.length) { sep = a.length; list = [...a, ...list.filter(p => !(mine.has(p.id) || inIds.has(p.id)))]; }
+  }
   const ren = p => `<button class="ibtn" data-db="ren" data-id="${p.id}" title="Renommer (ou fusionner avec un doublon)">✎</button>`;
-  $('#dbList').innerHTML = list.map(p => inIds.has(p.id)
+  $('#dbList').innerHTML = list.map((p, i) => (i === sep ? `<li class="db-sep">${T('Autres joueurs', 'Other players', 'Otros jugadores')}</li>` : '') + (inIds.has(p.id)
     ? `<li class="in"><span class="nm" data-profile="${p.id}" title="Voir la fiche">${esc(p.name)}</span><span class="tag">inscrit ✓</span>${ren(p)}<button class="ibtn danger" data-db="del" data-id="${p.id}" title="Oublier ce joueur">✕</button></li>`
-    : `<li><span class="nm" data-profile="${p.id}" title="Voir la fiche">${esc(p.name)}</span><button class="ibtn go" data-db="reg" data-id="${p.id}" title="Inscrire">＋</button>${ren(p)}<button class="ibtn danger" data-db="del" data-id="${p.id}" title="Oublier ce joueur">✕</button></li>`
+    : `<li><span class="nm" data-profile="${p.id}" title="Voir la fiche">${esc(p.name)}</span><button class="ibtn go" data-db="reg" data-id="${p.id}" title="Inscrire">＋</button>${ren(p)}<button class="ibtn danger" data-db="del" data-id="${p.id}" title="Oublier ce joueur">✕</button></li>`)
   ).join('') || `<li class="empty">${DB.length ? 'Aucun résultat' : 'Aucun joueur mémorisé'}</li>`;
 
   // Inscrits
@@ -1967,6 +1982,18 @@ function openTournament(s, stayInLobby = false) {
 function plainFormat(s) { s.settings.rebuysOn = false; s.settings.addonsOn = false; s.payout.bountyMode = 'none'; return s; }
 function freshState() { return plainFormat(defaultState()); }   // déclarée en fonction : utilisée dès le chargement
 /* keepFormat : garder recaves / addon / bounty tels quels (création depuis un modèle, duplication) */
+/* Nom automatique d'un tournoi : son format (comme les modèles ITM, « Type + tapis ») et le jour en clair.
+   Il suit les changements de format tant que l'organisateur ne l'a pas renommé (s.autoName). */
+const dayLabel = (d = new Date()) => d.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'short' });
+function formatName(s) {
+  const st = s.settings, lv = s.structure.filter(x => x.type === 'level'), min = lv.length ? lv[0].min : 20;
+  const type = isFreeroll(s) ? 'Freeroll' : bountyOn(s) ? (s.payout.bountyMode === 'pko' ? 'PKO' : 'Bounty KO')
+    : st.rebuysOn ? 'Rebuy' : st.reentryOn ? 'Re-entry'
+    : min <= 10 ? 'Turbo' : st.startStack >= 15000 || min >= 30 ? 'Deepstack' : 'Freezeout';
+  const k = (st.startStack || 0) / 1000;
+  return `${type} ${Number.isInteger(k) ? k : String(Math.round(k * 10) / 10).replace('.', ',')}K`;
+}
+const autoName = s => `${formatName(s)} · ${dayLabel(new Date(s.createdAt || Date.now()))}`;
 function newTournament(from, name, extra = {}, keepFormat = false) {
   const n = defaultState();
   if (from) {
@@ -1983,45 +2010,42 @@ function newTournament(from, name, extra = {}, keepFormat = false) {
   }
   n.groupId = extra.groupId != null ? extra.groupId : currentGroupId;
   seasonTick();
-  n.seasonId = (activeSeason(readSeasons(), n.groupId) || {}).id || '';   // chaque nouveau tournoi rejoint la saison en cours de son groupe
+  n.seasonId = defaultSeasonId(n.groupId, from);
   Object.assign(n, extra);
   if (!keepFormat) plainFormat(n);
   if (freeClub()) { n.payout.freeroll = true; n.payout.bountyMode = 'none'; }
   const ss = n.seasonId && readSeasons().find(x => x.id === n.seasonId);
   if (ss && ss.nightLots && isFreeroll(n)) { n.payout.places = ss.nightLots.places; n.payout.lots = [...ss.nightLots.lots]; }   // lots habituels de la saison
-  if (name) n.name = name;
+  if (name) n.name = name; else { n.autoName = true; n.name = autoName(n); }
   openTournament(n);
 }
 
-/* Choix au moment de créer un tournoi : comme le tournoi ouvert, à partir d'un modèle, ou réglages par défaut */
+/* Fenêtre « Nouveau tournoi » : le groupe courant (modifiable), une manche par saison en cours, hors saison,
+   comme le dernier tournoi du groupe, un modèle ou les réglages par défaut */
+const liveNames = g => activeSeasons(readSeasons(), g).map(x => x.name).join(', ');
 function chooseNewTournament() {
-  if (hasGroups()) {
-    return chooseModal(T('Nouveau tournoi', 'New tournament', 'Nuevo torneo'), T('Pour quel groupe ?', 'For which group?', '¿Para qué grupo?'),
-      allGroupIds().map(g => { const a = activeSeason(readSeasons(), g); return { id: 'grp:' + g, label: `👥 ${groupName(g)}`, desc: a ? T(`Saison en cours : ${a.name}`, `Current season: ${a.name}`, `Temporada en curso: ${a.name}`) : T('Pas de saison en cours', 'No current season', 'Sin temporada en curso') }; }),
-      id => { setCurrentGroup(id.slice(4)); chooseNewTournamentInGroup(); });
-  }
-  chooseNewTournamentInGroup();
-}
-function chooseNewTournamentInGroup() {
-  const tpls = readTemplates().sort((a, b) => b.updatedAt - a.updatedAt);
-  const act = activeSeason(), todayNight = act && seasonDates(act).find(x => x.date === isoDay(new Date()) && !x.skipped && !x.t);
-  if (act && act.template && !tpls.length) return launchNight(act, todayNight);
-  if (!tpls.length) {
-    if (ghost) { newTournament(null); toast('Nouveau tournoi créé'); }
-    else { newTournament(S); toast('Nouveau tournoi créé avec les réglages du tournoi précédent'); }
-    return;
-  }
+  const g = currentGroupId, live = activeSeasons(readSeasons(), g), today = isoDay(new Date());
+  const lm = readIndex().filter(m => inGroup(m, g)).sort((x, y) => (y.createdAt || 0) - (x.createdAt || 0))[0];
+  const last = lm && (lm.id === S.id && !ghost ? S : readTournament(lm.id));
+  const ss = live.length && last ? live.find(x => x.id === defaultSeasonId(g, last)) : null;   // la saison qu'il rejoindra, quand il y a le choix
+  const sameSeason = !live.length || !last ? '' : ss ? T(` · saison « ${ss.name} »`, ` · season “${ss.name}”`, ` · temporada «${ss.name}»`) : T(' · hors saison', ' · off-season', ' · fuera de temporada');
   const opts = [
-    ...(act && act.template ? [{ id: '__season', label: `🃏 ${T('Manche type de', 'Standard round of', 'Jornada tipo de')} « ${act.name} »`, desc: tplSummary(act.template) }] : []),
-    ...(ghost ? [] : [{ id: '__same', label: 'Comme le tournoi ouvert', desc: `Reprend « ${S.name} » sans les joueurs` }]),
-    ...tpls.map(t => ({ id: t.id, label: `📋 ${t.name}`, desc: tplSummary(t.data) })),
-    { id: '__blank', label: 'Réglages par défaut', desc: 'Structure standard, sans recave ni modèle' },
+    ...(hasGroups() ? [{ id: '__grp', label: `👥 ${groupName(g)} · ${T('changer de groupe', 'change group', 'cambiar de grupo')}`, desc: T('Le tournoi compte dans les statistiques de ce groupe', 'The tournament counts in this group’s stats', 'El torneo cuenta en las estadísticas de este grupo') }] : []),
+    ...live.map(x => ({ id: 'season:' + x.id, label: `🏆 ${T('Manche de', 'Round of', 'Jornada de')} « ${x.name} »`, desc: x.template ? tplSummary(x.template) : T('Compte au classement de la saison', 'Counts for the season ranking', 'Cuenta para la clasificación de la temporada') })),
+    ...(live.length ? [{ id: '__off', label: `🎲 ${T('Tournoi hors saison', 'Off-season tournament', 'Torneo fuera de temporada')}`, desc: T('Ne compte pas au classement', 'Does not count for the ranking', 'No cuenta para la clasificación') }] : []),
+    ...(last ? [{ id: '__same', label: T('Comme le dernier tournoi', 'Same as the last tournament', 'Como el último torneo'), desc: T(`Reprend « ${last.name} » sans les joueurs`, `Reuses “${last.name}” without the players`, `Retoma «${last.name}» sin los jugadores`) + sameSeason }] : []),
+    { id: '__tpl', label: `📋 ${T('Partir d’un modèle…', 'Start from a template…', 'Partir de una plantilla…')}`, desc: T('Modèles ITM (Turbo, Deepstack, Bounty…) et vos modèles', 'ITM templates (Turbo, Deepstack, Bounty…) and yours', 'Plantillas ITM (Turbo, Deepstack, Bounty…) y las suyas') },
+    { id: '__blank', label: T('Réglages par défaut', 'Default settings', 'Ajustes por defecto'), desc: T('Structure standard, sans recave ni modèle', 'Standard structure, no rebuy, no template', 'Estructura estándar, sin recompra ni plantilla') },
   ];
-  chooseModal('Nouveau tournoi', 'À partir de quoi voulez-vous créer le tournoi ?', opts, id => {
-    if (id === '__season') return launchNight(act, todayNight);
-    if (id === '__same') { newTournament(S); toast('Nouveau tournoi créé'); }
-    else if (id === '__blank') { newTournament(null); toast('Nouveau tournoi créé avec les réglages par défaut'); }
-    else { const t = readTemplates().find(x => x.id === id); if (t) startFromTemplate(t); }
+  chooseModal(T('Nouveau tournoi', 'New tournament', 'Nuevo torneo'), T('À partir de quoi voulez-vous créer le tournoi ?', 'What should the tournament start from?', '¿A partir de qué quiere crear el torneo?'), opts, id => {
+    if (id === '__grp') return chooseModal(T('Nouveau tournoi', 'New tournament', 'Nuevo torneo'), T('Pour quel groupe ?', 'For which group?', '¿Para qué grupo?'),
+      allGroupIds().map(x => { const n = liveNames(x); return { id: 'grp:' + x, label: `👥 ${groupName(x)}`, desc: n ? T(`En cours : ${n}`, `Current: ${n}`, `En curso: ${n}`) : T('Pas de saison en cours', 'No current season', 'Sin temporada en curso') }; }),
+      r => { setCurrentGroup(r.slice(4)); chooseNewTournament(); });
+    if (id.startsWith('season:')) { const x = live.find(y => 'season:' + y.id === id); return launchNight(x, seasonDates(x).find(d => d.date === today && !d.skipped && !d.t)); }
+    if (id === '__tpl') return showTab('templates');
+    const off = id === '__off' ? { seasonId: '' } : {};   // hors saison : on retire la saison que newTournament met d'office
+    if (id === '__blank') { newTournament(null, '', off); toast(T('Nouveau tournoi créé avec les réglages par défaut', 'New tournament created with default settings', 'Nuevo torneo creado con los ajustes por defecto')); }
+    else { newTournament(last || null, '', off); toast(id === '__off' ? T('Tournoi hors saison créé', 'Off-season tournament created', 'Torneo fuera de temporada creado') : T('Nouveau tournoi créé', 'New tournament created', 'Nuevo torneo creado')); }
   });
 }
 function chooseModal(title, sub, options, cb) {
@@ -2066,7 +2090,7 @@ function tplSummary(d) {
   return parts.join(' · ');
 }
 function startFromTemplate(t) {
-  newTournament({ ...t.data, templateId: t.id }, `${t.name} — ${new Date().toLocaleDateString('fr-FR')}`, {}, true);
+  newTournament({ ...t.data, templateId: t.id }, `${t.name} · ${dayLabel()}`, {}, true);
   toast(`Nouveau tournoi créé à partir du modèle « ${t.name} »`);
 }
 async function applyTemplateHere(t) {
@@ -2191,7 +2215,7 @@ function renderBuiltinTemplates() {
    fin des inscriptions, frais (rake). Le tournoi créé s'ouvre sur Joueurs & tables, pour inscrire les joueurs. */
 function tplDefaults(t) {
   const d = t.data, st = d.settings, py = d.payout;
-  return { name: `${t.name} — ${new Date().toLocaleDateString(LOCALE)}`, players: (t.spec && t.spec.players) || (st.assist && st.assist.players) || 8, hours: (t.spec && t.spec.hours) || 4,
+  return { name: `${t.name} · ${dayLabel()}`, players: (t.spec && t.spec.players) || (st.assist && st.assist.players) || 8, hours: (t.spec && t.spec.hours) || 4,
     buyin: py.buyin || 0, ko: py.bountyMode && py.bountyMode !== 'none', bounty: py.bounty || 5, rebuy: !!st.rebuysOn, rebuyChips: st.rebuyChips || st.startStack,
     rebuyUntil: st.rebuyUntil || 0, addon: !!st.addonsOn, addonChips: st.addonChips || st.startStack, antes: !!st.antes, anteFrom: st.anteFrom || 5,
     regUntil: st.regUntil || 0, fee: py.fee || 0 };
@@ -2471,12 +2495,11 @@ function importData(obj) {
 }
 
 /* Accueil : bienvenue (première visite) ou « Reprendre » + Nouveau tournoi + podium de la saison */
-/* Accueil : une carte « prochaine manche » par groupe qui a une saison en cours avec un calendrier */
+/* Accueil : une carte « prochaine manche » par saison en cours qui a un calendrier */
 function homeNights(res) {
   let night = '';
   const allS = readSeasons();
-  allGroupIds().forEach(g => {
-    const actS = activeSeason(allS, g); if (!actS) return;
+  allGroupIds().forEach(g => activeSeasons(allS, g).forEach(actS => {
     const nx = nextNight(actS), pl = seasonPrizes(actS).planned, time = (actS.schedule || {}).time;
     if (nx && !(res && nx.t && nx.t.id === res.id)) {
       const isToday = nx.date === isoDay(new Date());
@@ -2484,9 +2507,9 @@ function homeNights(res) {
       <div class="home-kicker">🃏 ${hasGroups() ? esc(groupName(g)) + ' · ' : ''}${esc(actS.name)} · ${T('Manche', 'Round', 'Jornada')} ${nx.n}${pl ? ' / ' + pl : ''}</div>
       <h3>${isToday ? T('Aujourd’hui', 'Today', 'Hoy') : esc(cap(fmtDay(nx.date)))}${time ? ' · ' + esc(time.replace(/^0/, '').replace(':00', ' h').replace(':', ' h ')) : ''}</h3>
       <div class="home-meta">${nx.t ? T('Tournoi déjà créé : il attend les joueurs', 'Tournament already created: waiting for players', 'Torneo ya creado: esperando jugadores') : actS.template ? esc(tplSummary(actS.template)) : T('Format du dernier tournoi (pas encore de manche type)', 'Format of the last tournament (no standard round yet)', 'Formato del último torneo (aún sin jornada tipo)')}</div>
-      <button class="btn primary home-cta" data-home="night" data-group="${g}">▶ ${nx.t ? T('Ouvrir la manche', 'Open the round', 'Abrir la jornada') : T('Lancer la manche', 'Start the round', 'Iniciar la jornada')}</button></div>`;
+      <button class="btn primary home-cta" data-home="night" data-season="${actS.id}">▶ ${nx.t ? T('Ouvrir la manche', 'Open the round', 'Abrir la jornada') : T('Lancer la manche', 'Start the round', 'Iniciar la jornada')}</button></div>`;
     }
-  });
+  }));
   return night;
 }
 function renderHome() {
@@ -2541,16 +2564,15 @@ function renderHome() {
       <div class="home-meta">${res.status === 'live' ? `${res.onBreak ? 'Pause' : 'Niveau ' + res.level} · ${res.active} en jeu sur ${res.entries}` : `${res.entries} joueur${res.entries > 1 ? 's' : ''} inscrit${res.entries > 1 ? 's' : ''}`}${res.freeroll || freeClub() ? ' · 🎁 Freeroll' : ' · ' + fmtMoney(Math.round((res.pool || 0) * 100))}</div>
       <button class="btn primary home-cta" data-home="resume" data-id="${res.id}">▶ Reprendre</button></div>` : '';
   const night = homeNights(res);
-  // Podium de la saison en cours
-  let podium = '';
-  const seasons = readSeasons(), season = seasons.find(s => s.id === currentSeasonId) || seasons[0];
-  if (season) {
+  // Podium de chaque saison en cours (à défaut, de la dernière saison)
+  const seasons = readSeasons(), lives = allGroupIds().flatMap(g => activeSeasons(seasons, g));
+  const podium = (lives.length ? lives : [seasons.find(s => s.id === currentSeasonId) || seasons[0]].filter(Boolean)).map(season => {
     const top = seasonStandings(season).list.slice(0, 3);
-    if (top.length) podium = `<div class="home-card home-season">
-      <div class="home-kicker">🏆 ${esc(season.name)}${season.closed ? ' · ' + T('terminée', 'ended', 'terminada') : ''}</div>
+    return !top.length ? '' : `<div class="home-card home-season">
+      <div class="home-kicker">🏆 ${hasGroups() ? esc(groupName(season.groupId || '')) + ' · ' : ''}${esc(season.name)}${season.closed ? ' · ' + T('terminée', 'ended', 'terminada') : ''}</div>
       ${top.map((p, i) => `<div class="home-pod"><span>${['🥇', '🥈', '🥉'][i]}</span><b data-profile="${esc(p.key)}" data-season="${season.id}">${esc(p.name)}</b><em>${p.points} pts</em></div>`).join('')}
       <button class="btn small-btn" data-home="season" data-id="${season.id}">Voir le classement</button></div>`;
-  }
+  }).join('');
   el.innerHTML = `<div class="home-row">${resume}${night}
     <div class="home-card home-new">
       <div class="home-kicker">Nouvelle partie</div>
@@ -2586,17 +2608,22 @@ function renderHomeClub(all) {
 }
 
 /* Club : liste des joueurs enregistrés avec leur bilan */
+let clubPlayerGroup = 'all';   // filtre de la page Joueurs quand il y a des groupes
 function renderClubPlayers() {
   const el = $('#clubPlayers'); if (!el) return;
   const q = $('#clubPlayerSearch').value.trim().toLowerCase();
   const list = allTournaments();
-  const rows = DB.filter(p => !q || p.name.toLowerCase().includes(q)).map(p => ({ p, st: playerStats(p.id, '', list) }))
+  if (!hasGroups() || (clubPlayerGroup !== 'all' && !allGroupIds().includes(clubPlayerGroup))) clubPlayerGroup = 'all';
+  const fg = clubPlayerGroup, chips = hasGroups() ? `<div class="group-chips">${[['all', T('Tous', 'All', 'Todos')], ...allGroupIds().map(g => [g, '👥 ' + groupName(g)])]
+    .map(([g, l]) => `<button type="button" class="gchip ${g === fg ? 'on' : ''}" data-cpg="${g}">${esc(l)}</button>`).join('')}</div>` : '';
+  const rows = DB.filter(p => !q || p.name.toLowerCase().includes(q)).map(p => ({ p, st: playerStats(p.id, fg === 'all' ? '' : 'g:' + fg, list) }))
+    .filter(r => fg === 'all' || r.st.played || r.st.live)
     .sort((a, b) => b.st.played - a.st.played || b.st.wins - a.st.wins || a.p.name.localeCompare(b.p.name, 'fr'));
   if (!rows.length) {
-    el.innerHTML = `<div class="lobby-empty">${DB.length ? 'Aucun joueur ne correspond à la recherche.' : 'Aucun joueur enregistré pour l\'instant.<br>Les joueurs sont ajoutés quand vous les inscrivez dans un tournoi.'}</div>`;
+    el.innerHTML = chips + `<div class="lobby-empty">${fg !== 'all' && !q ? T('Aucun joueur n’a encore joué dans ce groupe.', 'No player has played in this group yet.', 'Ningún jugador ha jugado aún en este grupo.') : DB.length ? 'Aucun joueur ne correspond à la recherche.' : 'Aucun joueur enregistré pour l\'instant.<br>Les joueurs sont ajoutés quand vous les inscrivez dans un tournoi.'}</div>`;
     return;
   }
-  el.innerHTML = `<div class="table-wrap"><table class="grid club-players"><thead><tr>
+  el.innerHTML = chips + `<div class="table-wrap"><table class="grid club-players"><thead><tr>
       <th>Joueur</th><th class="right">Tournois</th><th class="right">🏆</th><th class="right">${freeClub() ? T('Récompensé', 'Prize', 'Premiado') : 'Payé'}</th><th class="right">Place moy.</th>${freeClub() ? '' : '<th class="right">Bilan</th>'}<th class="right">KO</th><th class="right"></th></tr></thead><tbody>
     ${rows.map(({ p, st }) => {
       const net = st.won - st.spent;
@@ -2987,11 +3014,26 @@ const allGroupIds = () => ['', ...readGroups().map(x => x.id)];
 const inGroup = (x, g) => (x.groupId || '') === (g || '');
 let currentGroupId = (() => { try { const g = localStorage.getItem('chipclock.group.current') || ''; return g && !readGroups().some(x => x.id === g) ? '' : g; } catch (e) { return ''; } })();
 function setCurrentGroup(g) { currentGroupId = g || ''; try { localStorage.setItem('chipclock.group.current', currentGroupId); } catch (e) { } }
-function activeSeason(list = readSeasons(), g = currentGroupId) { return list.filter(x => !x.closed && !x.upcoming && inGroup(x, g)).sort((a, b) => b.createdAt - a.createdAt)[0] || null; }
+/* Un groupe peut avoir plusieurs saisons en cours en même temps (ex. un bar : turbo du mardi et deepstack du samedi) */
+function activeSeasons(list = readSeasons(), g = currentGroupId) { return list.filter(x => !x.closed && !x.upcoming && inGroup(x, g)).sort((a, b) => b.createdAt - a.createdAt); }
+function activeSeason(list = readSeasons(), g = currentGroupId) { return activeSeasons(list, g)[0] || null; }
+/* La saison qu'une saison à venir remplace : celle notée à sa création (follows, vide = en parallèle),
+   ou pour les données d'avant, la seule saison en cours du groupe */
+function predecessorOf(x, list) {
+  if ('follows' in x) return list.find(y => y.id === x.follows && !y.closed && !y.upcoming) || null;
+  const l = activeSeasons(list, x.groupId || ''); return l.length === 1 ? l[0] : null;
+}
+/* Saison d'office d'un nouveau tournoi : la seule saison en cours du groupe ; s'il y en a plusieurs, celle du tournoi
+   de départ si elle est en cours, sinon aucune (l'organisateur choisit la manche dans la fenêtre « Nouveau tournoi ») */
+function defaultSeasonId(g, from) {
+  const l = activeSeasons(readSeasons(), g);
+  if (l.length === 1) return l[0].id;
+  return from && l.some(x => x.id === from.seasonId) ? from.seasonId : '';
+}
 const seasonLabel = x => x.name + (x.closed ? T(' (terminée)', ' (ended)', ' (terminada)') : x.upcoming ? T(' (à venir)', ' (upcoming)', ' (próxima)') : '');
 /* Saisons qui se terminent et commencent toutes seules :
    - une saison se termine quand tous ses tournois prévus sont joués (sauf si l'organisateur l'a rouverte ensuite : keepOpen) ;
-   - une saison « à venir » démarre le jour de sa première manche, et la saison en cours de son groupe se termine alors. */
+   - une saison « à venir » démarre le jour de sa première manche, et la saison qu'elle remplace se termine alors. */
 function seasonTick(announce = true) {
   if (DISPLAY) return;
   const list = readSeasons(); if (!list.length) return;
@@ -3012,7 +3054,7 @@ function seasonTick(announce = true) {
   list.filter(x => x.upcoming && !x.closed && validDay((x.schedule || {}).start) && x.schedule.start <= today)
     .sort((a, b) => a.schedule.start.localeCompare(b.schedule.start))
     .forEach(x => {
-      list.forEach(y => { if (y !== x && !y.closed && !y.upcoming && inGroup(y, x.groupId)) end(y); });
+      const pr = predecessorOf(x, list); if (pr) end(pr);
       x.upcoming = false; x.createdAt = Math.max(...list.map(y => y.createdAt)) + 1; changed = true;
       msgs.push(T(`🃏 « ${x.name} » commence : les nouveaux tournois la rejoignent`, `🃏 “${x.name}” begins: new tournaments join it`, `🃏 «${x.name}» empieza: los nuevos torneos se añaden a ella`));
     });
@@ -3020,13 +3062,13 @@ function seasonTick(announce = true) {
   writeSeasons(list);
   if (announce) msgs.forEach((m, i) => setTimeout(() => toast(m), i * 3500));
 }
-/* Démarre tout de suite une saison à venir (la saison en cours de son groupe se termine) */
+/* Démarre tout de suite une saison à venir (la saison qu'elle remplace se termine) */
 async function startSeasonNow(id) {
   const list = readSeasons(), x = list.find(y => y.id === id); if (!x) return;
-  const prev = activeSeason(list, x.groupId || '');
+  const prev = predecessorOf(x, list);
   if (!await askConfirm(prev ? T(`Démarrer « ${x.name} » maintenant ?\n\n« ${prev.name} » sera terminée (vous pourrez la rouvrir).`, `Start “${x.name}” now?\n\n“${prev.name}” will be ended (you can reopen it).`, `¿Empezar «${x.name}» ahora?\n\n«${prev.name}» se terminará (podrás reabrirla).`)
     : T(`Démarrer « ${x.name} » maintenant ?`, `Start “${x.name}” now?`, `¿Empezar «${x.name}» ahora?`))) return;
-  list.forEach(y => { if (y !== x && !y.closed && !y.upcoming && inGroup(y, x.groupId)) { y.closed = true; y.endedAt = Date.now(); } });
+  if (prev) { prev.closed = true; prev.endedAt = Date.now(); }
   x.upcoming = false; x.createdAt = Math.max(...list.map(y => y.createdAt)) + 1;
   writeSeasons(list); renderSeason(); renderTournamentSeason();
   toast(T(`🃏 « ${x.name} » a démarré : les nouveaux tournois la rejoignent`, `🃏 “${x.name}” has started: new tournaments join it`, `🃏 «${x.name}» ha empezado: los nuevos torneos se añaden a ella`));
@@ -3084,7 +3126,8 @@ function nextNight(season) {
 /* Crée (ou rouvre) le tournoi d'une manche de la saison, avec la manche type */
 function launchNight(season, entry) {
   if (entry && entry.t) { const s = entry.t.id === S.id && !ghost ? S : readTournament(entry.t.id); if (s) return openTournament(s); }
-  const name = entry ? `${T('Manche', 'Round', 'Jornada')} ${entry.n} · ${fmtDay(entry.date, false)}` : `${season.name} · ${new Date().toLocaleDateString(LOCALE)}`;
+  const name = entry ? `${T('Manche', 'Round', 'Jornada')} ${entry.n} · ${fmtDay(entry.date, false)}`
+    : `${T('Manche', 'Round', 'Jornada')} ${readIndex().filter(m => m.seasonId === season.id).length + 1} · ${dayLabel()}`;
   const extra = { seasonId: season.id, seasonDate: entry ? entry.date : '', groupId: season.groupId || '' };
   if (season.template) newTournament(clone(season.template), name, extra, true);
   else newTournament(ghost ? null : S, name, extra);
@@ -3280,7 +3323,7 @@ function renderSeasonList() {
       + (fg ? `<button type="button" class="btn small-btn ghost" data-grp="del" title="${esc(T('Supprimer ce groupe', 'Delete this group', 'Eliminar este grupo'))}">🗑</button>` : '') : '')
     + `<button type="button" class="btn small-btn ghost" data-grp="new">＋ ${T('Groupe', 'Group', 'Grupo')}</button>` : '';
   const all = readSeasons(), seasons = all.filter(inF);
-  const rankOf = s => { const a = activeSeason(all, s.groupId || ''); return a && a.id === s.id ? 0 : s.upcoming && !s.closed ? 1 : s.closed ? 3 : 2; };
+  const rankOf = s => s.closed ? 3 : s.upcoming ? 1 : 0;
   seasons.sort((a, b) => rankOf(a) - rankOf(b) || b.createdAt - a.createdAt);
   const today = isoDay(new Date());
   const card = s => {
@@ -3399,7 +3442,6 @@ function renderSeason() {
   const seasons = readSeasons().filter(x => inGroup(x, currentGroupId));
   const season = seasons.find(s => s.id === currentSeasonId) || virtualSeason(currentSeasonId);
   if (!season) { seasonOpen = false; return renderSeason(); }
-  const act = activeSeason(seasons);
   $('#virtualNote').hidden = !season.virtual;
   // Configuration et tournois : derrière deux boutons (un second clic revient au classement). Les vues « année » et « depuis toujours » n'ont que le classement.
   if (season.virtual) seasonView = 'rank';
@@ -3408,7 +3450,7 @@ function renderSeason() {
   $('#seasonSubtabs [data-sv="settings"]').textContent = seasonView === 'settings' ? T('✓ Fermer la configuration', '✓ Close settings', '✓ Cerrar configuración') : T('🛠 Configurer la saison', '🛠 Configure the season', '🛠 Configurar la temporada');
   $$('#tab-saison .sv-pane').forEach(el => { el.hidden = el.dataset.pane !== seasonView; });
   const sc = { ...defaultScoring(), ...season.scoring };
-  const isAct = act && act.id === season.id;
+  const isAct = !season.virtual && !season.closed && !season.upcoming;
   $('#seasonState').innerHTML = season.closed
     ? `<span class="ss-badge closed">🏁 ${T('Saison terminée', 'Season ended', 'Temporada terminada')}</span><span class="muted">${T('Elle n’accepte plus de tournois.', 'It no longer accepts tournaments.', 'Ya no acepta torneos.')}</span>`
     : isAct ? `<span class="ss-badge live">● ${T('Saison en cours', 'Current season', 'Temporada en curso')}</span><span class="muted">${T('Les nouveaux tournois y sont ajoutés automatiquement.', 'New tournaments are added to it automatically.', 'Los torneos nuevos se añaden automáticamente.')}${seasonPrizes(season).planned ? ' ' + T('Elle se termine toute seule après le dernier tournoi prévu.', 'It ends by itself after the last planned tournament.', 'Termina sola tras el último torneo previsto.') : ''}</span>`
@@ -3573,6 +3615,7 @@ function seasonWizard() {
         <p class="wz-err" data-err hidden></p>
         ${prev ? `<div class="choice-list wz-when">
           <button type="button" class="btn choice ${w.when === 'later' ? 'on' : ''}" data-wwhen="later"><b>${w.when === 'later' ? '✓ ' : ''}${T('La préparer pour plus tard', 'Prepare it for later', 'Prepararla para más tarde')}</b><small>${T(`« ${esc(prev.name)} » continue jusqu’au bout. La nouvelle saison démarrera toute seule le jour de sa première manche.`, `“${esc(prev.name)}” carries on to the end. The new season will start by itself on its first round.`, `«${esc(prev.name)}» sigue hasta el final. La nueva temporada empezará sola el día de su primera jornada.`)}</small></button>
+          <button type="button" class="btn choice ${w.when === 'parallel' ? 'on' : ''}" data-wwhen="parallel"><b>${w.when === 'parallel' ? '✓ ' : ''}${T('En même temps', 'At the same time', 'Al mismo tiempo')}</b><small>${T(`« ${esc(prev.name)} » continue aussi : par exemple un tournoi turbo le mardi et un deepstack le samedi, chacun avec son classement.`, `“${esc(prev.name)}” carries on too: for example a turbo on Tuesdays and a deepstack on Saturdays, each with its own ranking.`, `«${esc(prev.name)}» también sigue: por ejemplo un turbo los martes y un deepstack los sábados, cada uno con su clasificación.`)}</small></button>
           <button type="button" class="btn choice ${w.when === 'now' ? 'on' : ''}" data-wwhen="now"><b>${w.when === 'now' ? '✓ ' : ''}${T('La démarrer maintenant', 'Start it now', 'Empezarla ahora')}</b><small>${T(`« ${esc(prev.name)} » se termine aujourd’hui (vous pourrez la rouvrir).`, `“${esc(prev.name)}” ends today (you can reopen it).`, `«${esc(prev.name)}» termina hoy (podrás reabrirla).`)}</small></button>
         </div>` : ''}
         <p class="help">${T('Les tournois créés ensuite rejoindront automatiquement cette saison.', 'Tournaments created afterwards will join this season automatically.', 'Los torneos creados después se añadirán automáticamente a esta temporada.')}</p>`;
@@ -3616,7 +3659,7 @@ function seasonWizard() {
         <button class="btn primary" data-wnext>${step < STEPS.length - 1 ? T('Suivant', 'Next', 'Siguiente') + ' →' : '✓ ' + T('Créer la saison', 'Create the season', 'Crear la temporada')}</button></div></div>`;
     const wd = ov.querySelector('[data-w="weekday"]'); if (wd) wd.value = w.weekday === '' ? '' : String(w.weekday);
     drawCal();
-    const f = ov.querySelector('input[data-w]'); if (f && step !== 2) f.focus();
+    const f = ov.querySelector('input[data-w]'); if (f && step !== 2) { f.focus(); if (step === 0) f.select(); }
   };
   const collect = () => ov.querySelectorAll('[data-w]').forEach(el => { w[el.dataset.w] = el.value; });
   // Calendrier de l'étape 2 : les manches de la nouvelle saison et celles des autres saisons du groupe
@@ -3640,7 +3683,7 @@ function seasonWizard() {
   const finish = () => {
     const list = readSeasons(), g = w.groupId || '', later = w.when === 'later' && !!prevOf();
     const prev = prevOf();
-    if (!later) list.forEach(x => { if (inGroup(x, g) && !x.closed && !x.upcoming) { x.closed = true; x.endedAt = Date.now(); } });
+    if (w.when === 'now' && prev) { const p = list.find(x => x.id === prev.id); p.closed = true; p.endedAt = Date.now(); }
     const n = v => Math.max(0, Math.round(num(v)));
     const places = Math.min(10, n(w.places));
     const s = { id: uid(), name: w.name.trim().slice(0, 60), createdAt: Date.now(), groupId: g,
@@ -3648,7 +3691,7 @@ function seasonWizard() {
       prizes: { planned: Math.min(100, n(w.planned)), places, lots: w.lots.slice(0, places).map(v => String(v || '').trim()) } };
     if (w.weekday !== '') s.schedule = { weekday: +w.weekday, time: w.time || '', start: w.start, skipped: [] };
     if (later) {
-      s.upcoming = true;
+      s.upcoming = true; s.follows = prev.id;   // elle remplacera cette saison-là, et seulement elle
       if (!s.schedule) s.schedule = { weekday: null, time: w.time || '', start: w.start, skipped: [] };
       // même format et mêmes lots de manche que la saison en cours (modifiables dans la configuration)
       if (prev.template) { s.template = clone(prev.template); if (prev.templateId) s.templateId = prev.templateId; }
@@ -3678,7 +3721,7 @@ function seasonWizard() {
       const er = ov.querySelector('[data-err]'); if (er) er.hidden = true;
       return drawCal();
     }
-    const wh = e.target.closest('[data-wwhen]'); if (wh) { collect(); w.when = wh.dataset.wwhen; if (w.when === 'later' && prevOf() && w.start <= isoDay(new Date())) w.start = afterPrev(prevOf()); if (w.when === 'now') w.start = isoDay(new Date()); render(); }
+    const wh = e.target.closest('[data-wwhen]'); if (wh) { collect(); w.when = wh.dataset.wwhen; if (w.when === 'later' && prevOf() && w.start <= isoDay(new Date())) w.start = afterPrev(prevOf()); if (w.when !== 'later') w.start = isoDay(new Date()); if (w.when === 'parallel') w.weekday = ''; render(); }
   });
   ov.addEventListener('input', e => {
     if (e.target.dataset.wlot !== undefined) w.lots[+e.target.dataset.wlot] = e.target.value;
@@ -3715,6 +3758,7 @@ async function groupAction(act) {
     writeSeasons(readSeasons().map(x => inGroup(x, g.id) ? { ...x, groupId: '' } : x));
     readIndex().filter(m => inGroup(m, g.id)).forEach(m => { const t = m.id === S.id ? S : readTournament(m.id); if (t) { t.groupId = ''; if (t === S) save(); else writeTournament(t); } });
     writeGroups(gs.filter(x => x.id !== g.id)); setCurrentGroup(''); setListGroup('all'); currentSeasonId = '';
+    toast(T(`Groupe « ${g.name} » supprimé : ses saisons et ses tournois sont maintenant dans « ${mainGroupName()} »`, `Group “${g.name}” deleted: its seasons and tournaments are now in “${mainGroupName()}”`, `Grupo «${g.name}» eliminado: sus temporadas y torneos están ahora en «${mainGroupName()}»`));
   }
   renderSeason(); renderTournamentSeason();
 }
@@ -3751,14 +3795,9 @@ function bindSeasonEvents() {
     const list = readSeasons(), s = list.find(x => x.id === currentSeasonId); if (!s) return;
     if (s.upcoming && !s.closed) return startSeasonNow(s.id);
     if (s.closed) {
-      const other = activeSeason(list, s.groupId || '');
-      if (other && !await askConfirm(T(`Rouvrir « ${s.name} » ?\n\nLa saison « ${other.name} » en cours sera terminée : une seule saison à la fois.`,
-        `Reopen “${s.name}”?\n\nThe current season “${other.name}” will be ended: one season at a time.`,
-        `¿Reabrir «${s.name}»?\n\nLa temporada «${other.name}» en curso se terminará: una temporada a la vez.`))) return;
-      list.forEach(x => { if (inGroup(x, s.groupId) && !x.upcoming) x.closed = true; });
       s.keepOpen = true;   // rouverte à la main : elle ne se termine plus toute seule après le dernier tournoi prévu
-      s.closed = false; s.createdAt = Math.max(...list.map(x => x.createdAt)) + 1;   // redevient la plus récente, donc la saison en cours
-      toast(T(`Saison « ${s.name} » rouverte : elle redevient la saison en cours`, `Season “${s.name}” reopened: it is the current season again`, `Temporada «${s.name}» reabierta: vuelve a ser la temporada en curso`));
+      s.closed = false; s.createdAt = Math.max(...list.map(x => x.createdAt)) + 1;
+      toast(T(`Saison « ${s.name} » rouverte`, `Season “${s.name}” reopened`, `Temporada «${s.name}» reabierta`));
     } else {
       if (!await askConfirm(T(`Terminer la saison « ${s.name} » ?\n\nLe classement est figé et les nouveaux tournois ne la rejoindront plus. Vous pourrez la rouvrir.`,
         `End the season “${s.name}”?\n\nThe standings are frozen and new tournaments will no longer join it. You can reopen it.`,
@@ -3807,10 +3846,14 @@ function bindSeasonEvents() {
     if (t.dataset.nlot === undefined) return;
     updateSeason(x => { const nl = x.nightLots || { places: 0, lots: [] }; nl.lots[+t.dataset.nlot] = t.value.trim().slice(0, 80); x.nightLots = nl; });
   });
-  $('#tGroupSel').addEventListener('change', e => {
+  $('#tGroupSel').addEventListener('change', async e => {
+    const g = e.target.value;
+    if (metaOf(S).status !== 'new' && !await askConfirm(T(`Déplacer ce tournoi dans le groupe « ${groupName(g)} » ?\n\nSes résultats quittent les statistiques du groupe « ${groupName(S.groupId)} »${S.seasonId ? ' et le classement de sa saison' : ''}.`,
+      `Move this tournament to the group “${groupName(g)}”?\n\nIts results leave the stats of the group “${groupName(S.groupId)}”${S.seasonId ? ' and its season ranking' : ''}.`,
+      `¿Mover este torneo al grupo «${groupName(g)}»?\n\nSus resultados salen de las estadísticas del grupo «${groupName(S.groupId)}»${S.seasonId ? ' y de la clasificación de su temporada' : ''}.`))) { e.target.value = S.groupId || ''; return; }
     setTimeout(renderFormatSummary, 0);
     checkpoint(T('Groupe du tournoi', 'Tournament group', 'Grupo del torneo'));
-    S.groupId = e.target.value; S.seasonId = (activeSeason(readSeasons(), S.groupId) || {}).id || ''; save(); renderTournamentSeason();
+    S.groupId = g; S.seasonId = defaultSeasonId(g, null); save(); renderTournamentSeason();
     toast(T(`Ce tournoi fait partie du groupe « ${groupName(S.groupId)} »`, `This tournament belongs to the group “${groupName(S.groupId)}”`, `Este torneo pertenece al grupo «${groupName(S.groupId)}»`));
   });
   $('#tSeasonSel').addEventListener('change', e => {
@@ -4125,6 +4168,7 @@ function bindEvents() {
       if (S.payout.addonCost === old) S.payout.addonCost = v;
       setTimeout(populateBinds, 0);
     }
+    if (path === 'name') S.autoName = false;   // renommé à la main : le nom ne suit plus le format
     setPath(path, v);
     if (path === 'settings.rebuyUntil' || path === 'settings.regUntil') { renderPlayers(); renderClock(); regPrev = regMsLeft(); }
     if (path === 'settings.antes' || path === 'settings.anteFrom') {
@@ -4242,6 +4286,7 @@ function bindEvents() {
   $('#brandLink').addEventListener('click', e => { e.preventDefault(); save(); showTab('home'); });
   $('#clubPlayerSearch').addEventListener('input', renderClubPlayers);
   $('#clubPlayers').addEventListener('click', async e => {
+    const gc = e.target.closest('[data-cpg]'); if (gc) { clubPlayerGroup = gc.dataset.cpg; return renderClubPlayers(); }
     const b = e.target.closest('[data-cp]'); if (!b) return;
     const p = DB.find(x => x.id === b.dataset.id); if (!p) return;
     if (b.dataset.cp === 'ren') renamePlayer(p);
@@ -4251,7 +4296,7 @@ function bindEvents() {
   $('#tab-home').addEventListener('click', e => {
     const b = e.target.closest('[data-home]'); if (!b) return;
     if (b.dataset.home === 'new') chooseNewTournament();
-    if (b.dataset.home === 'night') { const g = b.dataset.group || ''; const a = activeSeason(readSeasons(), g); if (a) { setCurrentGroup(g); launchNight(a, nextNight(a)); } }
+    if (b.dataset.home === 'night') { const a = readSeasons().find(x => x.id === b.dataset.season && !x.closed && !x.upcoming); if (a) { setCurrentGroup(a.groupId || ''); launchNight(a, nextNight(a)); } }
     if (b.dataset.home === 'season') openSeasonPage(b.dataset.id);
     if (b.dataset.home === 'all') showTab('lobby');
     if (b.dataset.home === 'import') { e.preventDefault(); $('#importFile').click(); }
