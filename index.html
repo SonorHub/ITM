@@ -17,7 +17,7 @@
 try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.documentElement.dataset.theme = 'emerald'; } catch (e) {}</script>
 <link rel="stylesheet" href="fonts/fonts.css">
 <!-- ?v= : numéro de version, à augmenter à chaque modification pour que les navigateurs rechargent les fichiers -->
-<link rel="stylesheet" href="styles.css?v=115">
+<link rel="stylesheet" href="styles.css?v=119">
 <meta http-equiv="Cache-Control" content="no-cache">
 </head>
 <body>
@@ -237,8 +237,8 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
             <div class="fmt-row freeroll-row">
               <label class="fmt-switch"><input type="checkbox" data-bind="payout.freeroll"><span></span></label>
               <div class="fmt-name"><b>Freeroll</b><small>tournoi gratuit, avec des lots (bars, associations)</small></div>
-              <div class="fmt-fields freeroll-only"><span class="help">Pas d'argent en jeu : les lots se saisissent dans l'onglet <b>Payout</b>.</span></div>
             </div>
+            <p class="help freeroll-only">Pas d'argent en jeu : les lots se saisissent dans l'onglet <b>Payout</b>.</p>
             <div class="fmt-row">
               <span class="fmt-ico">♠</span>
               <div class="fmt-name"><b>Entrée</b></div>
@@ -257,7 +257,14 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
           </div>
 
           <div class="fmt-card">
-            <h4>🔁 Recaves et addon</h4>
+            <h4>🔁 Recaves, re-entry et addon</h4>
+            <div class="fmt-row reentry-row">
+              <label class="fmt-switch"><input type="checkbox" data-bind="settings.reentryOn"><span></span></label>
+              <div class="fmt-name"><b>Re-entry</b><small>un joueur éliminé peut se réinscrire (nouveau buy-in) jusqu'à la fin des inscriptions</small></div>
+              <div class="fmt-fields reentry-only">
+                <label title="0 = sans limite">Maximum par joueur<input type="number" min="0" step="1" data-bind="settings.reentryMax"></label>
+              </div>
+            </div>
             <div class="fmt-row rebuy-row">
               <label class="fmt-switch"><input type="checkbox" data-bind="settings.rebuysOn"><span></span></label>
               <div class="fmt-name"><b>Recaves</b></div>
@@ -273,6 +280,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
                 <label title="Dernier niveau où l'on peut recaver (la pause qui suit est comprise)">Jusqu'au niveau<input type="number" min="0" step="1" data-bind="settings.rebuyUntil"></label>
               </div>
             </div>
+            <p class="help rebuy-reentry-only">Recaves et re-entry sont rarement combinées : vérifiez que c'est voulu.</p>
             <div class="fmt-row addon-row">
               <label class="fmt-switch"><input type="checkbox" data-bind="settings.addonsOn"><span></span></label>
               <div class="fmt-name"><b>Addon</b></div>
@@ -729,6 +737,6 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
 <button class="tv-full" id="tvFull" title="Plein écran">⛶ Plein écran</button>
 <div class="fs-hint">Bougez la souris pour afficher le menu · Échap pour quitter le plein écran</div>
 <div id="toast" class="toast"></div>
-<script src="app.js?v=93"></script>
+<script src="app.js?v=100"></script>
 </body>
 </html>
