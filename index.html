@@ -17,7 +17,7 @@
 try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.documentElement.dataset.theme = 'emerald'; } catch (e) {}</script>
 <link rel="stylesheet" href="fonts/fonts.css">
 <!-- ?v= : numéro de version, à augmenter à chaque modification pour que les navigateurs rechargent les fichiers -->
-<link rel="stylesheet" href="styles.css?v=119">
+<link rel="stylesheet" href="styles.css?v=121">
 <meta http-equiv="Cache-Control" content="no-cache">
 </head>
 <body>
@@ -416,18 +416,15 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
           <button class="btn primary" type="submit">Inscrire</button>
         </form>
         <datalist id="dbDatalist"></datalist>
+        <div class="form reg-max">
+          <label title="Laissez vide (ou 0) pour ne pas limiter les inscriptions. Ne vaut que pour ce tournoi.">Max joueurs<input type="number" min="0" placeholder="sans limite" data-bind="table.maxPlayers"></label>
+        </div>
 
         <h3>Joueurs enregistrés <span id="dbCount" class="pill"></span></h3>
         <input id="dbSearch" class="search" placeholder="Rechercher…">
         <ul id="dbList" class="dblist"></ul>
         <p class="help">Chaque nouveau joueur est mémorisé pour les prochains tournois. Cliquez sur ＋ pour l'inscrire, sur ✎ pour corriger un nom ou fusionner deux doublons.</p>
 
-        <h3>Tables</h3>
-        <div class="form">
-          <label title="Laissez vide (ou 0) pour ne pas limiter les inscriptions">Max joueurs<input type="number" min="0" placeholder="sans limite" data-bind="table.maxPlayers"></label>
-          <label>Joueurs par table<input type="number" min="2" max="12" data-bind="table.perTable"></label>
-          <label>Joueurs à la table finale<input type="number" min="2" max="12" data-bind="table.finalTable"></label>
-        </div>
       </aside>
 
       <div class="main-col">
@@ -439,6 +436,10 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
           <div class="spacer"></div>
           <button class="btn primary" id="btnSeat">🎲 Tirage au sort des places</button>
           <button class="btn" id="btnBalance">⚖ Rééquilibrer les tables</button>
+        </div>
+        <div class="form seat-form">
+          <label>Joueurs par table<input type="number" min="2" max="12" data-bind="table.perTable"></label>
+          <label>Joueurs à la table finale<input type="number" min="2" max="12" data-bind="table.finalTable"></label>
         </div>
         <div id="seatHint"></div>
         <div id="moves"></div>
@@ -737,6 +738,6 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
 <button class="tv-full" id="tvFull" title="Plein écran">⛶ Plein écran</button>
 <div class="fs-hint">Bougez la souris pour afficher le menu · Échap pour quitter le plein écran</div>
 <div id="toast" class="toast"></div>
-<script src="app.js?v=100"></script>
+<script src="app.js?v=101"></script>
 </body>
 </html>

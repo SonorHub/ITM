@@ -1974,7 +1974,7 @@ function newTournament(from, name, extra = {}, keepFormat = false) {
     if (!from.settings || from.settings.anteFrom == null) n.settings.anteFrom = 1;   // ancien modèle : antes dès le niveau 1
     n.structure = clone(from.structure).map(it => ({ ...it, id: uid() }));
     n.settings.structDone = true;   // structure reprise d'un tournoi ou d'un modèle : l'assistant reste replié
-    n.table = { ...d.table, ...clone(from.table) };
+    n.table = { ...d.table, ...clone(from.table), maxPlayers: 0 };   // la limite de joueurs ne vaut que pour la soirée où on la règle : jamais recopiée
     n.payout = { ...d.payout, ...clone(from.payout), override: '' };
     n.sound = from.sound !== false;
     n.templateId = from.templateId || '';
@@ -2075,7 +2075,7 @@ async function applyTemplateHere(t) {
   S.settings = { ...def.settings, ...d.settings, gen: { ...def.settings.gen, ...(d.settings.gen || {}) } };
   if (d.settings.anteFrom == null) S.settings.anteFrom = 1;
   S.structure = d.structure.map(it => ({ ...it, id: uid() }));
-  S.table = { ...def.table, ...d.table };
+  S.table = { ...def.table, ...d.table, maxPlayers: S.table.maxPlayers || 0 };   // un modèle ne change pas la limite de joueurs du tournoi
   S.payout = { ...def.payout, ...d.payout, override: S.payout.override };
   if (!S.settings.rebuysOn) { S.entrants.forEach(e => { e.rebuys = 0; }); S.kos = S.kos.filter(k => k.type !== 'rebuy'); }
   if (!S.settings.addonsOn) S.entrants.forEach(e => { e.addons = 0; });
