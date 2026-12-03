@@ -541,10 +541,6 @@ body.no-rebuy .rebuy-row .fmt-name, body.no-reentry .reentry-row .fmt-name, body
 
 /* Onglet Structure : pleine largeur, le Format en trois cartes, puis les Blindes (outils + tableau) */
 .struct-page { max-width: 1240px; margin: 0 auto; padding: 22px 22px 60px; }
-.sp-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px 24px; }
-.sp-top h2 { font-family: var(--title); font-size: 24px; font-weight: 700; letter-spacing: 1px; }
-.sp-top h2 small { display: block; font-family: var(--ui); font-size: 12px; color: var(--muted); letter-spacing: 0; font-weight: 500; margin-top: 2px; }
-.sp-top .season-line { flex: 0 1 460px; min-width: min(300px, 100%); margin: 0; }
 .sp-h { font-family: var(--title); font-size: 15px; letter-spacing: 1.5px; color: var(--accent-2); margin: 24px 0 10px; font-weight: 700; }
 .fmt-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .fmt-card { border: 1px solid var(--line); border-radius: 14px; background: var(--panel-2); padding: 12px 16px 6px; min-width: 0; }
@@ -1386,6 +1382,8 @@ body.display .board .scroll::-webkit-scrollbar { display: none; }
 }
 .m-status { display: none; }
 /* Joueurs & tables : limite d'inscriptions sous le formulaire, réglages des tables au-dessus du tirage */
-.reg-max { margin-top: 10px; }
 .seat-form { grid-template-columns: repeat(auto-fit, minmax(230px, 300px)); gap: 9px 28px; margin: 0 0 12px; }
 @media (max-width: 640px) { .seat-form { grid-template-columns: minmax(0, 1fr); } }
+.side > :first-child { margin-top: 0; }   /* plus de titre de page : le premier bloc remonte */
+#payTitle { margin-bottom: 12px; }
+#tab-payouts .side > #payTitle + .form { margin-top: 0; }
