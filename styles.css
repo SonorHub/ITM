@@ -287,11 +287,11 @@ body.fs.on-board .plate-logo { display: block; }
 .ctl.muted-off { opacity: .35; }
 
 /* Infos de gauche (joueurs, tapis moyen, prizepool) : mêmes étiquettes que les temps à droite, sur toute la largeur */
-.stat-tags { display: flex; gap: 8px; }
-.stat-tags .time-tag { flex: 1 1 auto; min-width: 0; text-align: left; padding: 6px 9px; }   /* chaque étiquette prend la place de son chiffre (118/125…) */
+.stat-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+.stat-tags .time-tag { flex: 1 1 auto; min-width: auto; text-align: left; padding: 6px 9px; }   /* jamais plus étroite que son chiffre : sinon elle passe à la ligne */
 .stat-tags .time-tag span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: .6px; }
 .stat-tags .time-tag b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.stat-tags .time-tag small { display: block; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stat-tags .time-tag small { display: block; font-size: 11px; color: var(--muted); }
 .stat-tags .time-tag small:empty { display: none; }
 
 /* Panneaux façon carte à jouer */
@@ -1291,13 +1291,13 @@ body.in-club .balance-bar, body.display .balance-bar { display: none !important;
 .bb-player .ap-seat { font-family: var(--num); color: var(--muted); font-size: .8em; min-width: 16px; }
 
 /* ---------- « Bruno → Table 3, siège 1 » : en haut de l'horloge et de l'écran TV pendant 1 minute ---------- */
-.b-move { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 12px; padding: 10px 16px;
+.b-move { flex: 1 1 280px; min-width: 0; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 12px; padding: 10px 16px;
   border-radius: 14px; border: 1px solid var(--accent); background: linear-gradient(180deg, #2b1d09, #1c1207);
   font-size: clamp(15px, 1.6vw, 30px); font-weight: 600; color: var(--text); text-align: center; animation: bbGlow 1.8s ease-in-out infinite; }
 .b-move[hidden] { display: none; }
 .b-move b { color: var(--accent-2); }
 .b-move .mn-ico { font-size: 1.1em; }
-.b-move .mn-item { white-space: nowrap; padding: 3px 14px; border-radius: 10px; border: 1px solid rgba(233, 185, 73, .5); background: rgba(255, 255, 255, .06); }
+.b-move .mn-item { max-width: 100%; overflow-wrap: anywhere; padding: 3px 14px; border-radius: 10px; border: 1px solid rgba(233, 185, 73, .5); background: rgba(255, 255, 255, .06); }
 /* Un seul déplacement : pas de cadre, la phrase suffit */
 .b-move .mn-item:only-child { padding: 0; border: 0; background: none; }
 .b-move.ann-in { animation: annIn .6s ease, bbGlow 1.8s ease-in-out .6s infinite; }

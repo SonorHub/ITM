@@ -1834,7 +1834,10 @@ function endResult() {
   }
   if (rank && rank.climb) stats.push({ ico: '🚀', label: T('Plus belle remontée', 'Biggest climb', 'Mayor remontada'), value: `${rank.climb.name} ▲${rank.climb.move}` });
   if (rank && rank.fall) stats.push({ ico: '📉', label: T('Plus grosse chute', 'Biggest drop', 'Mayor caída'), value: `${rank.fall.name} ▼${-rank.fall.move}` });
-  return { winner: places[0] ? places[0].name : '', places, rank, stats };
+  // Bounties gagnés hors des places affichées : à ne pas oublier de payer
+  const bounties = !bs ? [] : S.entrants.filter(e => bs.cash[e.id] > 0 && !places.some(p => p.name === e.name))
+    .map(e => ({ name: e.name, gain: fmtMoney(Math.round(bs.cash[e.id] * 100)) }));
+  return { winner: places[0] ? places[0].name : '', places, rank, stats, bounties };
 }
 /* « +16 pts ce soir · 3e de la saison (▲13) » */
 function winnerLine(k) {
@@ -1864,6 +1867,7 @@ function renderEndScreen() {
         ${wLine ? `<div class="es-wline">${esc(wLine)}</div>` : ''}
         <div class="es-podium">${step(pod[1], 'p2')}${step(pod[0], 'p1')}${step(pod[2], 'p3')}</div>
         ${rest.length ? `<ul class="es-rest">${rest.map(x => `<li><span>${ordinal(x.place)}</span><b>${nm(x.name)}</b><em>${esc(x.gain)}</em></li>`).join('')}</ul>` : ''}
+        ${r.bounties.length ? `<div class="es-stats"><span>🎯 ${T('Bounties à régler aussi', 'Bounties also to pay', 'Bounties también por pagar')}</span>${r.bounties.map(x => `<span>${nm(x.name)} <b>${esc(x.gain)}</b></span>`).join('')}</div>` : ''}
         ${r.stats.length ? `<div class="es-stats">${r.stats.map(x => `<span>${x.ico} ${esc(x.label)} : <b>${esc(x.value)}</b></span>`).join('')}</div>` : ''}
       </div>
       ${k ? `<div class="es-right">
