@@ -1,5 +1,5 @@
 'use strict';
-/* ITM (Instant Tournament Manager, ex-QQlock) — gestion de tournoi de poker.
+/* ITM (Instant Tournament Manager) — gestion de tournoi de poker.
    (Les clés de stockage gardent le préfixe historique « chipclock. » pour ne perdre aucune donnée.)
    100 % local : tout est sauvegardé dans le navigateur (localStorage). */
 
@@ -4585,7 +4585,7 @@ function bindEvents() {
   $('#btnImport').addEventListener('click', () => $('#importFile').click());
   $('#importFile').addEventListener('change', e => {
     const f = e.target.files[0]; if (!f) return;
-    f.text().then(txt => importData(JSON.parse(txt))).catch(() => toast('Fichier invalide : choisissez un export ITM ou QQlock (.json)'));
+    f.text().then(txt => importData(JSON.parse(txt))).catch(() => toast('Fichier invalide : choisissez un export ITM (.json)'));
     e.target.value = '';
   });
   $('#lobbyList').addEventListener('click', e => {
