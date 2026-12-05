@@ -7,7 +7,7 @@
      les anciennes versions restées en cache.
    Les tournois ne passent jamais par ici : ils restent dans le stockage du navigateur (localStorage). */
 const CACHE = 'itm-v1';
-const CORE = ['./', 'index.html', 'manifest.webmanifest', 'logo.svg', 'logo-emerald.svg', 'itm.svg', 'fonts/fonts.css', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
+const CORE = ['./', 'index.html', 'manifest.webmanifest', 'logo.svg', 'logo-emerald.svg', 'itm.svg', 'fonts/fonts.css', 'mentions.html', 'fonts/OFL.txt', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
 
 /* Garde une réponse et efface les autres versions du même fichier (même adresse, « ?v= » différent) */
 function keep(req, res) {
@@ -31,8 +31,10 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
   if (req.mode === 'navigate') {
-    e.respondWith(fetch(req).then(res => { if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put('index.html', copy)); } return res; })
-      .catch(() => caches.match('index.html').then(r => r || caches.match('./'))));
+    // Chaque page a sa copie : les mentions ne doivent pas remplacer celle de l'appli
+    const page = /(mentions\.html|OFL\.txt)$/.exec(new URL(req.url).pathname), name = page ? (page[1] === 'OFL.txt' ? 'fonts/OFL.txt' : page[1]) : 'index.html';
+    e.respondWith(fetch(req).then(res => { if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(name, copy)); } return res; })
+      .catch(() => caches.match(name).then(r => r || caches.match('./'))));
     return;
   }
   e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(res => {
