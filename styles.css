@@ -1395,6 +1395,8 @@ body.display .board .scroll::-webkit-scrollbar { display: none; }
 .es-box { position: relative; width: min(1180px, 100%); max-height: 96vh; overflow: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 2vh;
   padding: 2.6vh 2.6vw;
   animation: esPop .55s cubic-bezier(.2, .9, .3, 1.15) both; }
+.end-screen.tv { padding-block: 2vh; }
+.end-screen.tv .es-box { max-height: none; overflow: visible; transform-origin: top center; }
 .es-box::-webkit-scrollbar { display: none; }   /* défile encore à la molette ou au doigt, sans barre visible */
 .es-logo { display: block; height: clamp(26px, 3.4vw, 54px); margin: 0 auto -1vh; filter: drop-shadow(0 3px 8px rgba(0, 0, 0, .5)); }
 @keyframes esFade { from { opacity: 0; } to { opacity: 1; } }
