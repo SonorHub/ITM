@@ -17,7 +17,7 @@
 try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.documentElement.dataset.theme = 'emerald'; } catch (e) {}</script>
 <link rel="stylesheet" href="fonts/fonts.css">
 <!-- ?v= : numéro de version, à augmenter à chaque modification pour que les navigateurs rechargent les fichiers -->
-<link rel="stylesheet" href="styles.css?v=141">
+<link rel="stylesheet" href="styles.css?v=142">
 <meta http-equiv="Cache-Control" content="no-cache">
 </head>
 <body>
@@ -63,7 +63,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
   </span>
   <input id="tournamentName" class="tname" data-bind="name" data-type="text" spellcheck="false" title="Cliquez pour renommer le tournoi">
   <span class="subbar-side right">
-    <button class="btn small-btn tpl-save" id="btnTplSave" title="Enregistre tout le tournoi sauf les joueurs : format, niveaux, tables et répartition des gains">💾<span class="lbl"> Enregistrer comme modèle</span></button>
+    <button class="btn small-btn tpl-save" id="btnTplSave" title="Enregistre tout le tournoi sauf les joueurs : format, niveaux, tables et répartition des gains">Enregistrer<span class="lbl"> comme modèle</span></button>
   </span>
 </div>
 
@@ -181,8 +181,8 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
         </div>
         <div class="controls">
           <div class="ctl-side">
-            <button class="ctl" id="btnSound" title="Sons on/off">🔔</button>
-            <button class="ctl" id="btnVoice" title="Annonce vocale on/off">🗣</button>
+            <button class="ctl" id="btnSound" title="Sons on/off"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></button>
+            <button class="ctl" id="btnVoice" title="Annonce vocale on/off"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.2-4.6A8 8 0 1 1 21 12z"/></svg></button>
           </div>
           <div class="ctl-group">
             <button class="ctl" id="btnPrev" title="Niveau précédent (←)">⏮</button>
@@ -192,8 +192,8 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
             <button class="ctl" id="btnNext" title="Niveau suivant (→)">⏭</button>
           </div>
           <div class="ctl-side">
-            <button class="ctl" id="btnH4h" title="Main par main (bulle) : horloge en pause, temps retiré à chaque tour">✋</button>
-            <button class="ctl" id="btnTv" title="Ouvrir l'écran TV (fenêtre séparée pour les joueurs)">📺</button>
+            <button class="ctl" id="btnH4h" title="Main par main (bulle) : horloge en pause, temps retiré à chaque tour"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V6a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-.6a5 5 0 0 1-4.2-2.3L3.9 14a1.5 1.5 0 0 1 2.5-1.7L8 14.5"/></svg></button>
+            <button class="ctl" id="btnTv" title="Ouvrir l'écran TV (fenêtre séparée pour les joueurs)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></button>
             <button class="ctl" id="btnFull" title="Plein écran (F)">⛶</button>
           </div>
         </div>
@@ -217,7 +217,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
           <h3 class="sp-h">Format</h3>
         <div class="fmt-cards">
           <div class="fmt-card rank-card">
-              <h4>🏆 Classement</h4>
+              <h4>Classement</h4>
               <div class="rank-line" id="tGroupWrap" hidden>
                 <label for="tGroupSel"><b>Groupe</b><small>les joueurs de ce tournoi</small></label>
                 <select id="tGroupSel"></select>
@@ -228,7 +228,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
               </div>
             </div>
           <div class="fmt-card">
-            <h4>♠ Entrée</h4>
+            <h4>Entrée</h4>
             <div class="fmt-row freeroll-row">
               <label class="fmt-switch"><input type="checkbox" data-bind="payout.freeroll"><span></span></label>
               <div class="fmt-name"><b>Freeroll</b><small>tournoi gratuit, avec des lots (bars, associations)</small></div>
@@ -243,14 +243,14 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
               </div>
             </div>
             <div class="fmt-row">
-              <span class="fmt-ico">🚪</span>
+              <span class="fmt-ico">♥</span>
               <div class="fmt-name"><b>Fin des inscriptions</b><small>0 = sans limite</small></div>
               <div class="fmt-fields">
                 <label title="Dernier niveau où l'on peut s'inscrire (la pause qui suit est comprise). L'horloge affiche le compte à rebours.">Jusqu'au niveau<input type="number" min="0" step="1" data-bind="settings.regUntil"></label>
               </div>
             </div>
             <div class="fmt-row">
-              <span class="fmt-ico">👥</span>
+              <span class="fmt-ico">♣</span>
               <div class="fmt-name"><b>Max joueurs</b><small>vide = sans limite · pour ce tournoi seulement</small></div>
               <div class="fmt-fields">
                 <label title="Laissez vide (ou 0) pour ne pas limiter les inscriptions">Joueurs<input type="number" min="0" placeholder="sans limite" data-bind="table.maxPlayers"></label>
@@ -259,7 +259,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
           </div>
 
           <div class="fmt-card">
-            <h4>🔁 Recaves, re-entry et addon</h4>
+            <h4>Recaves, re-entry et addon</h4>
             <div class="fmt-row reentry-row">
               <label class="fmt-switch"><input type="checkbox" data-bind="settings.reentryOn"><span></span></label>
               <div class="fmt-name"><b>Re-entry</b><small>un joueur éliminé peut se réinscrire (nouveau buy-in) jusqu'à la fin des inscriptions</small></div>
@@ -294,7 +294,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
           </div>
 
           <div class="fmt-card">
-            <h4>⚙ Options</h4>
+            <h4>Options</h4>
             <div class="fmt-row bounty-row money-f">
               <label class="fmt-switch"><input type="checkbox" id="bountyToggle"><span></span></label>
               <div class="fmt-name"><b>Bounty</b></div>
@@ -332,7 +332,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
           <h3 class="sp-h">Préparer les blindes</h3>
           <div class="tool-tabs struct-tools" role="tablist">
             <button type="button" data-tool="chipBox"><svg class="ico-chips" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16.4v2.6a8 2.6 0 0 0 16 0V16.4z" fill="#611c2c"/><path d="M6.6 18.0v1.5M12 19.0v1.5M17.4 18.0v1.5" stroke="#f8f0ef" stroke-width="1.3"/><ellipse cx="12" cy="16.4" rx="8" ry="2.6" fill="#7a2637"/><ellipse cx="12" cy="16.4" rx="5" ry="1.5" fill="none" stroke="#e9b949" stroke-width=".9" stroke-dasharray="1.6 1.2"/><path d="M4 11.6v2.6a8 2.6 0 0 0 16 0V11.6z" fill="#b88624"/><path d="M6.6 13.2v1.5M12 14.2v1.5M17.4 13.2v1.5" stroke="#f8f0ef" stroke-width="1.3"/><ellipse cx="12" cy="11.6" rx="8" ry="2.6" fill="#e9b949"/><ellipse cx="12" cy="11.6" rx="5" ry="1.5" fill="none" stroke="#7a2637" stroke-width=".9" stroke-dasharray="1.6 1.2"/><path d="M4 6.8v2.6a8 2.6 0 0 0 16 0V6.8z" fill="#611c2c"/><path d="M6.6 8.4v1.5M12 9.4v1.5M17.4 8.4v1.5" stroke="#f8f0ef" stroke-width="1.3"/><ellipse cx="12" cy="6.8" rx="8" ry="2.6" fill="#7a2637"/><ellipse cx="12" cy="6.8" rx="5" ry="1.5" fill="none" stroke="#e9b949" stroke-width=".9" stroke-dasharray="1.6 1.2"/></svg> Mes jetons</button>
-            <button type="button" data-tool="gen">⚙ Générateur</button>
+            <button type="button" data-tool="gen">Générateur</button>
           </div>
         <div class="tool-panels">
         <details class="gen-box chip-box" id="chipBox">
@@ -349,11 +349,11 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
         </details>
 
         <div class="gen-mode" id="genMode" role="radiogroup" hidden>
-          <button type="button" data-gmode="auto">🪄 Automatique <small>conseillé</small></button>
-          <button type="button" data-gmode="manual">🛠 Manuel</button>
+          <button type="button" data-gmode="auto">Automatique <small>conseillé</small></button>
+          <button type="button" data-gmode="manual">Manuel</button>
         </div>
         <details class="gen-box assist-box" id="assistBox">
-          <summary>🪄 Assistant de structure <span class="muted">— combien de joueurs, combien de temps ?</span></summary>
+          <summary>Assistant de structure <span class="muted">— combien de joueurs, combien de temps ?</span></summary>
           <div class="form assist-form">
             <label>Joueurs<input type="number" min="2" max="500" id="asPlayers"></label>
             <label>Durée max (h)<input type="number" min="0.5" max="24" step="0.5" id="asHours"></label>
@@ -366,7 +366,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
             </label>
           </div>
           <div id="assistPreview" class="assist-preview"></div>
-          <button class="btn primary wide" id="btnAssist">🪄 Appliquer cette structure</button>
+          <button class="btn primary wide" id="btnAssist">Appliquer cette structure</button>
           <p class="help">Le tapis de départ, les recaves, l'addon et la BB Ante réglés dans le Format sont pris en compte. Vous pouvez ensuite tout retoucher dans le tableau.</p>
         </details>
 
@@ -392,7 +392,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
         <span class="muted" id="structSummary"></span>
         <div class="spacer"></div>
         <button class="btn" id="btnAddLevel">＋ Niveau</button>
-        <button class="btn" id="btnAddPause">☕ Pause</button>
+        <button class="btn" id="btnAddPause">＋ Pause</button>
       </div>
       <div id="chipWarn"></div>
       <div class="table-wrap">
@@ -432,7 +432,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
         <div class="toolbar section-gap">
           <h3 class="inline">Placement</h3>
           <div class="spacer"></div>
-          <button class="btn primary" id="btnSeat">🎲 Tirage au sort des places</button>
+          <button class="btn primary" id="btnSeat">Tirage au sort des places</button>
           <button class="btn" id="btnBalance">⚖ Rééquilibrer les tables</button>
         </div>
         <div class="form seat-form">
@@ -536,7 +536,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
           </div>
         </div>
         <div class="season-actbar" id="seasonSubtabs">
-          <button type="button" class="btn cfg-btn" data-sv="settings">🛠 Configurer la saison</button>
+          <button type="button" class="btn cfg-btn" data-sv="settings">Configurer la saison</button>
           <button type="button" class="btn" data-sv="tournaments">≡ Tournois de la saison <span id="stCount"></span></button>
         </div>
 
@@ -547,9 +547,9 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
           <div id="seasonNights" class="season-nights"></div>
           <div id="seasonPodium" class="season-podium"></div>
           <div class="st-tools" id="stTools">
-            <button type="button" class="btn small-btn" data-share="copy" title="Copier le classement en texte, à coller dans WhatsApp, Messenger…">📋 Copier pour WhatsApp</button>
-            <button type="button" class="btn small-btn" data-share="csv" title="Télécharger le classement, à ouvrir dans Excel ou Google Sheets">⬇ Excel</button>
-            <button type="button" class="btn small-btn" data-share="print" title="Imprimer le classement ou l'enregistrer en PDF">🖨 Imprimer</button>
+            <button type="button" class="btn small-btn" data-share="copy" title="Copier le classement en texte, à coller dans WhatsApp, Messenger…">Copier pour WhatsApp</button>
+            <button type="button" class="btn small-btn" data-share="csv" title="Télécharger le classement, à ouvrir dans Excel ou Google Sheets">Excel</button>
+            <button type="button" class="btn small-btn" data-share="print" title="Imprimer le classement ou l'enregistrer en PDF">Imprimer</button>
           </div>
           <div class="table-wrap">
             <table class="grid standings">
@@ -560,7 +560,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
               <tbody id="standingsBody"></tbody>
             </table>
           </div>
-          <p class="notice" id="seasonPrizeNote" hidden>🏁 Toutes les manches prévues ont été jouées : la saison est terminée, les lots reviennent aux premiers du classement.</p>
+          <p class="notice" id="seasonPrizeNote" hidden>Toutes les manches prévues ont été jouées : la saison est terminée, les lots reviennent aux premiers du classement.</p>
           <p class="help">Cliquez sur un titre de colonne pour trier, et sur un joueur pour voir sa fiche.</p>
         </div>
 
@@ -582,10 +582,10 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
             </div>
             <div class="season-state-row">
               <div class="season-state" id="seasonState"></div>
-              <button class="btn small-btn" id="btnSeasonClose">🏁 Terminer la saison</button>
+              <button class="btn small-btn" id="btnSeasonClose">Terminer la saison</button>
             </div>
             <div class="cfg-danger">
-              <button class="btn small-btn" id="btnSeasonDel">🗑 Supprimer la saison</button>
+              <button class="btn small-btn" id="btnSeasonDel">Supprimer la saison</button>
               <span class="help">Les tournois ne sont pas supprimés : ils sont seulement retirés de la saison.</span>
             </div>
           </div>
@@ -631,11 +631,11 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
 
           <!-- 4. Les lots -->
           <div class="cfg-pane" data-cfgp="lots">
-            <h3>🏆 Lots de fin de saison</h3>
+            <h3>Lots de fin de saison</h3>
             <p class="help sv-sub">Pour les premiers du classement de la saison. Le classement les affiche dès maintenant (« si la saison finissait aujourd'hui »).</p>
             <div class="form"><label>Places récompensées<input type="number" id="spPlaces" min="0" max="50" placeholder="aucune"></label></div>
             <div id="spLots" class="sp-lots"></div>
-            <h3 class="cfg-h2">🎁 Lots de chaque manche</h3>
+            <h3 class="cfg-h2">Lots de chaque manche</h3>
             <div id="spNight"></div>
           </div>
         </div>
@@ -654,10 +654,10 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
 <!-- ============ RÉGLAGES (de l'appli, pas du tournoi) ============ -->
 <div class="settings-ov" id="settingsOv" hidden>
   <div class="settings-panel" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
-    <div class="settings-head"><h3 id="settingsTitle">⚙ Réglages</h3><button class="ibtn" id="btnSettingsClose" title="Fermer">✕</button></div>
+    <div class="settings-head"><h3 id="settingsTitle">Réglages</h3><button class="ibtn" id="btnSettingsClose" title="Fermer">✕</button></div>
 
     <div class="set-group">
-      <h5 class="set-group-title">🕐 Pendant le tournoi</h5>
+      <h5 class="set-group-title">Pendant le tournoi</h5>
     <section class="set-block">
       <h4>Annonce vocale</h4>
       <label class="set-line voice-mode">Annoncer les niveaux et les pauses à voix haute :
@@ -691,12 +691,12 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
     </div>
 
     <div class="set-group">
-      <h5 class="set-group-title">🏛 Mon club</h5>
+      <h5 class="set-group-title">Mon club</h5>
     <section class="set-block">
       <h4>Type de club</h4>
       <select id="clubModeSel">
-        <option value="money">💶 Club avec argent (buy-in, prizepool, payout)</option>
-        <option value="free">🎁 Club à lots : freerolls gratuits (bars, associations)</option>
+        <option value="money">Club avec argent (buy-in, prizepool, payout)</option>
+        <option value="free">Club à lots : freerolls gratuits (bars, associations)</option>
       </select>
       <p class="help">En club à lots, tous les tournois sont des freerolls et l'argent disparaît de toute l'appli (structure, lots, fiches joueurs, saisons). Rien n'est effacé si vous changez.</p>
     </section>
@@ -710,12 +710,12 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
     </div>
 
     <div class="set-group">
-      <h5 class="set-group-title">💾 Mes données</h5>
+      <h5 class="set-group-title">Mes données</h5>
     <section class="set-block">
       <h4>Importer / exporter</h4>
       <div class="set-btns">
-        <button class="btn" id="btnImport" title="Charger un fichier .json exporté depuis ITM">⬆ Importer</button>
-        <button class="btn" id="btnExportAll" title="Sauvegarder tous les tournois dans un fichier">⬇ Tout exporter</button>
+        <button class="btn" id="btnImport" title="Charger un fichier .json exporté depuis ITM">Importer</button>
+        <button class="btn" id="btnExportAll" title="Sauvegarder tous les tournois dans un fichier">Tout exporter</button>
         <input type="file" id="importFile" accept=".json,application/json" hidden>
       </div>
       <p class="help">Pour copier vos tournois sur un autre appareil ou les garder de côté. Un tournoi seul s'exporte depuis la liste des tournois.</p>
@@ -724,7 +724,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
     </div>
 
     <div class="set-group">
-      <h5 class="set-group-title">🔧 Avancé</h5>
+      <h5 class="set-group-title">Avancé</h5>
     <section class="set-block">
       <h4>Mode expert</h4>
       <label class="set-line"><span class="fmt-switch"><input type="checkbox" id="expertToggle"><span></span></span> Afficher les réglages avancés (prizepool forcé…)</label>
@@ -736,6 +736,6 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
 <button class="tv-full" id="tvFull" title="Plein écran">⛶ Plein écran</button>
 <div class="fs-hint">Bougez la souris pour afficher le menu · Échap pour quitter le plein écran</div>
 <div id="toast" class="toast"></div>
-<script src="app.js?v=127"></script>
+<script src="app.js?v=131"></script>
 </body>
 </html>
