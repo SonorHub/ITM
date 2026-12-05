@@ -982,9 +982,8 @@ function boardSeason() {
   const season = S.seasonId && readSeasons().find(x => x.id === S.seasonId);
   if (!season) return null;
   // Même numéro que le calendrier de la saison (« Manche 5 · mar. 2 févr. ») ; sans calendrier, l'ordre des tournois
-  const entry = seasonDates(season).find(x => x.t && x.t.id === S.id);
-  const ids = readIndex().filter(m => m.seasonId === season.id).sort((a, b) => a.createdAt - b.createdAt).map(m => m.id);
-  const n = entry ? entry.n : ids.indexOf(S.id) + 1, planned = seasonPrizes(season).planned;
+  const dates = seasonDates(season), entry = dates.find(x => x.t && x.t.id === S.id);
+  const n = entry ? entry.n : dates.length ? 0 : roundNo(season, S.id), planned = seasonPrizes(season).planned;
   return { season, night: n ? (planned ? `${n}/${planned}` : String(n)) : '' };
 }
 function renderBoardPayouts() {
@@ -3381,11 +3380,24 @@ function roundSource(season) {
   const m = idx.find(x => x.seasonId === season.id) || idx.find(x => inGroup(x, season.groupId || ''));
   return m ? (m.id === S.id && !ghost ? S : readTournament(m.id)) : null;
 }
+/* Sans calendrier : les tournois créés mais jamais commencés ne comptent pas dans le numéro */
+function roundNo(season, id = '', idx = readIndex()) {
+  const list = idx.filter(m => m.seasonId === season.id).sort((a, b) => a.createdAt - b.createdAt);
+  const at = list.findIndex(m => m.id === id);
+  return list.slice(0, at < 0 ? list.length : at).filter(m => m.status !== 'new').length + 1;
+}
+/* Numéro seulement pour une date du calendrier (ou sans calendrier) ; nom de la saison s'il y en a plusieurs en cours */
+function roundName(season, entry) {
+  const night = `${T('Manche', 'Round', 'Jornada')} `;
+  const base = entry ? `${night}${entry.n} · ${fmtDay(entry.date, false)}`
+    : seasonDates(season).length ? `${season.name} · ${dayLabel()}` : `${night}${roundNo(season)} · ${dayLabel()}`;
+  const several = readSeasons().filter(x => !x.closed && !x.upcoming).length > 1;
+  return several && !base.startsWith(season.name + ' · ') ? `${season.name} · ${base}` : base;
+}
 /* Crée (ou rouvre) le tournoi d'une manche de la saison, avec la manche type */
 function launchNight(season, entry) {
   if (entry && entry.t) { const s = entry.t.id === S.id && !ghost ? S : readTournament(entry.t.id); if (s) return openTournament(s); }
-  const name = entry ? `${T('Manche', 'Round', 'Jornada')} ${entry.n} · ${fmtDay(entry.date, false)}`
-    : `${T('Manche', 'Round', 'Jornada')} ${readIndex().filter(m => m.seasonId === season.id).length + 1} · ${dayLabel()}`;
+  const name = roundName(season, entry);
   const extra = { seasonId: season.id, seasonDate: entry ? entry.date : '', groupId: season.groupId || '' };
   if (season.template) newTournament(clone(season.template), name, extra, true);
   else newTournament(roundSource(season), name, extra);
@@ -3767,8 +3779,9 @@ function renderSeason() {
 
   const { list, tournaments, done } = seasonStandings(season);
   $('#seasonTitle').textContent = season.name;
-  $('#seasonSummary').textContent = (pz.planned ? T(`${done.length} / ${pz.planned} tournois joués`, `${done.length} / ${pz.planned} tournaments played`, `${done.length} / ${pz.planned} torneos jugados`)
-    : `${done.length} tournoi${done.length > 1 ? 's' : ''} terminé${done.length > 1 ? 's' : ''}`) + ` · ${list.length} joueur${list.length > 1 ? 's' : ''} classé${list.length > 1 ? 's' : ''}`
+  $('#seasonSummary').textContent = (pz.planned ? T(`${done.length} / ${pz.planned} manches jouées`, `${done.length} / ${pz.planned} rounds played`, `${done.length} / ${pz.planned} jornadas jugadas`)
+    : season.virtual ? T(`${done.length} tournoi${done.length > 1 ? 's' : ''} terminé${done.length > 1 ? 's' : ''}`, `${done.length} tournament${done.length > 1 ? 's' : ''} finished`, `${done.length} torneo${done.length > 1 ? 's' : ''} terminado${done.length > 1 ? 's' : ''}`)
+    : T(`${done.length} manche${done.length > 1 ? 's' : ''} jouée${done.length > 1 ? 's' : ''}`, `${done.length} round${done.length > 1 ? 's' : ''} played`, `${done.length} jornada${done.length > 1 ? 's' : ''} jugada${done.length > 1 ? 's' : ''}`)) + ` · ${list.length} joueur${list.length > 1 ? 's' : ''} classé${list.length > 1 ? 's' : ''}`
     + (tournaments.length > done.length ? ` · ${tournaments.length - done.length} en cours (non comptés)` : '')
     + (season.virtual ? T(' · barème : nb joueurs − place + 1', ' · scoring: players − place + 1', ' · baremo: jugadores − puesto + 1') : '')
     + (sc.bestN ? T(` · ${sc.bestN} meilleurs résultats comptés`, ` · best ${sc.bestN} results count`, ` · cuentan los ${sc.bestN} mejores resultados`) : '');
@@ -4833,7 +4846,7 @@ function initSettings() {
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#profileOv') && !$('.modal-ov:not(#profileOv)')) { e.stopPropagation(); closePlayerProfile(); } }, true);
   document.addEventListener('click', e => {
     const p = e.target.closest('[data-profile]');
-    if (p && !e.target.closest('button')) { e.preventDefault(); openPlayerProfile(p.dataset.profile, p.dataset.season || ''); }
+    if (p && !e.target.closest('button')) { e.preventDefault(); openPlayerProfile(p.dataset.profile, p.dataset.season || (p.closest('#clubPlayers') && clubPlayerGroup !== 'all' ? 'g:' + clubPlayerGroup : '')); }
   });
 }
 

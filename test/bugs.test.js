@@ -14,7 +14,7 @@ const ctx = {
 ctx.window = ctx; ctx.self = ctx;
 vm.createContext(ctx);
 vm.runInContext(src + `
-;globalThis.__t = { defaultState, endResult, shareExtraLines, splitName, ptsTxt, shortName, playedBefore, roundSource, set: s => { S = s; ghost = false; },
+;globalThis.__t = { defaultState, endResult, shareExtraLines, splitName, ptsTxt, shortName, playedBefore, roundSource, roundName, roundNo, set: s => { S = s; ghost = false; },
   seed: list => { localStorage.setItem(KEY_INDEX, JSON.stringify(list)); } };`, ctx);
 const t = ctx.__t;
 
@@ -49,4 +49,14 @@ mem['chipclock.t.turbo'] = JSON.stringify({ ...t.defaultState(), ...mine });
 t.set(other);
 const got = t.roundSource({ id: 'A', groupId: '' });
 assert.strictEqual(got && got.id, 'turbo');
+
+// numéro de manche : les tournois jamais commencés ne comptent pas
+const idx = [{ id: 'a', seasonId: 'A', createdAt: 1, status: 'done' }, { id: 'b', seasonId: 'A', createdAt: 2, status: 'new' }, { id: 'c', seasonId: 'A', createdAt: 3, status: 'live' }];
+assert.strictEqual([t.roundNo({ id: 'A' }, 'c', idx), t.roundNo({ id: 'A' }, '', idx)].join(), '2,3');
+// date hors calendrier : pas de numéro ; deux saisons en cours : le nom de la saison distingue les manches
+const turbo = { id: 'A', name: 'Turbo', schedule: { weekday: 2, start: '2026-12-08' } };
+assert(/^Turbo · [^M]/.test(t.roundName(turbo)));
+assert(/^Manche 1 · /.test(t.roundName(turbo, { n: 1, date: '2026-12-08' })));
+mem['chipclock.seasons.v1'] = JSON.stringify([turbo, { id: 'B', name: 'Deep' }]);
+assert(/^Turbo · Manche 1 · /.test(t.roundName(turbo, { n: 1, date: '2026-12-08' })));
 console.log('OK');
