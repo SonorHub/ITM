@@ -14,7 +14,7 @@ const ctx = {
 ctx.window = ctx; ctx.self = ctx;
 vm.createContext(ctx);
 vm.runInContext(src + `
-;globalThis.__t = { defaultState, endResult, playedBefore, roundSource, set: s => { S = s; ghost = false; },
+;globalThis.__t = { defaultState, endResult, shareExtraLines, splitName, ptsTxt, shortName, playedBefore, roundSource, set: s => { S = s; ghost = false; },
   seed: list => { localStorage.setItem(KEY_INDEX, JSON.stringify(list)); } };`, ctx);
 const t = ctx.__t;
 
@@ -25,6 +25,18 @@ Object.assign(s.payout, { places: 3, percents: [50, 30, 20], buyin: 25 });
 s.deal = { amounts: { p0: 7900, p1: 6400, p2: 4700, p3: 3400 }, ended: true };
 t.set(s);
 assert.strictEqual(t.endResult().places.map(x => x.name).join(), 'J0,J1,J2,J3');
+
+// image de partage : en saison le 4e payé et les bounties y figurent ; hors saison le 4e est déjà dans la liste
+const r = { rank: {}, places: [1, 2, 3, 4].map(p => ({ place: p, name: 'J' + p, gain: '10 €' })), bounties: [{ name: 'Zed', gain: '5 €' }] };
+assert(/J4 10 €[\s\S]*Zed 5 €/.test(t.shareExtraLines(r).join('\n')));
+assert(!/J4/.test(t.shareExtraLines({ ...r, rank: null }).join()));
+
+// noms longs : coupe seulement aux espaces et traits d'union ; « 1 pt » au singulier
+assert.strictEqual(t.splitName('Jean-Christophe Dubois').join('|'), 'Jean-Christophe|Dubois');
+assert.strictEqual(t.splitName('Maximilienne-Roselyne').join('|'), 'Maximilienne-|Roselyne');
+assert.strictEqual(t.splitName('Anthony').join('|'), 'Anthony');
+assert.strictEqual(t.shortName('Maximilienne-Roselyne'), 'Maximilienne-Roselyne');
+assert.strictEqual(t.ptsTxt(1) + ',' + t.ptsTxt(8), '1 pt,8 pts');
 
 // ordre des manches : la date prévue prime sur la date de création
 assert(t.playedBefore({ seasonDate: '2026-12-01', createdAt: 9 }, { seasonDate: '2026-12-08', createdAt: 1 }));

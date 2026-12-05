@@ -996,7 +996,7 @@ function renderBoardPayouts() {
     $('#boardPayoutsH').textContent = list.length ? T('Saison', 'Season', 'Temporada') : 'Payout';
     $('#boardPayouts').innerHTML = list.length
       ? `<div class="rank-sub">${esc(bsn.season.name)}</div>` + list.map((x, i) =>
-        `<div class="pay-row season${here.has(x.key) ? '' : ' away'}"><span class="p">${i + 1}${i ? 'e' : 'er'}</span><span class="w">${esc(x.name)}</span><span class="a">${x.points} pts</span></div>`).join('')
+        `<div class="pay-row season${here.has(x.key) ? '' : ' away'}"><span class="p">${i + 1}${i ? 'e' : 'er'}</span><span class="w">${esc(x.name)}</span><span class="a">${ptsTxt(x.points)}</span></div>`).join('')
       : `<div class="empty">${T('Pas de lot pour cette manche : on joue pour le classement de saison', 'No prizes this round: playing for the season standings', 'Sin premios en esta jornada: se juega por la clasificación de temporada')}</div>`;
     return;
   }
@@ -1848,7 +1848,7 @@ function endResult() {
 function winnerLine(k) {
   const wr = k.winner;
   const wMove = k.first ? '' : wr.move === 'new' ? ` (${T('nouveau', 'new', 'nuevo')})` : wr.move > 0 ? ` (▲${wr.move})` : wr.move < 0 ? ` (▼${-wr.move})` : '';
-  return T(`${wr.tonight != null ? `+${wr.tonight} pts ce soir · ` : ''}${ordinal(wr.pos)} de la saison${wMove}`, `${wr.tonight != null ? `+${wr.tonight} pts tonight · ` : ''}${ordinal(wr.pos)} in the season${wMove}`, `${wr.tonight != null ? `+${wr.tonight} pts hoy · ` : ''}${ordinal(wr.pos)} de la temporada${wMove}`);
+  return T(`${wr.tonight != null ? `+${ptsTxt(wr.tonight)} ce soir · ` : ''}${ordinal(wr.pos)} de la saison${wMove}`, `${wr.tonight != null ? `+${ptsTxt(wr.tonight)} tonight · ` : ''}${ordinal(wr.pos)} in the season${wMove}`, `${wr.tonight != null ? `+${ptsTxt(wr.tonight)} hoy · ` : ''}${ordinal(wr.pos)} de la temporada${wMove}`);
 }
 let endHtml = '';
 function renderEndScreen() {
@@ -1866,11 +1866,13 @@ function renderEndScreen() {
   const html = `<div class="es-box">
     <img src="itm.svg" alt="ITM" class="es-logo">
     <div class="es-kicker">🏆 ${T('Tournoi terminé', 'Tournament over', 'Torneo terminado')} · ${esc(S.name)}</div>
+    <div class="es-head">
+      <div class="es-winner">${nm(r.winner)}</div>
+      <div class="es-sub">${T('remporte le tournoi', 'wins the tournament', 'gana el torneo')}${S.deal && S.deal.ended ? ' · 🤝 ' + T('deal', 'deal', 'trato') : ''}</div>
+      ${wLine ? `<div class="es-wline">${esc(wLine)}</div>` : ''}
+    </div>
     <div class="es-main${k ? ' with-rank' : ''}">
       <div class="es-left">
-        <div class="es-winner">${nm(r.winner)}</div>
-        <div class="es-sub">${T('remporte le tournoi', 'wins the tournament', 'gana el torneo')}${S.deal && S.deal.ended ? ' · 🤝 ' + T('deal', 'deal', 'trato') : ''}</div>
-        ${wLine ? `<div class="es-wline">${esc(wLine)}</div>` : ''}
         <div class="es-podium">${step(pod[1], 'p2')}${step(pod[0], 'p1')}${step(pod[2], 'p3')}</div>
         ${rest.length ? `<ul class="es-rest">${rest.map(x => `<li><span>${ordinal(x.place)}</span><b>${nm(x.name)}</b><em>${esc(x.gain)}</em></li>`).join('')}</ul>` : ''}
         ${r.bounties.length ? `<div class="es-stats"><span>🎯 ${T('Bounties à régler aussi', 'Bounties also to pay', 'Bounties también por pagar')}</span>${r.bounties.map(x => `<span>${nm(x.name)} <b>${esc(x.gain)}</b></span>`).join('')}</div>` : ''}
@@ -1878,7 +1880,7 @@ function renderEndScreen() {
       </div>
       ${k ? `<div class="es-right">
         <div class="es-rh">${T('Classement', 'Standings', 'Clasificación')}<b>${esc(k.name)}</b></div>
-        <ul class="es-rank"><li class="es-hd here"><span>${T('ce soir', 'tonight', 'hoy')}</span><span>${T('total', 'total', 'total')}</span></li>${k.rows.map((x, i) => `<li class="${x.here ? 'here' : ''}" style="--i:${i}"><span class="es-rk">${i + 1}</span>${k.first ? '' : arrow(x.move)}<b>${nm(x.name)}</b><span class="es-pts">${x.points} pts</span><small>${x.tonight != null ? '+' + x.tonight : ''}</small></li>`).join('')}</ul>
+        <ul class="es-rank${k.first ? ' nomv' : ''}"><li class="es-hd here"><span>${T('ce soir', 'tonight', 'hoy')}</span><span>${T('total', 'total', 'total')}</span></li>${k.rows.map((x, i) => `<li class="${x.here ? 'here' : ''}" style="--i:${i}"><span class="es-rk">${i + 1}</span>${k.first ? '' : arrow(x.move)}<b>${nm(x.name)}</b><span class="es-pts">${ptsTxt(x.points)}</span><small>${x.tonight != null ? '+' + x.tonight : ''}</small></li>`).join('')}</ul>
         ${k.more > 0 ? `<div class="es-more">${T(`… et ${k.more} autres joueurs`, `… and ${k.more} more players`, `… y ${k.more} jugadores más`)}</div>` : ''}
       </div>` : ''}
     </div>
@@ -1892,13 +1894,38 @@ function renderEndScreen() {
 }
 /* Sur la TV personne ne fait défiler : on réduit l'écran de fin jusqu'à ce qu'il tienne en entier */
 function fitEndScreen() {
-  const el = $('#endScreen'), box = el && el.querySelector('.es-box'); if (!DISPLAY || !box) return;
+  const el = $('#endScreen'), box = el && el.querySelector('.es-box'); if (!box) return;
+  // Noms longs : on rétrécit jusqu'à tenir (gagnant sur une ligne, podium sur deux au plus, sans couper un mot)
+  box.querySelectorAll('.es-winner, .es-pname').forEach(n => {
+    n.style.fontSize = n.style.overflowWrap = '';
+    if (!n.clientWidth) return;
+    let size = parseFloat(getComputedStyle(n).fontSize);
+    const over = () => n.scrollWidth > n.clientWidth + 1 || (n.className === 'es-pname' && n.offsetHeight > size * 2.5);
+    while (over() && size > 11) n.style.fontSize = --size + 'px';
+    if (over()) n.style.overflowWrap = 'anywhere';   // mot interminable sur petit écran : mieux vaut couper que déborder
+  });
+  // Podium : les trois noms à la même taille, sinon le 3e au nom court domine le vainqueur
+  const pn = [...box.querySelectorAll('.es-pname')].filter(n => n.clientWidth);
+  const common = Math.min(...pn.map(n => parseFloat(getComputedStyle(n).fontSize)));
+  pn.forEach(n => { n.style.fontSize = common + 'px'; });
+  if (!DISPLAY) return;
   el.classList.add('tv');
   box.style.scale = Math.min(1, window.innerHeight * .96 / box.offsetHeight);
 }
 if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('resize', fitEndScreen);
 function setEndHidden(v) { S.endHidden = v; save(); renderEndScreen(); renderH4h(); }
-const shortName = n => n.length > 18 ? n.slice(0, 17) + '…' : n;   // pseudo entier, sauf s'il est très long
+const shortName = n => n.length > 24 ? n.slice(0, 23) + '…' : n;   // pseudo entier : on rétrécit ou on passe à la ligne, « … » en dernier recours
+const ptsTxt = n => `${n} ${Math.abs(n) < 2 ? 'pt' : 'pts'}`;
+/* Nom trop large pour une ligne : coupe en deux à l'espace ou au trait d'union le plus équilibré, jamais au milieu d'un mot */
+function splitName(n) {
+  let best = [n];
+  for (let i = 1; i < n.length - 1; i++) {
+    if (n[i] !== ' ' && n[i] !== '-') continue;
+    const two = [n.slice(0, i + 1).trim(), n.slice(i + 1).trim()];
+    if (best.length < 2 || Math.max(two[0].length, two[1].length) < Math.max(best[0].length, best[1].length)) best = two;
+  }
+  return best;
+}
 /* Copie d'itm.svg dans le code : un logo chargé depuis un fichier (appli ouverte en file://) interdirait d'exporter l'image de partage.
    Si le logo change, changer aussi cette copie. */
 const SHARE_LOGO_SVG = '<svg width="292" height="112" xmlns="http://www.w3.org/2000/svg" viewBox="20 10 292 112"><defs><linearGradient id="gold" gradientUnits="userSpaceOnUse" x1="0" y1="20" x2="0" y2="108"><stop offset="0" stop-color="#ffe7a0"/><stop offset=".2" stop-color="#f3c24c"/><stop offset=".48" stop-color="#c8891d"/><stop offset=".7" stop-color="#8c5510"/><stop offset=".88" stop-color="#d49a33"/><stop offset="1" stop-color="#f4cf73"/></linearGradient><filter id="relief" x="-10%" y="-20%" width="120%" height="150%"><feGaussianBlur in="SourceAlpha" stdDeviation="1.6" result="b"/><feSpecularLighting in="b" surfaceScale="2.6" specularConstant=".6" specularExponent="34" lighting-color="#fff6d8" result="s"><feDistantLight azimuth="235" elevation="48"/></feSpecularLighting><feComposite in="s" in2="SourceAlpha" operator="in" result="s2"/><feTurbulence type="fractalNoise" baseFrequency=".015 .9" numOctaves="2" seed="7" result="n"/><feColorMatrix in="n" values="0 0 0 0 .35  0 0 0 0 .22  0 0 0 0 .05  0 0 0 .18 0" result="n2"/><feComposite in="n2" in2="SourceAlpha" operator="in" result="n3"/><feComposite in="SourceGraphic" in2="s2" operator="arithmetic" k2="1" k3=".75" result="lit"/><feMerge><feMergeNode in="lit"/><feMergeNode in="n3"/></feMerge><feDropShadow dx="0" dy="3.5" stdDeviation="3" flood-color="#100004" flood-opacity=".75"/></filter></defs><g filter="url(#relief)"><g transform="translate(24 0) skewX(-12)" fill="url(#gold)"><g fill="none" stroke="url(#gold)" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"><path d="M42 33 V95"/><path d="M116 33 V95"/><path d="M80 33 H184 V95"/><path d="M184 33 L226 62 L268 33 V95"/></g><path d="M226 66 C234 78 250 82 248 93 C246 103 234 104 230 97 L235 107 H217 L222 97 C218 104 206 103 204 93 C202 82 218 78 226 66 Z"/></g></g></svg>';
@@ -1907,13 +1934,26 @@ function loadShareLogo() {
   if (!shareLogo) { shareLogo = new Image(); shareLogo.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(SHARE_LOGO_SVG); }
   return shareLogo;
 }
+/* Lignes sous les stats de l'image : places 4+ (en saison, le classement prend leur cadre) et bounties à régler aussi */
+function shareExtraLines(r) {
+  const lines = [], add = (head, items) => { for (let i = 0; i < items.length; i += 3) lines.push((i ? '' : head) + items.slice(i, i + 3).join('  ·  ')); };
+  if (r.rank) add('', r.places.slice(3).filter(p => p.gain).map(p => `${ordinal(p.place)} ${shortName(p.name)} ${p.gain}`));
+  add(`🎯 ${T('Bounties à régler aussi', 'Bounties also to pay', 'Bounties también por pagar')} : `, r.bounties.map(b => `${shortName(b.name)} ${b.gain}`));
+  return lines;
+}
 /* Image de partage, dessinée par le navigateur (format portrait téléphone) : gagnant, podium, stats, puis classement de saison (ou autres places payées) */
 function drawShareImage(r, withLogo = true) {
   const k = r.rank;
-  const rows = k ? k.rows.slice(0, 10).map((p, i) => [`${i + 1}`, shortName(p.name), p.tonight != null ? '+' + p.tonight : '', `${p.points} pts`, k.first ? null : p.move])
+  const rows = k ? k.rows.slice(0, 10).map((p, i) => [`${i + 1}`, shortName(p.name), p.tonight != null ? '+' + p.tonight : '', ptsTxt(p.points), k.first ? null : p.move])
     : r.places.slice(3, 13).map(p => [ordinal(p.place), shortName(p.name), '', p.gain]);
+  const extra = shareExtraLines(r), c0 = document.createElement('canvas');
   // Hauteur ajustée au contenu (1440 au maximum : format portrait d'un téléphone)
-  const H = Math.min(1440, 750 + r.stats.length * 42 + (rows.length ? 22 + (k ? 58 : 20) + rows.length * 42 + 30 : 0) + 45);
+  const pod = r.places.slice(0, 3).map(p => {
+    const n = shortName(p.name), m = c0.getContext('2d'); m.font = `800 36px ${getComputedStyle(document.documentElement).getPropertyValue('--ui')}`;
+    return m.measureText(n).width > 310 ? splitName(n) : [n];
+  });
+  const lift = pod.some(l => l.length > 1) ? 42 : 0;   // un nom sur deux lignes : le podium descend d'autant
+  const H = Math.min(1440, 750 + lift + (extra.length + r.stats.length) * 42 + (rows.length ? 22 + (k ? 58 : 20) + rows.length * 42 + 30 : 0) + 45);
   const W = 1080, c = document.createElement('canvas'); c.width = W; c.height = H;
   const x = c.getContext('2d'), css = getComputedStyle(document.documentElement), v = n => css.getPropertyValue(n).trim();
   const gold = v('--accent-2'), money = v('--good'), title = v('--title'), num = v('--num'), ui = v('--ui');
@@ -1934,7 +1974,7 @@ function drawShareImage(r, withLogo = true) {
   text(T('remporte le tournoi', 'wins the tournament', 'gana el torneo') + (S.deal && S.deal.ended ? ' · 🤝 deal' : ''), W / 2, 348, 32, ui, '#fff');
   const wr = r.rank && r.rank.winner;
   if (wr) text(winnerLine(r.rank), W / 2, 392, 27, ui, money);
-  const base = 700;
+  const base = 700 + lift;
   const box = (bx, by, bw, bh, radii) => { x.beginPath(); if (x.roundRect) x.roundRect(bx, by, bw, bh, radii); else x.rect(bx, by, bw, bh); };   // vieux navigateurs : coins droits
   const shade = (y1, y2, c1, c2) => { const g = x.createLinearGradient(0, y1, 0, y2); g.addColorStop(0, c1); g.addColorStop(1, c2); return g; };
   [[1, 200, 190, '#eef0f2', '#b9bec4'], [0, 540, 240, gold, v('--accent')], [2, 880, 150, '#e6b48a', '#b27a4c']].forEach(([i, cx, top, c1, c2]) => {
@@ -1945,9 +1985,10 @@ function drawShareImage(r, withLogo = true) {
     x.shadowColor = 'transparent';
     text(String(p.place), cx, y + h / 2 + 22, 62, num, '#1c1503', 280, 800);
     if (p.gain) text(p.gain, cx, y - 16, 30, num, money, 310);
-    text(shortName(p.name), cx, y - (p.gain ? 58 : 18), 36, ui, '#fff', 310, 800);
+    pod[i].forEach((line, n) => text(line, cx, y - (p.gain ? 58 : 18) - (pod[i].length - 1 - n) * 42, 36, ui, '#fff', 310, 800));
   });
-  let y = 750;
+  let y = 750 + lift;
+  extra.forEach(t => { text(t, W / 2, y, 28, ui, money, 960, 700); y += 42; });
   r.stats.forEach(s => { text(`${s.ico} ${s.label} : ${s.value}`, W / 2, y, 28, ui, '#fff', 960, 600); y += 42; });
   if (!rows.length) return c;
   y += 22;
@@ -1957,10 +1998,11 @@ function drawShareImage(r, withLogo = true) {
   const step = Math.min(42, (H - 68 - y) / rows.length);
   rows.forEach(([a, b, d, e, m]) => {
     const size = Math.min(29, step * .74);
+    const bx = k && !k.first ? 305 : 225;   // sans flèches (1re manche, hors saison), le nom se rapproche de la place
     text(a, 110, y, size, num, gold, 70, 700, 'left');
     if (m != null) text(m === 'new' ? T('nouveau', 'new', 'nuevo') : m > 0 ? '▲' + m : m < 0 ? '▼' + -m : '=', 195, y, size * .78, ui,
       m === 'new' ? gold : m > 0 ? '#7fdc8f' : m < 0 ? '#ff6b6b' : 'rgba(255,255,255,.5)', 100, 800, 'left');
-    text(b, 320, y, size, ui, '#fff', 390, 700, 'left');
+    text(b, bx, y, size, ui, '#fff', 710 - bx, 700, 'left');
     text(d, 780, y, size * .85, ui, 'rgba(255,255,255,.65)', 90, 600, 'right');
     text(e, 965, y, size, num, money, k ? 160 : 240, 700, 'right');
     y += step;
@@ -1970,9 +2012,10 @@ function drawShareImage(r, withLogo = true) {
 function shareResult() {
   const r = endResult(), medal = p => ['🥇', '🥈', '🥉'][p - 1] || ordinal(p);
   const lines = [`🏆 ${S.name}`, '', ...r.places.map(x => `${medal(x.place)} ${x.name}${x.gain ? ' · ' + x.gain : ''}`)];
+  if (r.bounties.length) lines.push('', `🎯 ${T('Bounties à régler aussi', 'Bounties also to pay', 'Bounties también por pagar')} : ${r.bounties.map(b => `${b.name} ${b.gain}`).join(', ')}`);
   if (r.stats.length) lines.push('', ...r.stats.map(x => `${x.ico} ${x.label} : ${x.value}`));
   if (r.rank) lines.push('', `${T('Classement', 'Standings', 'Clasificación')} · ${r.rank.name}`,
-    ...r.rank.rows.map((x, i) => `${i + 1}. ${x.name} · ${x.points} pts${x.tonight != null ? ` (+${x.tonight})` : ''}`),
+    ...r.rank.rows.map((x, i) => `${i + 1}. ${x.name} · ${ptsTxt(x.points)}${x.tonight != null ? ` (+${x.tonight})` : ''}`),
     ...(r.rank.more > 0 ? [T(`… et ${r.rank.more} autres joueurs`, `… and ${r.rank.more} more players`, `… y ${r.rank.more} jugadores más`)] : []));
   const text = lines.join('\n'), filename = safeName(S.name) + '.png';
   let file = null;
@@ -2779,7 +2822,7 @@ function renderHome() {
     const top = seasonStandings(season).list.slice(0, 3);
     return !top.length ? '' : `<div class="home-card home-season">
       <div class="home-kicker">🏆 ${hasGroups() ? esc(groupName(season.groupId || '')) + ' · ' : ''}${esc(season.name)}${season.closed ? ' · ' + T('terminée', 'ended', 'terminada') : ''}</div>
-      ${top.map((p, i) => `<div class="home-pod"><span>${['🥇', '🥈', '🥉'][i]}</span><b data-profile="${esc(p.key)}" data-season="${season.id}">${esc(p.name)}</b><em>${p.points} pts</em></div>`).join('')}
+      ${top.map((p, i) => `<div class="home-pod"><span>${['🥇', '🥈', '🥉'][i]}</span><b data-profile="${esc(p.key)}" data-season="${season.id}">${esc(p.name)}</b><em>${ptsTxt(p.points)}</em></div>`).join('')}
       <button class="btn small-btn" data-home="season" data-id="${season.id}">Voir le classement</button></div>`;
   }).join('');
   el.innerHTML = `<div class="home-row">${resume}${night}
@@ -3549,8 +3592,8 @@ function renderSeasonList() {
     const meta = [multi && fg === 'all' ? '👥 ' + esc(groupName(s.groupId)) : '', esc(scheduleLabel(s)),
       pz.planned ? T(`${done.length} / ${pz.planned} manches`, `${done.length} / ${pz.planned} rounds`, `${done.length} / ${pz.planned} jornadas`)
         : T(`${done.length} manche${done.length > 1 ? 's' : ''} jouée${done.length > 1 ? 's' : ''}`, `${done.length} round${done.length > 1 ? 's' : ''} played`, `${done.length} jornada${done.length > 1 ? 's' : ''} jugada${done.length > 1 ? 's' : ''}`)].filter(Boolean).join(' · ');
-    const lead = list[0] ? (s.closed ? `🏆 ${T('Champion', 'Champion', 'Campeón')} : <b>${esc(list[0].name)}</b> · ${list[0].points} pts`
-      : `🥇 <b>${esc(list[0].name)}</b> · ${list[0].points} pts${list[1] ? ` <span class="muted">· 🥈 ${esc(list[1].name)} ${list[1].points}</span>` : ''}`)
+    const lead = list[0] ? (s.closed ? `🏆 ${T('Champion', 'Champion', 'Campeón')} : <b>${esc(list[0].name)}</b> · ${ptsTxt(list[0].points)}`
+      : `🥇 <b>${esc(list[0].name)}</b> · ${ptsTxt(list[0].points)}${list[1] ? ` <span class="muted">· 🥈 ${esc(list[1].name)} ${list[1].points}</span>` : ''}`)
       : `<span class="muted">${T('Pas encore de classement', 'No standings yet', 'Aún sin clasificación')}</span>`;
     const nx = isAct ? nextNight(s) : null;
     const st0 = (s.schedule || {}).start;
@@ -3756,7 +3799,7 @@ function renderSeason() {
     const lot = showLot && i < pz.places ? ((pz.lots[i] || '').trim() || T('lot à définir', 'prize to set', 'premio por definir')) : '';
     return `<div class="pod-card ${i === 0 ? 'first' : ''}" data-key="${esc(p.key)}" title="${esc(T('Voir la fiche', 'View profile', 'Ver ficha'))}">
       <div class="pod-place">${['🥇', '🥈', '🥉'][i] || (i + 1) + 'e'}</div>
-      <div class="pod-name">${esc(p.name)}</div><div class="pod-pts">${p.points} pts</div>
+      <div class="pod-name">${esc(p.name)}</div><div class="pod-pts">${ptsTxt(p.points)}</div>
       ${lot ? `<div class="pod-lot">🎁 ${esc(lot)}<small>${seasonDone ? T('lot gagné', 'prize won', 'premio ganado') : T('si la saison finissait aujourd’hui', 'if the season ended today', 'si la temporada acabara hoy')}</small></div>` : ''}</div>`;
   }).join('');
   // Tri des colonnes (le # reste la place au classement)
