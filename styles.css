@@ -280,6 +280,7 @@ body.fs.on-board .plate-logo { display: block; }
 .controls { display: flex; justify-content: space-between; align-items: center; padding: 10px 6% 0; }
 .ctl-group { display: flex; align-items: center; gap: 8px; }
 .ctl { background: var(--panel); border: 1px solid var(--line-2); border-radius: 50%; color: var(--text); font-size: 18px; width: 46px; height: 46px; cursor: pointer; display: grid; place-items: center; transition: border-color .15s, transform .1s; }
+.ctl svg { width: 1.1em; height: 1.1em; }
 .ctl:hover { border-color: var(--accent); }
 .ctl:active { transform: scale(.95); }
 .ctl.small { font-size: 13px; color: var(--muted); font-weight: 700; }
