@@ -10,7 +10,7 @@ desktop.ini
 tests/
 
 # Documents internes (stratégie, prix, consignes des agents) : gardés sur ce PC, jamais publiés sur le site
-SUIVI.md
+SUIVI*.md
 pilotage/
 docs/
 .claude/
