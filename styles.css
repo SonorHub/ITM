@@ -1484,7 +1484,8 @@ body.display .board .scroll::-webkit-scrollbar { display: none; }
 /* Voyant de la sauvegarde en ligne (Réglages → Mes données) */
 .sync-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; background: var(--muted); }
 .sync-ok { background: #3fb97f; } .sync-pending, .sync-hold { background: #e0a93b; } .sync-error, .sync-conflict { background: #d9534f; }
-#syncMail { min-width: 0; flex: 1 1 200px; }
+#syncBox .set-btns + .set-btns { margin-top: 8px; }
+#syncMail, #syncCode { min-width: 0; flex: 1 1 200px; }
 /* Deux versions différentes : bouton permanent dans la barre du haut, et comparaison */
 .clash-btn { background: #b3261e; border-color: #e0605a; color: #fff; white-space: nowrap; }
 .clash-btn[hidden] { display: none; }

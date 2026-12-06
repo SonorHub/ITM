@@ -24,6 +24,8 @@ const restOf = v => { if (!v || typeof v !== 'object' || !('clock' in v)) return
 const clockSum = v => { const c = v && v.clock; if (!c || typeof c !== 'object') return null;
   if (!c.running) return { i: c.index, run: false, v: c.remaining };
   return { i: -1, run: true, v: (v.structure || []).slice(0, c.index + 1).reduce((t, it) => t - it.min * 60000, (c.savedAt || 0) + c.remaining) }; };
+/* Heure d'enregistrement de l'horloge : à l'heure du serveur dans la copie en ligne, à l'heure de l'appareil ici (d = décalage à ajouter) */
+const shiftClock = (v, d) => v && v.clock && v.clock.savedAt ? { ...v, clock: { ...v.clock, savedAt: v.clock.savedAt + d } } : v;
 const sameClock = (a, b) => a === b || (!!a && !!b && a.i === b.i && a.run === b.run && Math.abs(a.v - b.v) <= 2000);
 /* Les deux appareils ont agi sur l'horloge en même temps : le dernier geste fait ici l'emporte (on ne va pas te demander de choisir en pleine partie) */
 const decideClock = (l, c, b) => sameClock(l, c) ? 'same' : sameClock(l, b) ? 'down' : 'up';
@@ -57,7 +59,7 @@ function otherDiffs(l, c) {
   return [[d('name'), T('nom', 'name', 'nombre')], [d('structure'), T('niveaux', 'levels', 'niveles')], [d('settings') || d('table'), T('réglages', 'settings', 'ajustes')],
     [d('payout') || d('deal'), T('gains', 'payouts', 'premios')], [moved, T('places à table', 'seats', 'asientos')], [d('seasonId'), T('saison', 'season', 'temporada')]].filter(x => x[0]).map(x => x[1]);
 }
-if (typeof module !== 'undefined') module.exports = { sideLines, otherDiffs, canon, hash, decide, restOf, clockSum, sameClock, decideClock };
+if (typeof module !== 'undefined') module.exports = { sideLines, otherDiffs, canon, hash, decide, restOf, clockSum, shiftClock, sameClock, decideClock };
 
 (function () {
   if (typeof DISPLAY === 'undefined' || DISPLAY) return;   // la fenêtre TV ne fait que lire
@@ -77,10 +79,14 @@ if (typeof module !== 'undefined') module.exports = { sideLines, otherDiffs, can
   let sb = null, user = null, status = 'off', errText = '', base = { u: '', h: {}, c: {} };
   let clash = new Map();           // cases à trancher : clé → valeur en ligne
   let live = false, heard = false, again = false, lastPass = 0, soon = 0;   // sonnette (Realtime) : ligne ouverte, déjà entendue ; passage à refaire ; dernier passage réussi
+  let stale = true;                // tout est à revérifier (connexion, heure de l'appareil changée) ; reste vrai tant qu'un passage n'a pas abouti
+  let skew = null, mark = 0;       // heure du serveur moins heure de cet appareil (ms), et repère pour voir si l'heure de l'appareil change
   const touched = new Set();       // cases écrites par l'appli, à envoyer tout de suite
   let busy = false, cloudH = {}, cloudC = {}, seen = {};   // empreinte et date de chaque case en ligne
   const pend = new Map();          // reprises en attente (horloge en marche, saisie en cours) : clé → valeur en ligne
   const $s = () => document.getElementById('syncBox');
+  const KEY_MAIL = 'chipclock.sync.mail';   // adresse qui attend son code : gardée une heure, car le téléphone peut recharger ITM pendant qu'on lit le mail
+  const waiting = () => { try { const w = JSON.parse(raw(KEY_MAIL)); return w && Date.now() - w.at < 3600000 ? w.m : ''; } catch (e) { return ''; } };
 
   /* ---------- Affichage ---------- */
   const LBL = {
@@ -127,8 +133,10 @@ if (typeof module !== 'undefined') module.exports = { sideLines, otherDiffs, can
     const box = $s(); if (!box) return;
     const h = `<h4>${T('Compte et sauvegarde en ligne', 'Account and online backup', 'Cuenta y copia en línea')}</h4>`;
     if (!user) {
+      const w = waiting();
       box.innerHTML = h + `<p class="help">${T('Facultatif. Connectez-vous avec votre e-mail : vos tournois, joueurs et saisons se sauvegardent tout seuls et se retrouvent sur vos autres appareils. Sans compte, tout reste dans ce navigateur.', 'Optional. Sign in with your email: your tournaments, players and seasons are saved automatically and follow you to your other devices. Without an account, everything stays in this browser.', 'Opcional. Inicie sesión con su correo: sus torneos, jugadores y temporadas se guardan solos y le siguen en sus otros dispositivos. Sin cuenta, todo se queda en este navegador.')}</p>
-        <div class="set-btns"><input type="email" id="syncMail" placeholder="${T('votre adresse e-mail', 'your email address', 'su correo electrónico')}" autocomplete="email"><button class="btn" id="syncSend">${T('Recevoir le lien de connexion', 'Get the sign-in link', 'Recibir el enlace de acceso')}</button></div>
+        <div class="set-btns"><input type="email" id="syncMail" placeholder="${T('votre adresse e-mail', 'your email address', 'su correo electrónico')}" autocomplete="email" value="${esc(w)}"><button class="btn" id="syncSend">${w ? T('Renvoyer un code', 'Send a new code', 'Enviar otro código') : T('Recevoir un code de connexion', 'Get a sign-in code', 'Recibir un código de acceso')}</button></div>
+        ${w ? `<div class="set-btns"><input type="text" id="syncCode" inputmode="numeric" autocomplete="one-time-code" maxlength="14" placeholder="${T('code reçu par e-mail', 'code received by email', 'código recibido por correo')}" aria-label="${T('Code reçu par e-mail', 'Code received by email', 'Código recibido por correo')}"><button class="btn primary" id="syncVerify">${T('Se connecter', 'Sign in', 'Iniciar sesión')}</button></div>` : ''}
         <p class="help" id="syncMsg">${esc(errText)}</p>`;
       return;
     }
@@ -138,7 +146,7 @@ if (typeof module !== 'undefined') module.exports = { sideLines, otherDiffs, can
       ${pend.size ? `<p class="help">${T('En attente de reprise :', 'Waiting to be applied:', 'En espera de aplicarse:')} ${[...pend].map(([k, v]) => esc(labelOf(k, v))).join(', ')}</p>` : ''}
       ${clash.size ? `<p class="help">${T('Ces éléments existent en deux versions différentes (cet appareil et votre compte) :', 'These items exist in two different versions (this device and your account):', 'Estos elementos existen en dos versiones distintas (este dispositivo y su cuenta):')}</p><ul class="help">${ch}</ul>
         <div class="set-btns"><button class="btn" id="syncCompare">${T('Comparer et choisir', 'Compare and choose', 'Comparar y elegir')}</button></div>` : ''}
-      <div class="set-btns"><button class="btn" id="syncOut">${T('Se déconnecter', 'Sign out', 'Cerrar sesión')}</button></div>`;
+      <div class="set-btns"><button class="btn" id="syncOut">${T('Se déconnecter', 'Sign out', 'Cerrar sesión')}</button><button class="btn ghost" id="syncDelete">${T('Supprimer mon compte', 'Delete my account', 'Eliminar mi cuenta')}</button></div>`;
   }
 
   /* ---------- Connexion ---------- */
@@ -152,7 +160,7 @@ if (typeof module !== 'undefined') module.exports = { sideLines, otherDiffs, can
     await loadLib();
     sb = window.supabase.createClient(API, PUB, { realtime: { worker: true } });   // worker : la ligne tient aussi quand la page est en arrière-plan
     sb.auth.onAuthStateChange((_e, s) => {
-      if (s && (!user || user.id !== s.user.id)) { user = s.user; pass(true); listen(); }
+      if (s && (!user || user.id !== s.user.id)) { user = s.user; localStorage.removeItem(KEY_MAIL); pass(true); listen(); }
       else if (!s && user) { user = null; live = heard = false; sb.removeAllChannels(); clash.clear(); pend.clear(); cloudH = {}; cloudC = {}; seen = {}; localStorage.removeItem(KEY_BASE); setStatus('off'); }
     });
     return sb;
@@ -175,8 +183,34 @@ if (typeof module !== 'undefined') module.exports = { sideLines, otherDiffs, can
     try {
       await start();
       const { error } = await sb.auth.signInWithOtp({ email: mail, options: { emailRedirectTo: location.origin + location.pathname } });
-      msg.textContent = error ? error.message : T('Lien envoyé : ouvrez votre boîte mail, puis le lien dans CE navigateur.', 'Link sent: open your mailbox, then the link in THIS browser.', 'Enlace enviado: abra su correo y el enlace en ESTE navegador.');
-    } catch (e) { msg.textContent = T('Connexion à Internet nécessaire.', 'An Internet connection is needed.', 'Se necesita conexión a Internet.'); }
+      if (error) { msg.textContent = error.status === 429 ? T('Trop de demandes : attendez un peu avant de réessayer.', 'Too many requests: wait a little before trying again.', 'Demasiadas solicitudes: espere un poco antes de reintentar.') : error.message; return; }
+      localStorage.setItem(KEY_MAIL, JSON.stringify({ m: mail, at: Date.now() }));
+      setStatus('off', T('E-mail envoyé : saisissez ici le code reçu. Pensez à regarder les indésirables.', 'Email sent: enter the code here. Check your spam folder too.', 'Correo enviado: introduzca aquí el código. Mire también el correo no deseado.'));
+    } catch (e) { msg.textContent = NEED_NET; }
+  }
+  const NEED_NET = T('Connexion à Internet nécessaire.', 'An Internet connection is needed.', 'Se necesita conexión a Internet.');
+  async function verifyCode() {
+    const email = waiting(), token = ($('#syncCode').value || '').replace(/\s/g, ''), msg = $('#syncMsg');
+    if (!email) return void setStatus('off', T('Code périmé : demandez-en un nouveau.', 'Code expired: request a new one.', 'Código caducado: pida uno nuevo.'));
+    if (!/^\d{6,10}$/.test(token)) { msg.textContent = T('Code incomplet.', 'Incomplete code.', 'Código incompleto.'); return; }
+    msg.textContent = T('Connexion…', 'Signing in…', 'Iniciando sesión…');
+    try {
+      await start();
+      const { error } = await sb.auth.verifyOtp({ email, token, type: 'email' });   // réussi : onAuthStateChange prend la suite
+      if (error) msg.textContent = !error.status ? NEED_NET : error.status === 403 ? T('Code faux ou périmé : vérifiez-le ou demandez-en un nouveau.', 'Wrong or expired code: check it or request a new one.', 'Código incorrecto o caducado: compruébelo o pida uno nuevo.') : error.message;
+    } catch (e) { msg.textContent = NEED_NET; }
+  }
+  /* Supprime le compte et toute la copie en ligne (fonction supprimer_compte, docs/socle.sql). Les données de l'appareil ne sont pas touchées */
+  async function deleteAccount() {
+    if (clash.size) { toast(T('Choisissez d’abord entre les deux versions (bouton rouge en haut)', 'First choose between the two versions (red button at the top)', 'Elija primero entre las dos versiones (botón rojo arriba)')); return; }
+    const ok = await qqDialog({ msg: T('Supprimer votre compte ?', 'Delete your account?', '¿Eliminar su cuenta?') + '\n' + (user.email || '') + '\n'
+      + T('Le compte et la copie en ligne seront effacés définitivement. Les données restent sur cet appareil et sur vos autres appareils, mais elles ne seront plus sauvegardées en ligne ni synchronisées.', 'The account and the online copy will be permanently erased. Your data stays on this device and on your other devices, but it will no longer be backed up online or synced.', 'La cuenta y la copia en línea se borrarán definitivamente. Los datos permanecen en este dispositivo y en los demás, pero ya no se guardarán en línea ni se sincronizarán.'),
+      ok: T('Supprimer mon compte', 'Delete my account', 'Eliminar mi cuenta'), danger: true });
+    if (!ok || !user) return;
+    let error; try { ({ error } = await sb.rpc('supprimer_compte')); } catch (e) { error = e; }
+    if (error) { toast(T('Compte non supprimé : vérifiez la connexion, puis réessayez', 'Account not deleted: check the connection and try again', 'Cuenta no eliminada: compruebe la conexión y reintente')); return; }
+    await sb.auth.signOut({ scope: 'local' });
+    setStatus('off', T('Compte supprimé. Vos données restent sur cet appareil.', 'Account deleted. Your data stays on this device.', 'Cuenta eliminada. Sus datos permanecen en este dispositivo.'));
   }
 
   /* ---------- Envoi et reprise ---------- */
@@ -186,14 +220,27 @@ if (typeof module !== 'undefined') module.exports = { sideLines, otherDiffs, can
   }
   const saveBase = () => { try { localStorage.setItem(KEY_BASE, JSON.stringify(base)); } catch (e) { } };
   const setBase = (k, v) => { if (v == null) { delete base.h[k]; delete base.c[k]; } else { base.h[k] = hOf(v); const c = clockSum(v); if (c) base.c[k] = c; else delete base.c[k]; } };
+  /* Écart entre l'heure du serveur et celle de l'appareil : sans lui, deux appareils mal réglés n'affichent pas le même temps restant.
+     Mesuré à la connexion, puis seulement si l'heure de l'appareil change (réglage, sortie de veille). On garde l'essai le plus rapide, donc le plus précis. */
+  const drift = () => Date.now() - performance.now();
+  async function measure() {
+    let best = null;
+    for (let i = 0; i < 3 && !(best && best.rtt < 300); i++) {
+      const t = Date.now(), p = performance.now(), { data, error } = await sb.rpc('heure'), rtt = performance.now() - p;
+      if (error && error.code !== 'PGRST202') throw error;
+      if (error) { best = { rtt, d: 0 }; break; }   // fonction pas encore créée dans Supabase : pas de correction
+      if (!best || rtt < best.rtt) best = { rtt, d: Math.round(Date.parse(data) - t - rtt / 2) };
+    }
+    skew = best.d; mark = drift(); stale = true;
+  }
   async function push(keys) {
     const snap = new Map(keys.map(k => [k, raw(k)])), at = new Date().toISOString();
-    const rows = keys.map(k => ({ user_id: user.id, cle: k, valeur: snap.get(k) == null ? null : toVal(k, snap.get(k)), modifie_le: at }));
+    const rows = keys.map(k => ({ user_id: user.id, cle: k, valeur: snap.get(k) == null ? null : shiftClock(toVal(k, snap.get(k)), skew), modifie_le: at }));
     const chunks = []; let cur = [], n = 0;   // paquets d'environ 400 Ko
     rows.forEach(r => { const s = JSON.stringify(r.valeur).length; if (cur.length && n + s > 400000) { chunks.push(cur); cur = []; n = 0; } cur.push(r); n += s; });
     if (cur.length) chunks.push(cur);
     for (const c of chunks) { const { error } = await sb.from('donnees').upsert(c, { onConflict: 'user_id,cle' }); if (error) throw error; }
-    rows.forEach(r => { seen[r.cle] = Date.parse(at); if (r.valeur == null) delete cloudH[r.cle]; else cloudH[r.cle] = hOf(r.valeur); cloudC[r.cle] = clockSum(r.valeur); setBase(r.cle, r.valeur); });
+    rows.forEach(r => { seen[r.cle] = Date.parse(at); if (r.valeur == null) delete cloudH[r.cle]; else cloudH[r.cle] = hOf(r.valeur); const v = shiftClock(r.valeur, -skew); cloudC[r.cle] = clockSum(v); setBase(r.cle, v); });
     saveBase();
   }
   /* Écrit les valeurs reprises dans le stockage (null = supprimer) puis met l'écran à jour SANS recharger la page : l'horloge peut tourner */
@@ -225,19 +272,29 @@ if (typeof module !== 'undefined') module.exports = { sideLines, otherDiffs, can
     base.c[k] = clockSum({ ...lv, clock });
     return true;
   }
-  const failStatus = e => setStatus(navigator.onLine ? 'error' : 'offline', navigator.onLine ? (e && e.message) || '' : '');
+  const failStatus = e => user && setStatus(navigator.onLine ? 'error' : 'offline', navigator.onLine ? (e && e.message) || '' : '');
   /* Un passage : on regarde ce qui a changé en ligne (liste légère : clé + date), on ne télécharge que ces cases, puis case par case :
      envoi, reprise, ou choix à faire. Un tournoi se traite en deux parties (reste / horloge) : si chaque appareil a changé une partie, les deux se combinent.
      full = tout revérifier (connexion, démarrage). */
-  async function pass(full) {
+  async function pass(all) {
+    if (all) stale = true;
     if (busy) { again = true; return; } busy = true;
     try {
+      if (skew === null || Math.abs(drift() - mark) > 1000) await measure();
+      const full = stale;
       const { data: list, error } = await sb.from('donnees').select('cle,modifie_le'); if (error) throw error;
       const ts = r => Date.parse(r.modifie_le), fetchK = list.filter(r => SYNCED.test(r.cle) && (full || ts(r) !== seen[r.cle])).map(r => r.cle), vals = new Map();
-      if (full) { base = loadBase(); clash.clear(); pend.clear(); cloudH = {}; cloudC = {}; seen = {}; }
+      if (full) { base = loadBase(); clash.clear(); pend.clear(); cloudH = {}; cloudC = {}; seen = {}; stale = false; }
+      if (!list.length && Object.keys(base.h).length) {   // plus rien en ligne : le compte a-t-il été supprimé depuis un autre appareil ? Rien n'est effacé ici
+        const { error: e4 } = await sb.auth.getUser();
+        if (e4 && (e4.status === 401 || e4.status === 403 || e4.name === 'AuthSessionMissingError')) {
+          await sb.auth.signOut({ scope: 'local' }); busy = again = false;
+          return void setStatus('off', T('Ce compte a été supprimé ou déconnecté. Vos données restent sur cet appareil.', 'This account was deleted or signed out. Your data stays on this device.', 'Esta cuenta se eliminó o se desconectó. Sus datos permanecen en este dispositivo.'));
+        }
+      }
       if (fetchK.length) {
         const q = sb.from('donnees').select('cle,valeur,modifie_le'), { data, error: e2 } = await (full ? q : q.in('cle', fetchK)); if (e2) throw e2;
-        data.filter(r => SYNCED.test(r.cle)).forEach(r => { vals.set(r.cle, r.valeur); cloudH[r.cle] = hOf(r.valeur); cloudC[r.cle] = clockSum(r.valeur); seen[r.cle] = ts(r); });
+        data.filter(r => SYNCED.test(r.cle)).forEach(r => { const v = shiftClock(r.valeur, -skew); vals.set(r.cle, v); cloudH[r.cle] = hOf(v); cloudC[r.cle] = clockSum(v); seen[r.cle] = ts(r); });
       }
       const prevClash = clash.size, ok = calm(), up = [], apply = [], clockUp = [];
       const cand = new Set([...fetchK, ...keysNow(), ...Object.keys(base.h), ...pend.keys(), ...clash.keys()].filter(k => SYNCED.test(k) && (full || fetchK.includes(k) || pend.has(k) || clash.has(k) || changed(k))));
@@ -271,7 +328,7 @@ if (typeof module !== 'undefined') module.exports = { sideLines, otherDiffs, can
       if (apply.length) applyLocal(apply);
       if (up.length) { setStatus('pending'); await push(up); }
       for (const [k, v] of clockUp) {   // version en ligne inchangée, seule son horloge suit ; base.h n'est pas touchée : le conflit reste à trancher
-        const at = new Date().toISOString(), { error: e3 } = await sb.from('donnees').upsert([{ user_id: user.id, cle: k, valeur: v, modifie_le: at }], { onConflict: 'user_id,cle' }); if (e3) throw e3;
+        const at = new Date().toISOString(), { error: e3 } = await sb.from('donnees').upsert([{ user_id: user.id, cle: k, valeur: shiftClock(v, skew), modifie_le: at }], { onConflict: 'user_id,cle' }); if (e3) throw e3;
         seen[k] = Date.parse(at); clash.set(k, v); cloudC[k] = clockSum(v); base.c[k] = clockSum(v);
       }
       saveBase(); lastPass = Date.now();
@@ -313,8 +370,11 @@ if (typeof module !== 'undefined') module.exports = { sideLines, otherDiffs, can
     const id = e.target.id, c = e.target.closest && e.target.closest('[data-clash], #clashBtn, #syncCompare');
     if (c) return void (c.dataset.clash ? choose(c.dataset.clash, c.dataset.k) : openClash());
     if (id === 'syncSend') sendLink();
+    else if (id === 'syncVerify') verifyCode();
+    else if (id === 'syncDelete') deleteAccount();
     else if (id === 'syncOut') sb && sb.auth.signOut();
   });
+  document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'syncCode') verifyCode(); });
   const begin = () => start().catch(() => setStatus('offline'));
   window.addEventListener('online', () => { if (!sb) begin(); else tick(true); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && user) tick(true); });

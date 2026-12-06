@@ -6,18 +6,21 @@ const assert = require('assert'), vm = require('vm'), fs = require('fs');
     get length() { return store.size; }, key: i => [...store.keys()][i] };
   const doc = { _h: {}, visibilityState: 'visible', activeElement: { tagName: 'BODY' }, getElementById: () => null, querySelector: () => null, addEventListener: (n, f) => doc._h[n] = f, head: { appendChild() {} } };
   let intervalFn, bell, line, lists = 0, authCb, applied = 0;
+  let ahead = 0, rpcErr = null, gone = false, outs = 0; const rpcs = [];   // ahead = avance du serveur sur cet appareil
   const win = { supabase: { createClient: () => ({
       from: () => { let cols, inK; const o = { select(c) { cols = c; if (c === 'cle,modifie_le') lists++; return o; }, in(_c, k) { inK = k; return o; },
         then(res) { res({ data: rows.filter(r => !inK || inK.includes(r.cle)).map(r => Object.fromEntries(cols.split(',').map(c => [c, r[c]]))), error: null }); },
         upsert(rs) { rs.forEach(n => { pushes.push(n.cle); const i = rows.findIndex(r => r.cle === n.cle); if (i < 0) rows.push({ ...n }); else rows[i] = { ...n }; }); return Promise.resolve({ error: null }); } }; return o; },
+      rpc: async f => { rpcs.push(f); if (f === 'supprimer_compte' && !rpcErr) rows.length = 0; return rpcErr ? { data: null, error: rpcErr } : { data: new Date(Date.now() + ahead).toISOString(), error: null }; },
       removeAllChannels: async () => {}, realtime: { setAuth: async () => {} },
       channel: () => { const c = { on(_t, _f, cb) { bell = cb; return c; }, subscribe(cb) { line = cb; cb('SUBSCRIBED'); return c; } }; return c; },
-      auth: { onAuthStateChange: f => { authCb = f; }, signOut() {} } }) },
+      auth: { onAuthStateChange: f => { authCb = f; }, signOut: async () => { outs++; authCb('SIGNED_OUT', null); }, getUser: async () => ({ error: gone ? { status: 403 } : null }) } }) },
     addEventListener: (n, f) => { win._h[n] = f; }, removeEventListener() {}, _h: {} };
+  let jump = 0;   // l'heure de l'appareil change de jump ms
   const ctx = { DISPLAY: false, S: { clock: {} }, T: fr => fr, toast() {}, esc: s => s, $: () => ({}), qqDialog: async () => true, localStorage: ls,
     applyRemote: () => applied++, rebuildIndex() {},
     document: doc, window: win, navigator: { onLine: true }, location: { hash: '', search: '', pathname: '/', origin: 'http://x', reload() { throw new Error('rechargement interdit'); } },
-    history: { replaceState() {} }, setInterval: f => { intervalFn = f; }, setTimeout, JSON, Date, Object, Map, Set, Promise, Math, console, module: undefined };
+    history: { replaceState() {} }, setInterval: f => { intervalFn = f; }, setTimeout, JSON, Date, performance: { now: () => performance.now() - jump }, Object, Map, Set, Promise, Math, console, module: undefined };
   ls.setItem('sb-x-auth-token', '{}');   // jeton présent : sync.js démarre tout de suite
   vm.runInNewContext(fs.readFileSync(__dirname + '/../sync.js', 'utf8'), ctx);
   const wait = () => new Promise(r => setTimeout(r, 20)), flush = async () => { for (let i = 0; i < 6; i++) await wait(); };
@@ -100,5 +103,35 @@ const assert = require('assert'), vm = require('vm'), fs = require('fs');
   assert.deepStrictEqual(cloud().valeur.players, ['Zoé', 'Mo'], 'I : envoi immédiat');
   line('CHANNEL_ERROR'); n = lists; intervalFn(); await flush(); assert.strictEqual(lists, n + 1, 'I : ligne coupée, retour aux 4 s');
   ls.removeItem(K); line('SUBSCRIBED'); await flush(); assert.strictEqual(cloud().valeur, null, 'I : rattrapage à la réouverture');
+
+  // J. l'heure de l'appareil retarde de 60 s sur le serveur : même fin de niveau pour tous, rien n'est renvoyé en boucle
+  ahead = 60000; jump = 5000; const t0 = Date.now();
+  set(T('t4', [], clk({ running: true, remaining: 300000, savedAt: t0 }))); await tick();
+  assert.ok(Math.abs(cloud().valeur.clock.savedAt - (t0 + 60000)) < 300, 'J : envoyé à l\'heure du serveur'); assert.strictEqual(mine().clock.savedAt, t0, 'J : rien ne bouge ici');
+  let p = nPush(); await tick(); assert.strictEqual(nPush(), p, 'J : pas de renvoi en boucle');
+  other(T('t4', [], clk({ running: true, remaining: 200000, savedAt: t0 + 60000 }))); await tick();
+  assert.ok(Math.abs(mine().clock.savedAt - t0) < 300, 'J : reçu à l\'heure de l\'appareil'); assert.strictEqual(mine().clock.remaining, 200000);
+  // l'heure de l'appareil est corrigée pendant que l'horloge tourne : nouvelle mesure, la copie en ligne fait foi
+  ahead = 0; jump = 65000; p = nPush(); await tick();
+  assert.ok(Math.abs(mine().clock.savedAt - (t0 + 60000)) < 300, 'J : recalé après changement d\'heure'); assert.strictEqual(nPush(), p, 'J : rien d\'envoyé à tort');
+
+  // K. premier passage raté (réseau) : pas de faux conflit ni de mémoire perdue au passage suivant
+  const base = () => JSON.parse(ls.getItem('chipclock.sync.base2')); rpcErr = { message: 'réseau' }; jump = 130000; await tick();
+  rpcErr = null; await tick(); assert.strictEqual(base().u, 'u', 'K : mémoire du compte gardée');
+  // fonction absente de Supabase : on continue sans correction
+  rpcErr = { code: 'PGRST202' }; jump = 200000; set(T('t5', [], clk())); await tick(); assert.strictEqual(cloud().valeur.name, 't5', 'K : envoi sans correction'); rpcErr = null;
+
+  // L. compte supprimé depuis un autre appareil : déconnecté, rien n'est effacé ici
+  const kept = ls.getItem(K), saved = rows.splice(0); await tick(); assert.strictEqual(outs, 0, 'L : en ligne vide mais compte valide, on reste connecté');
+  gone = true; await tick(); assert.strictEqual(outs, 1, 'L : déconnecté'); assert.strictEqual(ls.getItem(K), kept, 'L : données gardées'); assert.ok(saved.length);
+
+  // M. « Supprimer mon compte » : refus de la base → on reste connecté ; accepté → copie en ligne effacée, données d'ici gardées
+  gone = false; rpcErr = { message: 'réseau' }; jump = 300000; authCb('SIGNED_IN', { user: { id: 'u2', email: 'a@b.c' } }); await flush(); rpcErr = null; await tick();
+  assert.strictEqual(base().u, 'u2', 'M : connexion ratée puis réussie, mémoire au bon compte'); assert.ok(cloud(), 'M : envoyé au nouveau compte');
+  const press = async () => { doc._h.click({ target: { id: 'syncDelete', closest: () => null } }); await flush(); };
+  ctx.qqDialog = async () => false; await press(); assert.ok(!rpcs.includes('supprimer_compte'), 'M : annulé');
+  ctx.qqDialog = async () => true; rpcErr = { message: 'réseau' }; const held = rows.slice(); await press(); assert.strictEqual(outs, 1, 'M : échec, on reste connecté'); rows.push(...held.filter(r => !rows.includes(r))); rpcErr = null; await press();
+  assert.ok(rpcs.includes('supprimer_compte')); assert.strictEqual(outs, 2); assert.strictEqual(rows.length, 0); assert.strictEqual(ls.getItem(K), kept, 'M : données de l\'appareil gardées');
+  p = nPush(); await tick(); assert.strictEqual(nPush(), p, 'M : plus rien n\'est envoyé');
   console.log('sync-pass : OK');
 })().catch(e => { console.error(e); process.exit(1); });
