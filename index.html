@@ -17,7 +17,7 @@
 try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.documentElement.dataset.theme = 'emerald'; } catch (e) {}</script>
 <link rel="stylesheet" href="fonts/fonts.css">
 <!-- ?v= : numéro de version, à augmenter à chaque modification pour que les navigateurs rechargent les fichiers -->
-<link rel="stylesheet" href="styles.css?v=142">
+<link rel="stylesheet" href="styles.css?v=146">
 <meta http-equiv="Cache-Control" content="no-cache">
 </head>
 <body>
@@ -711,6 +711,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
 
     <div class="set-group">
       <h5 class="set-group-title">Mes données</h5>
+    <section class="set-block" id="syncBox"></section>
     <section class="set-block">
       <h4>Importer / exporter</h4>
       <div class="set-btns">
@@ -736,6 +737,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
 <button class="tv-full" id="tvFull" title="Plein écran">⛶ Plein écran</button>
 <div class="fs-hint">Bougez la souris pour afficher le menu · Échap pour quitter le plein écran</div>
 <div id="toast" class="toast"></div>
-<script src="app.js?v=131"></script>
+<script src="app.js?v=137"></script>
+<script src="sync.js?v=12"></script>
 </body>
 </html>

@@ -287,7 +287,7 @@ const clone = o => JSON.parse(JSON.stringify(o));
 
 /* Écrit dans le stockage du navigateur ; s'il est plein, on le dit (sinon des joueurs ou des points de saison seraient perdus sans prévenir) */
 function store(key, value) {
-  try { localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value)); return true; }
+  try { localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value)); if (window.syncStored) syncStored(key); return true; }
   catch (e) { toast(T('Stockage du navigateur plein : exportez puis supprimez d\'anciens tournois', 'Browser storage is full: export, then delete old tournaments', 'Almacenamiento del navegador lleno: exporte y luego elimine torneos antiguos')); return false; }
 }
 function readIndex() { try { return JSON.parse(localStorage.getItem(KEY_INDEX)) || []; } catch (e) { return []; } }
@@ -342,6 +342,16 @@ function renameNights() {
   });
   writeIndex(ix);
   store('chipclock.mig.manche', '1');
+}
+/* Index absent (données reprises du compte en ligne par sync.js) : on le refait à partir des tournois présents */
+function rebuildIndex() {
+  if (DISPLAY || localStorage.getItem(KEY_INDEX)) return;
+  const ix = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i), t = k.startsWith('chipclock.t.') && readTournament(k.slice(12));
+    if (t) ix.push({ ...metaOf(t), updatedAt: t.clock.savedAt || t.createdAt });
+  }
+  if (ix.length) writeIndex(ix);
 }
 let DB = (() => { try { return JSON.parse(localStorage.getItem(KEY_DB)) || []; } catch (e) { return []; } })();
 let lastSave = 0;
@@ -572,8 +582,11 @@ function announceLevel() {
   const rs = rebuyStatus(), was = rebuyStatus(S.clock.index - 1);
   if (rs === 'closed' && was === 'last') txt += ' Fin des recaves.';
   else if (rs === 'last' && was === 'open') txt += ' Dernier niveau de recave.';
-  setTimeout(() => speak(txt), 1400);
+  levelVoice = setTimeout(() => speak(txt), 1400);
 }
+let levelVoice = 0;
+/* Une pause faite ailleurs juste avant la fin du niveau ramène au niveau d'avant : on n'annonce pas les blindes */
+function hushLevel(was) { if (S.clock.index < was) { clearTimeout(levelVoice); if ('speechSynthesis' in window) speechSynthesis.cancel(); } }
 function goTo(index) {
   if (index < 0 || index >= S.structure.length) return;
   checkpoint(index > S.clock.index ? 'Niveau suivant' : index < S.clock.index ? 'Niveau précédent' : 'Redémarrage du niveau', 'clock');
@@ -2987,17 +3000,39 @@ function initDisplayMode() {
 /* ITM ouvert deux fois (deux onglets, ou l'appli installée + un onglet) : sans ceci, chaque onglet
    réenregistre sa propre version et efface ce que l'autre vient de faire (une élimination, une recave…).
    Règle : l'onglet où l'on travaille (celui qui a le focus) a la main ; l'autre reprend tout ce qui est enregistré. */
+/* Remplace le tournoi en mémoire par celui qui vient d'être écrit dans le stockage (autre onglet, ou sauvegarde en ligne), sans recharger la page : l'horloge peut tourner */
+function adoptStored(s) {
+  const was = S.clock.index; S = s; lastTick = Date.now();
+  if (S.clock.running) { silent = true; advanceBy(Math.max(0, Date.now() - (S.clock.savedAt || Date.now()))); silent = false; }   // max(0) : l'heure d'un autre appareil peut avoir quelques secondes d'avance
+  hushLevel(was);
+  undoStack.length = 0; redoStack.length = 0; updateUndoUI();   // une ancienne photo effacerait les changements reçus
+  renderedIndex = -1;
+  populateBinds(); refreshData(); renderStructure(); renderPayoutTable(); renderClock(); scheduleClockSounds();
+}
+/* Appelée par sync.js après avoir écrit des données reprises en ligne */
+function applyRemote() {
+  try { DB = JSON.parse(localStorage.getItem(KEY_DB)) || []; } catch (e) { DB = []; }
+  const s = ghost ? null : readTournament(S.id);
+  if (s) adoptStored(s); else { const n = load(); activate(n, false, ghost); showTab('home'); }   // tournoi courant supprimé ailleurs : on rouvre le plus récent
+  if (CLUB_TABS.includes(activeTab)) showTab(activeTab);
+}
+/* Appelée par sync.js pendant une saisie : seule l'horloge change, les champs à l'écran ne sont pas touchés. Faux si ce tournoi n'est pas celui ouvert */
+function applyRemoteClock(id, clock) {
+  if (ghost || S.id !== id) return false;
+  const was = S.clock.index; S.clock = { ...clock }; lastTick = Date.now();
+  if (S.clock.running) { silent = true; advanceBy(Math.max(0, Date.now() - (S.clock.savedAt || Date.now()))); silent = false; }
+  hushLevel(was);
+  undoStack.length = 0; redoStack.length = 0; updateUndoUI();
+  save(); renderBoard(); renderClock(); scheduleClockSounds();
+  return true;
+}
 function followOtherTabs() {
   window.addEventListener('storage', e => {
     if (document.hasFocus() || !e.newValue) return;
     if (e.key === KEY_DB) { try { DB = JSON.parse(e.newValue) || []; } catch (er) { } if (activeTab === 'club-players') renderClubPlayers(); return; }
     if (e.key !== tKey(S.id)) return;
     const s = readTournament(S.id); if (!s) return;
-    S = s; lastTick = Date.now();
-    if (S.clock.running) { silent = true; advanceBy(Date.now() - (S.clock.savedAt || Date.now())); silent = false; }
-    undoStack.length = 0; redoStack.length = 0; updateUndoUI();   // une ancienne photo effacerait les changements de l'autre onglet
-    renderedIndex = -1;
-    populateBinds(); refreshData(); renderStructure(); renderPayoutTable(); renderClock(); scheduleClockSounds();
+    adoptStored(s);
   });
 }
 
@@ -4877,6 +4912,7 @@ function initFullscreen() {
   // Au démarrage : on arrive toujours sur l'accueil (carte « Reprendre »),
   // sauf si l'horloge tourne (ex. F5 en pleine partie) : on retombe alors directement dessus.
   const resumeOnStart = !ghost && !isFinished() && S.clock.running;
+  rebuildIndex();
   renameNights();
   if (S.clock.remaining == null) S.clock.remaining = itemMs(cur());
   if (S.clock.running) { silent = true; advanceBy(Date.now() - (S.clock.savedAt || Date.now())); silent = DISPLAY; }
