@@ -31,10 +31,11 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
   if (req.mode === 'navigate') {
-    // Chaque page a sa copie : les mentions ne doivent pas remplacer celle de l'appli
-    const page = /(mentions\.html|OFL\.txt)$/.exec(new URL(req.url).pathname), name = page ? (page[1] === 'OFL.txt' ? 'fonts/OFL.txt' : page[1]) : 'index.html';
+    // Chaque page a sa copie : les mentions et la vitrine ne doivent pas remplacer celle de l'appli
+    const page = /(mentions\.html|OFL\.txt|vitrine\/)(index\.html)?$/.exec(new URL(req.url).pathname),
+      name = page ? ({ 'OFL.txt': 'fonts/OFL.txt', 'vitrine/': 'vitrine/index.html' }[page[1]] || page[1]) : 'index.html';
     e.respondWith(fetch(req).then(res => { if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(name, copy)); } return res; })
-      .catch(() => caches.match(name).then(r => r || caches.match('./'))));
+      .catch(() => caches.match(name).then(r => r || (name === 'vitrine/index.html' ? Response.redirect('./') : caches.match('./')))));   // l'appli servie dans vitrine/ ne trouverait pas ses fichiers
     return;
   }
   e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(res => {

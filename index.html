@@ -2,6 +2,16 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
+<script>/* Première visite d'un appareil sans données : la vitrine. Jamais pour l'appli installée, la fenêtre TV, ni le retour d'un lien de connexion.
+   La marque est posée avant de partir : si le navigateur refuse d'écrire, on reste dans l'appli (pas d'aller-retour sans fin). */
+try {
+  if (/^https?:$/.test(location.protocol) && !/[?&](tv|code|error)\b/.test(location.search) && !/access_token|error/.test(location.hash)
+    && !navigator.standalone && !matchMedia('(display-mode: standalone)').matches
+    && !Object.keys(localStorage).some(k => /^(chipclock\.|sb-)/.test(k))) {
+    localStorage.setItem('chipclock.vitrine', '1');
+    location.replace('vitrine/');
+  }
+} catch (e) {}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ITM — Instant Tournament Manager</title>
 <link rel="icon" href="logo.svg" type="image/svg+xml" id="favicon">
