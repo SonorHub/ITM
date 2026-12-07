@@ -133,5 +133,13 @@ const assert = require('assert'), vm = require('vm'), fs = require('fs');
   ctx.qqDialog = async () => true; rpcErr = { message: 'réseau' }; const held = rows.slice(); await press(); assert.strictEqual(outs, 1, 'M : échec, on reste connecté'); rows.push(...held.filter(r => !rows.includes(r))); rpcErr = null; await press();
   assert.ok(rpcs.includes('supprimer_compte')); assert.strictEqual(outs, 2); assert.strictEqual(rows.length, 0); assert.strictEqual(ls.getItem(K), kept, 'M : données de l\'appareil gardées');
   p = nPush(); await tick(); assert.strictEqual(nPush(), p, 'M : plus rien n\'est envoyé');
+  // N. 200 joueurs : envoyés d'un bloc, reçus tels quels pendant que le curseur est dans le champ « Nom ou pseudo » vide
+  const P = 'chipclock.players.v1', list = Array.from({ length: 200 }, (_, i) => ({ id: 'p' + i, name: 'Joueur numéro ' + i }));
+  authCb('SIGNED_IN', { user: { id: 'u3', email: 'a@b.c' } }); ls.setItem(P, JSON.stringify(list)); await flush(); await tick();
+  const row = () => rows.find(r => r.cle === P); assert.strictEqual(row().valeur.length, 200, 'N : 200 joueurs envoyés');
+  p = nPush(); await tick(); assert.strictEqual(nPush(), p, 'N : pas de renvoi en boucle');
+  row().valeur = [...list, { id: 'z', name: 'Zoé' }]; row().modifie_le = new Date(Date.now() + 999000).toISOString();
+  doc.activeElement = { tagName: 'INPUT', id: 'cpName', value: '' }; await tick();
+  assert.strictEqual(JSON.parse(ls.getItem(P)).length, 201, 'N : reçu'); doc.activeElement = { tagName: 'BODY' };
   console.log('sync-pass : OK');
 })().catch(e => { console.error(e); process.exit(1); });

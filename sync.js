@@ -272,7 +272,7 @@ if (typeof module !== 'undefined') module.exports = { sideLines, otherDiffs, can
     const a = document.activeElement || {};
     if (document.querySelector('.modal-ov')) return false;
     return !/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName || '') || /^(checkbox|radio)$/.test(a.type || '')
-      || /search/.test(a.className || '') || (a.id === 'regName' && !a.value);   // curseur resté dans une recherche ou dans « Nom du joueur » vide : rien à perdre
+      || /search/.test(a.className || '') || (/^(regName|cpName)$/.test(a.id) && !a.value);   // curseur resté dans une recherche ou dans un champ « nom » vide : rien à perdre
   };
   /* L'horloge reçue s'applique même pendant une saisie : une pause ne doit jamais attendre. Faux si le niveau n'existe pas encore ici */
   function applyClock(k, lv, clock) {

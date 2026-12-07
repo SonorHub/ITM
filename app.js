@@ -2873,20 +2873,135 @@ function renderHomeClub(all) {
     </div>`;
 }
 
+/* ---------- Ajouter, importer et exporter des joueurs (noms et pseudos uniquement) ---------- */
+const cleanName = s => String(s).trim().replace(/\s+/g, ' ').slice(0, 80);
+const notAName = s => /\S+@\S+\.\S+/.test(s) || /^\+?[\d .()-]{6,}$/.test(s);   // e-mail ou téléphone : jamais gardé
+/* Une ligne CSV → ses cases (guillemets compris). Un retour à la ligne à l'intérieur d'une case n'est pas géré : un nom n'en contient pas */
+function csvCells(line, sep) {
+  const out = ['']; let q = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (c === '"' && (q || !out[out.length - 1])) { if (q && line[i + 1] === '"') { out[out.length - 1] += '"'; i++; } else q = !q; }
+    else if (c === sep && !q) out.push('');
+    else out[out.length - 1] += c;
+  }
+  return out.map(x => x.trim());
+}
+/* Liste collée (un nom par ligne) ou fichier CSV → noms. Dans un tableau, seules les colonnes de nom sont lues */
+function parseNames(text, isFile = false) {
+  const lines = String(text).split(/\r\n?|\n/).filter(l => l.trim());
+  const first = lines[0] || '';
+  const sep = first.includes('\t') ? '\t' : first.includes(';') ? ';' : isFile && first.includes(',') ? ',' : '\n';
+  const rows = lines.map(l => csvCells(l, sep));
+  const head = (rows[0] || []).map(h => h.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''));
+  const col = re => head.findIndex(h => re.test(h));
+  const nick = col(/^(pseudo|surnom|nickname|apodo)$/), fn = col(/^(prenom|first ?name)$/), ln = col(/^(nom|nom de famille|last ?name|apellidos?|name|nombre)$/), who = col(/^(joueur|player|jugador|nom complet)$/);
+  const headed = [nick, fn, ln, who].some(i => i >= 0);
+  const names = []; let skipped = 0;
+  (headed ? rows.slice(1) : rows).forEach(r => {
+    const at = i => (i >= 0 && r[i]) || '';
+    const raw = !headed ? r[0] : at(nick) || at(who) || [at(fn), at(ln)].filter(Boolean).join(' ');
+    const n = cleanName(String(raw || '').replace(/^'(?=[=+\-@])/, ''));
+    if (!n) return;
+    if (notAName(n)) skipped++; else names.push(n);
+  });
+  return { names, skipped };
+}
+/* Doublon = même nom aux majuscules et espaces près (comme à l'inscription) */
+function planImport(names, known = DB) {
+  const seen = new Set(known.map(p => p.name.toLowerCase())), add = [], dup = [];
+  names.forEach(n => { const k = n.toLowerCase(); if (seen.has(k)) dup.push(n); else { seen.add(k); add.push(n); } });
+  return { add, dup };
+}
+function addPlayers(names) {
+  names.forEach(name => DB.push({ id: uid(), name }));
+  DB.sort((a, b) => a.name.localeCompare(b.name, 'fr')); saveDB();
+  clubPlayerGroup = 'all'; $('#clubPlayerSearch').value = '';   // sinon le nouveau venu resterait caché par un filtre
+  renderClubPlayers(); renderPlayers();
+}
+/* Excel enregistre souvent les CSV dans l'ancien codage Windows : sans ceci les accents sont illisibles */
+function decodeText(buf) {
+  const b = new Uint8Array(buf);
+  if (b[0] === 0xff && b[1] === 0xfe) return new TextDecoder('utf-16le').decode(buf);   // nos propres exports
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch (e) { return new TextDecoder('windows-1252').decode(buf); }
+}
+/* Le « ' » empêche Excel d'exécuter un nom commençant par = + - @ comme une formule ; il est retiré à l'import */
+const csvName = n => { const t = /^[=+\-@]/.test(n) ? "'" + n : n; return /[;,"]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+function exportPlayers() {
+  if (!DB.length) return toast(T('Aucun joueur à exporter', 'No players to export', 'No hay jugadores para exportar'));
+  downloadText(`${safeName(T('Joueurs', 'Players', 'Jugadores'))}.csv`, [T('Nom', 'Name', 'Nombre'), ...DB.map(p => csvName(p.name))].join('\r\n'));
+  toast(T(`${DB.length} noms téléchargés : le fichier s’ouvre avec Excel`, `${DB.length} names downloaded: open the file with Excel`, `${DB.length} nombres descargados: abra el archivo con Excel`));
+}
+function openImport() {
+  const { ov, close } = qqModal('import-box', `<h3>${T('Importer des joueurs', 'Import players', 'Importar jugadores')}</h3>
+    <p class="help">${T('Collez un nom ou pseudo par ligne, ou choisissez un fichier CSV. Seuls les noms sont gardés.', 'Paste one name or nickname per line, or choose a CSV file. Only names are kept.', 'Pegue un nombre o apodo por línea, o elija un archivo CSV. Solo se guardan los nombres.')}</p>
+    <textarea id="impText" rows="9" aria-label="${T('Noms, un par ligne', 'Names, one per line', 'Nombres, uno por línea')}"></textarea>
+    <label class="btn small-btn imp-file">${T('Choisir un fichier CSV', 'Choose a CSV file', 'Elegir un archivo CSV')}<input type="file" accept=".csv,.txt,text/csv,text/plain" class="sr-only"></label>
+    <p class="help" id="impInfo" aria-live="polite"></p>
+    <div class="modal-actions"><button type="button" class="btn ghost" data-close>${T('Annuler', 'Cancel', 'Cancelar')}</button><button type="button" class="btn primary" id="impOk"></button></div>`);
+  const area = $('#impText', ov), info = $('#impInfo', ov), ok = $('#impOk', ov);
+  let plan = { add: [], dup: [] }, fileSkipped = 0, error = '';
+  const update = () => {
+    const r = parseNames(area.value), skipped = r.skipped + fileSkipped, n = (plan = planImport(r.names)).add.length, d = plan.dup.length;
+    const list = plan.dup.slice(0, 10).join(', ') + (d > 10 ? '…' : '');
+    info.textContent = error || [r.names.length ? T(`À ajouter : ${n}`, `To add: ${n}`, `Por añadir: ${n}`) : '',
+      d ? T(`Doublons ignorés : ${d} (${list})`, `Duplicates skipped: ${d} (${list})`, `Duplicados ignorados: ${d} (${list})`) : '',
+      skipped ? T(`Lignes ignorées (e-mail ou téléphone) : ${skipped}`, `Lines skipped (email or phone): ${skipped}`, `Líneas ignoradas (correo o teléfono): ${skipped}`) : ''].filter(Boolean).join(' · ');
+    ok.textContent = T('Ajouter', 'Add', 'Añadir') + (n ? ` (${n})` : '');
+    ok.disabled = !n;
+  };
+  area.addEventListener('input', () => { error = ''; fileSkipped = 0; update(); });
+  $('input[type=file]', ov).addEventListener('change', async e => {
+    const f = e.target.files[0]; if (!f) return;
+    const text = f.size <= 1e6 ? decodeText(await f.arrayBuffer()) : '\0';
+    e.target.value = '';
+    if (text.includes('\0')) { error = T('Fichier illisible : enregistrez votre tableau au format CSV (moins de 1 Mo).', 'Unreadable file: save your sheet as CSV (under 1 MB).', 'Archivo ilegible: guarde su hoja en formato CSV (menos de 1 MB).'); return update(); }
+    const r = parseNames(text, true);
+    error = ''; fileSkipped = r.skipped; area.value = r.names.join('\n'); update();
+  });
+  ok.addEventListener('click', () => {
+    const n = plan.add.length, d = plan.dup.length;
+    addPlayers(plan.add); close();
+    toast(T(`Joueurs ajoutés : ${n}${d ? `, doublons ignorés : ${d}` : ''}`, `Players added: ${n}${d ? `, duplicates skipped: ${d}` : ''}`, `Jugadores añadidos: ${n}${d ? `, duplicados ignorados: ${d}` : ''}`));
+  });
+  update(); area.focus();
+}
+function initClubPlayerTools() {
+  const form = $('#cpAdd'); if (!form) return;
+  const label = T('Nom ou pseudo', 'Name or nickname', 'Nombre o apodo');
+  form.innerHTML = `<input type="text" id="cpName" maxlength="80" autocomplete="off" placeholder="${label}" aria-label="${label}"><button class="btn primary">${T('Ajouter', 'Add', 'Añadir')}</button>`;
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    const inp = $('#cpName'), name = cleanName(inp.value); if (!name) return;
+    if (!planImport([name]).add.length) { inp.select(); return toast(T(`${name} est déjà dans la liste`, `${name} is already in the list`, `${name} ya está en la lista`)); }
+    inp.value = ''; addPlayers([name]); inp.focus();
+    toast(T(`${name} ajouté`, `${name} added`, `${name} añadido`));
+  });
+  $('#cpImport').textContent = T('Importer', 'Import', 'Importar');
+  $('#cpImport').addEventListener('click', openImport);
+  $('#cpExport').textContent = T('Exporter', 'Export', 'Exportar');
+  $('#cpExport').addEventListener('click', exportPlayers);
+}
+
 /* Club : liste des joueurs enregistrés avec leur bilan */
 let clubPlayerGroup = 'all';   // filtre de la page Joueurs quand il y a des groupes
+let groupHelpOpen = false;     // la liste est redessinée à chaque frappe : on retient que l'aide est dépliée
+const groupHelp = () => T('Un groupe est un cercle de joueurs qui a son propre classement, par exemple « Famille » et « Collègues ».\nVous choisissez le groupe d’une saison ou d’un tournoi (onglet Structure) : les joueurs qui y participent apparaissent alors dans ce groupe.',
+  'A group is a circle of players with its own ranking, for example “Family” and “Colleagues”.\nYou choose the group of a season or a tournament (Structure tab): the players who take part then appear in that group.',
+  'Un grupo es un círculo de jugadores con su propia clasificación, por ejemplo «Familia» y «Compañeros».\nElija el grupo de una temporada o de un torneo (pestaña Structure): los jugadores que participan aparecen entonces en ese grupo.');
 function renderClubPlayers() {
   const el = $('#clubPlayers'); if (!el) return;
   const q = $('#clubPlayerSearch').value.trim().toLowerCase();
   const list = allTournaments();
   if (!hasGroups() || (clubPlayerGroup !== 'all' && !allGroupIds().includes(clubPlayerGroup))) clubPlayerGroup = 'all';
   const fg = clubPlayerGroup, chips = `<div class="group-chips">${hasGroups() ? [['all', T('Tous', 'All', 'Todos')], ...allGroupIds().map(g => [g, groupName(g)])]
-    .map(([g, l]) => `<button type="button" class="gchip ${g === fg ? 'on' : ''}" data-cpg="${g}">${esc(l)}</button>`).join('') : ''}<button type="button" class="btn small-btn ghost" data-grp="new" title="${esc(T('Séparer vos joueurs en plusieurs groupes, chacun avec ses saisons et son classement', 'Split your players into several groups, each with its own seasons and ranking', 'Separa a tus jugadores en varios grupos, cada uno con sus temporadas y su clasificación'))}">＋ ${T('Groupe', 'Group', 'Grupo')}</button></div>`;
+    .map(([g, l]) => `<button type="button" class="gchip ${g === fg ? 'on' : ''}" data-cpg="${g}">${esc(l)}</button>`).join('') : ''}<button type="button" class="btn small-btn ghost" data-grp="new" title="${esc(T('Séparer vos joueurs en plusieurs groupes, chacun avec ses saisons et son classement', 'Split your players into several groups, each with its own seasons and ranking', 'Separa a tus jugadores en varios grupos, cada uno con sus temporadas y su clasificación'))}">＋ ${T('Groupe', 'Group', 'Grupo')}</button></div>
+    <details class="grp-help" ${groupHelpOpen ? 'open' : ''}><summary>${T('À quoi servent les groupes ?', 'What are groups for?', '¿Para qué sirven los grupos?')}</summary><p>${esc(groupHelp()).replace(/\n/g, '<br>')}<br>${T('Une seule bande de joueurs ? Vous n’en avez pas besoin. Pour renommer ou supprimer un groupe : onglet Saisons.', 'Only one set of players? You do not need groups. To rename or delete a group: Seasons tab.', '¿Un solo grupo de amigos? No los necesita. Para renombrar o eliminar un grupo: pestaña Saisons.')}</p></details>`;
   const rows = DB.filter(p => !q || p.name.toLowerCase().includes(q)).map(p => ({ p, st: playerStats(p.id, fg === 'all' ? '' : 'g:' + fg, list) }))
     .filter(r => fg === 'all' || r.st.played || r.st.live)
     .sort((a, b) => b.st.played - a.st.played || b.st.wins - a.st.wins || a.p.name.localeCompare(b.p.name, 'fr'));
   if (!rows.length) {
-    el.innerHTML = chips + `<div class="lobby-empty">${fg !== 'all' && !q ? T('Aucun joueur n’a encore joué dans ce groupe.', 'No player has played in this group yet.', 'Ningún jugador ha jugado aún en este grupo.') : DB.length ? 'Aucun joueur ne correspond à la recherche.' : 'Aucun joueur enregistré pour l\'instant.<br>Les joueurs sont ajoutés quand vous les inscrivez dans un tournoi.'}</div>`;
+    el.innerHTML = chips + `<div class="lobby-empty">${fg !== 'all' && !q ? T('Aucun joueur n’a encore joué dans ce groupe.<br>Un joueur apparaît ici dès qu’il participe à un tournoi de ce groupe. Les autres sont sous « Tous ».', 'No player has played in this group yet.<br>A player appears here after joining a tournament of this group. The others are under “All”.', 'Ningún jugador ha jugado aún en este grupo.<br>Un jugador aparece aquí cuando participa en un torneo del grupo. Los demás están en «Todos».') : DB.length ? 'Aucun joueur ne correspond à la recherche.' : T('Aucun joueur enregistré pour l’instant.<br>Ajoutez un nom ci-dessus, importez une liste, ou inscrivez des joueurs dans un tournoi.', 'No players yet.<br>Add a name above, import a list, or register players in a tournament.', 'Aún no hay jugadores.<br>Añada un nombre arriba, importe una lista o inscriba jugadores en un torneo.')}</div>`;
     return;
   }
   el.innerHTML = chips + `<div class="table-wrap"><table class="grid club-players"><thead><tr>
@@ -3499,8 +3614,10 @@ function scheduleLabel(s) {
 }
 /* Liste des saisons en cartes, avec le filtre de groupe et les classements par année / depuis toujours */
 /* ---------- Partager : Excel (CSV), texte à copier, impression ---------- */
-function downloadText(filename, text, type = 'text/csv') {
-  const blob = new Blob(['﻿' + text], { type: type + ';charset=utf-8' });   // BOM : Excel lit bien les accents
+/* UTF-16 + tabulations : Excel (2007 compris) l'ouvre d'un double-clic avec les accents et les colonnes. En UTF-8, « Adèle » y devenait « AdÃ¨le » */
+const utf16 = text => { const s = String.fromCharCode(0xfeff) + text; return Uint16Array.from({ length: s.length }, (_, i) => s.charCodeAt(i)); };
+function downloadText(filename, text) {
+  const blob = new Blob([utf16(text)], { type: 'text/csv;charset=utf-16le' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = filename;
   document.body.appendChild(a); a.click(); a.remove();
@@ -3529,11 +3646,11 @@ function shareStandings(kind) {
   const avg = p => (p.sumPlace / p.played).toLocaleString(LOCALE, { maximumFractionDigits: 1 });
   const paidLbl = freeClub() ? T('Places récompensées', 'Prize places', 'Puestos premiados') : T('Places payées', 'Paid places', 'Puestos pagados');
   if (kind === 'csv') {
-    const cell = v => { const t = String(v == null ? '' : v); return /[;"\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+    const cell = v => { const t = String(v == null ? '' : v); return /[\t"\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
     const head = [T('Rang', 'Rank', 'Puesto'), T('Joueur', 'Player', 'Jugador'), T('Points', 'Points', 'Puntos'), T('Tournois', 'Tournaments', 'Torneos'), T('Victoires', 'Wins', 'Victorias'), paidLbl,
       ...(money ? [T('Gains (€)', 'Winnings (€)', 'Ganancias (€)')] : []), 'KO', T('Meilleure place', 'Best place', 'Mejor puesto'), T('Place moyenne', 'Average place', 'Puesto medio'), ...(pz.places ? [T('Lot', 'Prize', 'Premio')] : [])];
     const rows = list.map((p, i) => [i + 1, p.name, p.points, p.played, p.wins, p.itm, ...(money ? [(p.gains / 100).toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })] : []), p.kos, p.best, avg(p), ...(pz.places ? [lot(i)] : [])]);
-    downloadText(`${safeName(T('Classement', 'Standings', 'Clasificación') + ' ' + season.name)}.csv`, [head, ...rows].map(r => r.map(cell).join(';')).join('\r\n'));
+    downloadText(`${safeName(T('Classement', 'Standings', 'Clasificación') + ' ' + season.name)}.csv`, [head, ...rows].map(r => r.map(cell).join('\t')).join('\r\n'));
     return toast(T('Classement téléchargé : ouvrez-le avec Excel ou Google Sheets', 'Standings downloaded: open them with Excel or Google Sheets', 'Clasificación descargada: ábrela con Excel o Google Sheets'));
   }
   const medal = i => `${i + 1}.`;
@@ -4044,7 +4161,7 @@ async function groupAction(act) {
   const gs = readGroups();
   if (act === 'new') {
     if (!gs.length) {
-      const main = await askText(T('Vous allez séparer vos joueurs en groupes, chacun avec son propre classement.\n\nComment s’appelle le groupe de vos tournois actuels ?', 'You are about to split your players into groups, each with its own ranking.\n\nWhat is the name of the group for your current tournaments?', 'Vas a separar a tus jugadores en grupos, cada uno con su clasificación.\n\n¿Cómo se llama el grupo de tus torneos actuales?'), localStorage.getItem('chipclock.groupMain') || T('Famille', 'Family', 'Familia'));
+      const main = await askText(T('Créer des groupes', 'Create groups', 'Crear grupos') + '\n' + groupHelp() + '\n\n' + T('Comment s’appelle le groupe de vos tournois actuels ?', 'What is the name of the group for your current tournaments?', '¿Cómo se llama el grupo de sus torneos actuales?'), localStorage.getItem('chipclock.groupMain') || T('Famille', 'Family', 'Familia'));
       if (main === null) return;
       try { localStorage.setItem('chipclock.groupMain', main.trim() || mainGroupName()); } catch (e) { }
     }
@@ -4599,7 +4716,9 @@ function bindEvents() {
   $('#btnBackClub').addEventListener('click', () => { save(); showTab('home'); });
   $('#brandLink').addEventListener('click', e => { e.preventDefault(); save(); showTab('home'); });
   $('#clubPlayerSearch').addEventListener('input', renderClubPlayers);
+  initClubPlayerTools();
   $('#clubPlayers').addEventListener('click', async e => {
+    const sm = e.target.closest('.grp-help summary'); if (sm) { groupHelpOpen = !sm.parentNode.open; return; }
     const gc = e.target.closest('[data-cpg]'); if (gc) { clubPlayerGroup = gc.dataset.cpg; return renderClubPlayers(); }
     if (e.target.closest('[data-grp="new"]')) { await groupAction('new'); return renderClubPlayers(); }
     const b = e.target.closest('[data-cp]'); if (!b) return;

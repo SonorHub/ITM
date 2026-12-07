@@ -1500,3 +1500,14 @@ body.display .board .scroll::-webkit-scrollbar { display: none; }
 .clash-side h4 { margin: 0; }
 .clash-side ul { margin: 0; padding-left: 18px; flex: 1; }
 @media (max-width: 560px) { .clash-cols { grid-template-columns: 1fr; } }
+
+/* Onglet Joueurs : ajout, import, aide sur les groupes */
+.cp-add { display: flex; gap: 8px; margin: 0; }
+.cp-add input { width: 190px; }
+.grp-help { margin: -6px 0 16px; font-size: 13px; color: var(--muted); }
+.grp-help summary { cursor: pointer; padding: 4px 0; }
+.grp-help p { margin: 6px 0 0; line-height: 1.6; max-width: 70ch; }
+.import-box textarea { width: 100%; box-sizing: border-box; margin-bottom: 8px; }
+.imp-file { display: inline-block; cursor: pointer; }
+.imp-file:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
