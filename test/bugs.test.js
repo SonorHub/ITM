@@ -59,4 +59,8 @@ assert(/^Turbo · [^M]/.test(t.roundName(turbo)));
 assert(/^Manche 1 · /.test(t.roundName(turbo, { n: 1, date: '2026-12-08' })));
 mem['chipclock.seasons.v1'] = JSON.stringify([turbo, { id: 'B', name: 'Deep' }]);
 assert(/^Turbo · Manche 1 · /.test(t.roundName(turbo, { n: 1, date: '2026-12-08' })));
+// appareil vide qui reçoit un tournoi du compte : il n'est plus « fantôme »
+vm.runInContext(`activate = (s, k, g) => { S = s; ghost = g; }; showTab = () => { }; ghost = true;
+  localStorage.setItem('chipclock.current.v2', 'turbo'); applyRemote(); globalThis.__g = [ghost, S.id];`, ctx);
+assert.strictEqual(ctx.__g.join(), 'false,turbo');
 console.log('OK');

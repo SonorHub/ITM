@@ -11,6 +11,7 @@ tests/
 
 # Documents internes (stratégie, prix, consignes des agents) : gardés sur ce PC, jamais publiés sur le site
 SUIVI*.md
+REPRISE.md
 pilotage/
 docs/
 .claude/

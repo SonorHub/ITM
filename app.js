@@ -2793,6 +2793,7 @@ function renderHome() {
           <button class="club-opt" data-club="free"><b>${T('Club à lots', 'Prize club', 'Club de premios')}</b><span>${T('Tournois gratuits (freerolls) avec des lots : bars, associations, ligues.', 'Free tournaments (freerolls) with prizes: bars, associations, leagues.', 'Torneos gratuitos (freerolls) con premios: bares, asociaciones, ligas.')}</span></button>
         </div>
         <p class="help">${T('Vous pourrez changer plus tard dans ⚙ Réglages.', 'You can change this later in ⚙ Settings.', 'Podrás cambiarlo más tarde en ⚙ Ajustes.')}</p>
+        ${accountLink()}
       </div></div>`;
     return;
   }
@@ -2817,6 +2818,7 @@ function renderHome() {
         </ol>
         <button class="btn primary home-cta" data-home="new">＋ Créer mon premier tournoi</button>
         <p class="home-import">Vous avez une sauvegarde ITM ? <a href="#" data-home="import">Importer un fichier</a></p>
+        ${accountLink()}
       </div></div>`;
     return;
   }
@@ -3013,7 +3015,7 @@ function adoptStored(s) {
 function applyRemote() {
   try { DB = JSON.parse(localStorage.getItem(KEY_DB)) || []; } catch (e) { DB = []; }
   const s = ghost ? null : readTournament(S.id);
-  if (s) adoptStored(s); else { const n = load(); activate(n, false, ghost); showTab('home'); }   // tournoi courant supprimé ailleurs : on rouvre le plus récent
+  if (s) adoptStored(s); else { ghost = false; const n = load(); activate(n, false, ghost); if (!CLUB_TABS.includes(activeTab)) showTab('home'); }   // tournoi courant supprimé ailleurs, ou appareil vide : load() remet ghost s'il n'y a rien
   if (CLUB_TABS.includes(activeTab)) showTab(activeTab);
 }
 /* Appelée par sync.js pendant une saisie : seule l'horloge change, les champs à l'écran ne sont pas touchés. Faux si ce tournoi n'est pas celui ouvert */
@@ -4613,6 +4615,7 @@ function bindEvents() {
     if (b.dataset.home === 'season') openSeasonPage(b.dataset.id);
     if (b.dataset.home === 'all') showTab('lobby');
     if (b.dataset.home === 'import') { e.preventDefault(); $('#importFile').click(); }
+    if (b.dataset.home === 'account') { e.preventDefault(); openAccount(); }
     if (b.dataset.home === 'resume' || b.dataset.home === 'open') { const s = b.dataset.id === S.id && !ghost ? S : readTournament(b.dataset.id); if (s) openTournament(s); }
   });
   $('#btnExportAll').addEventListener('click', exportAll);
@@ -4857,8 +4860,13 @@ function renderSettings() {
   $('#clubModeSel').value = clubMode || 'money';
   renderVoiceSelect();
 }
-function openSettings() { renderSettings(); $('#settingsOv').hidden = false; }
+function openSettings() { settingsView(false); renderSettings(); $('#settingsOv').hidden = false; }
+/* La même fenêtre sert aux Réglages et au compte seul */
+function settingsView(account) { $('#settingsOv').classList.toggle('only-account', account); $('#settingsTitle').textContent = account ? T('Mon compte', 'My account', 'Mi cuenta') : T('Réglages', 'Settings', 'Ajustes'); }
 function closeSettings() { $('#settingsOv').hidden = true; }
+/* « Compte et sauvegarde en ligne » seul (icône du haut, lien de l'accueil) */
+function openAccount() { openSettings(); settingsView(true); const m = $('#syncMail'); if (m) m.focus({ preventScroll: true }); }
+const accountLink = () => Object.keys(localStorage).some(k => /^sb-.+-auth-token$/.test(k)) ? '' : `<p class="home-import">${T('Vous avez déjà un compte ?', 'Already have an account?', '¿Ya tiene una cuenta?')} <a href="#" data-home="account">${T('Se connecter', 'Sign in', 'Iniciar sesión')}</a></p>`;
 function setVoice(mode) {
   voiceMode = mode;
   try { localStorage.setItem('chipclock.voice', mode); } catch (e) { }

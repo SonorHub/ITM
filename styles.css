@@ -1489,6 +1489,10 @@ body.display .board .scroll::-webkit-scrollbar { display: none; }
 /* Deux versions différentes : bouton permanent dans la barre du haut, et comparaison */
 .clash-btn { background: #b3261e; border-color: #e0605a; color: #fff; white-space: nowrap; }
 .clash-btn[hidden] { display: none; }
+.only-account .set-group:not(:has(#syncBox)), .only-account .set-group-title, .only-account #syncBox ~ :not(.acc-legal), #settingsOv:not(.only-account) .acc-legal { display: none; }
+.acc-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; }
+@media (max-width: 560px) { .top-actions:has(.clash-btn:not([hidden])) .acc-btn { display: none; } }   /* sur téléphone, le bouton rouge prend la place du compte */
+.acc-btn .sync-dot { position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; margin: 0; }
 .modal.clash-box { width: min(720px, 100%); }
 .clash-item { border-top: 1px solid var(--line-2); padding-top: 12px; margin-top: 12px; }
 .clash-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }

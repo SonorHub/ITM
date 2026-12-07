@@ -128,8 +128,17 @@ if (typeof module !== 'undefined') module.exports = { sideLines, otherDiffs, can
     if (!clash.size) return void cmp.close();
     const h = clashHtml(); if (body._h !== h) { body._h = h; body.innerHTML = h; }   // l'autre appareil peut continuer à changer pendant qu'on compare
   }
+  /* Icône de compte dans la barre du haut ; le point reprend la couleur du voyant */
+  function renderAccount() {
+    const set = document.getElementById('btnSettings'); if (!set) return;
+    let b = document.getElementById('accBtn');
+    if (!b) { b = document.createElement('button'); b.id = 'accBtn'; b.type = 'button'; b.className = 'btn ghost icon-btn acc-btn'; b.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg><span></span>'; set.before(b); }
+    const label = T('Compte et sauvegarde en ligne', 'Account and online backup', 'Cuenta y copia en línea') + (user && LBL[status] ? ' : ' + LBL[status] : '');
+    b.title = label; b.setAttribute('aria-label', label);
+    b.lastElementChild.className = user ? 'sync-dot sync-' + status : '';
+  }
   function render() {
-    renderClash();
+    renderAccount(); renderClash();
     const box = $s(); if (!box) return;
     const h = `<h4>${T('Compte et sauvegarde en ligne', 'Account and online backup', 'Cuenta y copia en línea')}</h4>`;
     if (!user) {
@@ -369,6 +378,7 @@ if (typeof module !== 'undefined') module.exports = { sideLines, otherDiffs, can
   document.addEventListener('click', e => {
     const id = e.target.id, c = e.target.closest && e.target.closest('[data-clash], #clashBtn, #syncCompare');
     if (c) return void (c.dataset.clash ? choose(c.dataset.clash, c.dataset.k) : openClash());
+    if (e.target.closest && e.target.closest('#accBtn')) return void openAccount();
     if (id === 'syncSend') sendLink();
     else if (id === 'syncVerify') verifyCode();
     else if (id === 'syncDelete') deleteAccount();
