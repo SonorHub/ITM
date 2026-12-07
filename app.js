@@ -85,8 +85,8 @@ function minChip() { try { const d = String((JSON.parse(localStorage.getItem('ch
 const roundChip = (v, m) => m ? Math.max(m, Math.round(v / m) * m) : v;
 const fitsChips = (it, m) => !m || it.type !== 'level' || (it.sb % m === 0 && it.bb % m === 0 && (it.ante || 0) % m === 0);
 /* Adapte une structure à la mallette : blindes arrondies au multiple du plus petit jeton (grosse blinde = 2 × petite si c'était le cas).
-   Un niveau qui retombe sur les mêmes blindes que le précédent (ex. 25/50 → 50/100, déjà là) est fusionné avec lui :
-   sa durée s'ajoute, la durée totale du tournoi ne change pas et rien ne se décale. */
+   Un niveau qui retombe sur les mêmes blindes que le précédent (ex. 25/50 → 50/100, déjà là) est retiré :
+   les durées ne s'additionnent pas (un niveau de 36 min surprend), le tournoi raccourcit et on le dit. */
 function fitStructureToChips(structure, m) {
   if (!m) return structure;
   const out = [];
@@ -96,7 +96,7 @@ function fitStructureToChips(structure, m) {
     const sb = roundChip(it.sb, m);
     const bb = it.bb === it.sb * 2 ? sb * 2 : Math.max(sb + m, roundChip(it.bb, m));
     const ante = !it.ante ? 0 : it.ante === it.bb ? bb : roundChip(it.ante, m);
-    if (last && sb <= last.sb) { last.min += it.min; if (ante > last.ante) last.ante = ante; return; }
+    if (last && sb <= last.sb) { if (ante > last.ante) last.ante = ante; return; }
     last = { ...it, sb, bb, ante }; out.push(last);
   });
   // pas deux pauses d'affilée ni de pause tout au début après une fusion
@@ -106,11 +106,16 @@ function niceRound(x) { const mag = Math.pow(10, Math.floor(Math.log10(x)) - 1);
 function nextBlind(sb) { return NICE.find(v => v > sb) || niceRound(sb * 1.25); }
 
 function generateStructure(g, antes, anteFrom = 1) {
-  const factor = g.sbStart / 25, out = [];
+  const factor = g.sbStart / 25, out = [], rise = Math.min(100, g.rise || 0) / 100;   // 0 = progression standard
   let prev = 0;
   for (let i = 0; i < g.levels; i++) {
     let sb, bb;
-    if (i < BASE_LEVELS.length) { sb = Math.max(1, Math.round(BASE_LEVELS[i][0] * factor)); bb = Math.max(2, Math.round(BASE_LEVELS[i][1] * factor)); }
+    if (rise > 0) {   // hausse choisie : calculée depuis le départ (les arrondis ne s'accumulent pas), toujours croissante
+      const raw = g.sbStart * Math.pow(1 + rise, i);
+      sb = !i ? g.sbStart : raw < 5 ? Math.round(raw) : nearestNice(raw);
+      if (sb <= prev) sb = nextBlind(prev);
+      bb = sb * 2;
+    } else if (i < BASE_LEVELS.length) { sb = Math.max(1, Math.round(BASE_LEVELS[i][0] * factor)); bb = Math.max(2, Math.round(BASE_LEVELS[i][1] * factor)); }
     else { sb = niceRound(prev * 1.25); bb = sb * 2; }
     prev = sb;
     out.push({ id: uid(), type: 'level', min: g.minutes, sb, bb, ante: antes && i + 1 >= anteFrom ? bb : 0 });
@@ -1155,13 +1160,13 @@ function updateStructSummary() {
   S.structure.forEach((it, i) => { if (starts[i]) starts[i].textContent = fmtHM(t); t += it.min; });
   const lv = S.structure.filter(x => x.type === 'level').length, pz = S.structure.length - lv;
   $('#structSummary').textContent = `${lv} niveaux · ${pz} pause${pz > 1 ? 's' : ''} · durée totale ${fmtHM(t)}`;
+  renderFormatSummary();
 }
 
 /* Assistant : réglages (mémorisés dans le tournoi) et aperçu en direct */
 function assistOpts() {
   const a = S.settings.assist || {};
-  const n = S.entrants.length;
-  return { players: a.players >= 2 ? a.players : (n >= 2 ? n : 10), hours: a.hours > 0 ? a.hours : 4, pace: a.pace || 'normal' };
+  return { players: expectedPlayers(), hours: a.hours > 0 ? a.hours : 4, pace: a.pace || 'normal' };
 }
 const fmtHours = h => { const H = Math.floor(h), M = Math.round((h - H) * 60); return M ? `${H} h ${String(M).padStart(2, '0')}` : `${H} h`; };
 const fmtRatio = r => r.toFixed(2).replace(/0$/, '').replace('.', ',');
@@ -2231,9 +2236,6 @@ function activate(s, keepHistory = false, asGhost = false) {
   populateBinds();
   refreshData(); renderStructure(); renderPayoutTable(); renderClock();
   scheduleClockSounds(); updateWakeLock();
-  // Tournoi pas commencé : « Mes jetons » d'abord (on règle les jetons avant de générer les blindes) ; sinon le dernier outil utilisé.
-  // Pas après Annuler (keepHistory) : on garde l'onglet en cours.
-  if (!keepHistory) openStructTool(S.clock.elapsed > 0 ? null : 'chipBox');
 }
 function openTournament(s, stayInLobby = false) {
   // Sauvegarde le tournoi courant (sauf s'il vient d'être supprimé)
@@ -2382,9 +2384,11 @@ const KEY_TEMPLATES = 'chipclock.templates.v1';
 function readTemplates() { try { return JSON.parse(localStorage.getItem(KEY_TEMPLATES)) || []; } catch (e) { return []; } }
 function writeTemplates(list) { if (!DISPLAY) store(KEY_TEMPLATES, list); }
 function templateDataFrom(s) {
-  return { settings: clone(s.settings), structure: clone(s.structure), table: clone(s.table), payout: { ...clone(s.payout), override: '' }, sound: s.sound };
+  const settings = clone(s.settings); delete settings.expected;   // propre à une soirée
+  return { settings, structure: clone(s.structure), table: clone(s.table), payout: { ...clone(s.payout), override: '' }, sound: s.sound };
 }
-function tplSummary(d) {
+const tplSummary = d => tplParts(d).join(' · ');
+function tplParts(d) {
   const lv = d.structure.filter(x => x.type === 'level').length, pz = d.structure.length - lv;
   const dur = sum(d.structure.map(x => x.min));
   const parts = [`${d.payout.freeroll ? T('Freeroll (lots)', 'Freeroll (prizes)', 'Freeroll (premios)') : fmtMoney(Math.round(d.payout.buyin * 100))} · ${fmtChips(d.settings.startStack)} jetons`, `${lv} niveaux, ${pz} pause${pz > 1 ? 's' : ''} (${fmtHM(dur)})`];
@@ -2397,7 +2401,7 @@ function tplSummary(d) {
   if (!d.payout.freeroll && d.payout.bountyMode === 'pko') opts.push('bounty PKO');
   if (d.settings.antes) opts.push((d.settings.anteFrom || 1) > 1 ? `BB ante dès niv. ${d.settings.anteFrom}` : 'BB ante');
   parts.push(opts.length ? opts.join(', ') : 'freezeout');
-  return parts.join(' · ');
+  return parts;
 }
 function startFromTemplate(t) {
   newTournament({ ...t.data, templateId: t.id }, `${t.name} · ${dayLabel()}`, {}, true);
@@ -2420,28 +2424,83 @@ async function applyTemplateHere(t) {
   renderTemplates();
   toast(`Modèle « ${t.name} » appliqué à « ${S.name} »`);
 }
-/* Onglet ouvert à droite de la Structure (le dernier choisi est retenu) */
 const CHIP_ICO = '<svg class="ico-chips" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16.4v2.6a8 2.6 0 0 0 16 0V16.4z" fill="#611c2c"/><path d="M6.6 18.0v1.5M12 19.0v1.5M17.4 18.0v1.5" stroke="#f8f0ef" stroke-width="1.3"/><ellipse cx="12" cy="16.4" rx="8" ry="2.6" fill="#7a2637"/><ellipse cx="12" cy="16.4" rx="5" ry="1.5" fill="none" stroke="#e9b949" stroke-width=".9" stroke-dasharray="1.6 1.2"/><path d="M4 11.6v2.6a8 2.6 0 0 0 16 0V11.6z" fill="#b88624"/><path d="M6.6 13.2v1.5M12 14.2v1.5M17.4 13.2v1.5" stroke="#f8f0ef" stroke-width="1.3"/><ellipse cx="12" cy="11.6" rx="8" ry="2.6" fill="#e9b949"/><ellipse cx="12" cy="11.6" rx="5" ry="1.5" fill="none" stroke="#7a2637" stroke-width=".9" stroke-dasharray="1.6 1.2"/><path d="M4 6.8v2.6a8 2.6 0 0 0 16 0V6.8z" fill="#611c2c"/><path d="M6.6 8.4v1.5M12 9.4v1.5M17.4 8.4v1.5" stroke="#f8f0ef" stroke-width="1.3"/><ellipse cx="12" cy="6.8" rx="8" ry="2.6" fill="#7a2637"/><ellipse cx="12" cy="6.8" rx="5" ry="1.5" fill="none" stroke="#e9b949" stroke-width=".9" stroke-dasharray="1.6 1.2"/></svg>';   // trois jetons empilés
-/* Onglets à droite de la Structure : « Mes jetons » ou « Générateur » (mode Automatique ou Manuel). Le dernier choix est retenu. */
-const STRUCT_PANELS = ['chipBox', 'assistBox', 'genBox'];
+/* Générateur : mode Automatique ou Manuel, le dernier choix est retenu */
 const genMode = () => { try { return localStorage.getItem('chipclock.genMode') === 'manual' ? 'manual' : 'auto'; } catch (e) { return 'auto'; } };
-function openStructTool(id, remember = false) {
-  let mode = genMode();
-  if (id === 'assistBox' || id === 'genBox') { mode = id === 'genBox' ? 'manual' : 'auto'; id = 'gen'; }
-  if (id !== 'chipBox' && id !== 'gen') { try { id = localStorage.getItem('chipclock.structTool'); } catch (e) { id = null; } if (id === 'assistBox' || id === 'genBox') id = 'gen'; }
-  if (id !== 'chipBox' && id !== 'gen') id = 'chipBox';
-  if (remember) { try { localStorage.setItem('chipclock.structTool', id); localStorage.setItem('chipclock.genMode', mode); } catch (e) { } }
-  $('#chipBox').open = id === 'chipBox';
-  $('#assistBox').open = id === 'gen' && mode === 'auto';
-  $('#genBox').open = id === 'gen' && mode === 'manual';
-  $('#genMode').hidden = id !== 'gen';
-  $$('.struct-tools [data-tool]').forEach(b => { b.classList.toggle('on', b.dataset.tool === id); b.setAttribute('aria-selected', b.dataset.tool === id); });
+function setGenMode(mode) {
+  try { localStorage.setItem('chipclock.genMode', mode); } catch (e) { }
+  $('#assistBox').open = mode === 'auto';
+  $('#genBox').open = mode === 'manual';
   $$('#genMode [data-gmode]').forEach(b => { b.classList.toggle('on', b.dataset.gmode === mode); b.setAttribute('aria-checked', b.dataset.gmode === mode); });
+}
+/* Fenêtres de l'onglet Structure (générateur, jetons) ; les raccourcis de l'horloge sont bloqués pendant ce temps */
+function openBox(id) { const ov = $(id); ov.hidden = false; ov.querySelector('button, select, input').focus(); }
+function setupStructBoxes() {
+  $$('.st-box').forEach(ov => {
+    ov.addEventListener('click', e => { if (e.target === ov || e.target.closest('[data-close]')) ov.hidden = true; });
+    ov.addEventListener('keydown', e => { if (e.key === 'Escape') ov.hidden = true; e.stopPropagation(); });
+  });
+  $('#btnGen').addEventListener('click', () => { setGenMode(genMode()); renderAssist(); openBox('#genDlg'); });
+  $('#btnChips').addEventListener('click', () => { renderChipPlan(); openBox('#chipDlg'); });
+}
+/* Textes de la page écrits avec leurs traductions (data-en, data-es) */
+function translateMarked() { $$('[data-en]').forEach(el => { el.textContent = T(el.textContent, el.dataset.en, el.dataset.es); }); }
+/* Explications du Format en bulles « ⓘ » (au clic : marche aussi au doigt) */
+function setupFormatTips() {
+  const tip = (host, el) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'info-i'; b.textContent = 'ⓘ';
+    b.setAttribute('aria-label', T('Explication', 'Explanation', 'Explicación'));
+    el.popover = 'auto'; el.classList.add('tip');
+    b.popoverTargetElement = el;
+    b.onclick = () => { const r = b.getBoundingClientRect(); el.style.left = Math.max(8, Math.min(r.left, innerWidth - 292)) + 'px'; el.style.top = r.bottom + 6 + 'px'; };
+    host.append(b);
+  };
+  $$('.fmt-cards .fmt-name small:not(.keep)').forEach(el => tip(el.parentElement.querySelector('b'), el));
+  tip($('.bounty-row .fmt-name b'), $('#bountyHelp'));
+}
+/* Joueurs attendus : suit les inscrits tant qu'il n'est pas saisi à la main (settings.expected = 0) */
+function expectedPlayers() {
+  const st = S.settings, n = S.entrants.length, a = (st.assist || {}).players;
+  return st.expected >= 2 ? st.expected : n >= 2 ? n : a >= 2 ? a : 8;
+}
+function setExpected(value) {
+  const v = Math.round(num(value, 0));
+  S.settings.expected = v >= 2 ? v : 0;
+  if (v >= 2) S.settings.assist = { ...assistOpts(), players: v };
+  save(); renderFormatSummary();
+}
+/* Jeux de jetons proposés (validés par Fiffou) */
+const CHIP_SETS = [['25, 100, 500, 1000, 5000', T('Tournoi 25', 'Tournament 25', 'Torneo 25')], ['50, 100, 500, 1000, 5000', T('Tournoi 50', 'Tournament 50', 'Torneo 50')],
+  ['100, 500, 1000, 5000, 25000', T('Gros jetons 100', 'Big chips 100', 'Fichas grandes 100')], ['5, 25, 100, 500, 1000', T('Petits jetons 5', 'Small chips 5', 'Fichas pequeñas 5')],
+  ['1, 5, 25, 100, 500', T('Mallette 1 à 500', 'Set 1 to 500', 'Maletín 1 a 500')]];
+let chipCustom = false;
+function syncChipSets() {
+  const saved = parseDenoms(chipPrefs().denoms).join(', ');
+  const val = chipCustom ? 'custom' : !saved ? '' : CHIP_SETS.some(x => x[0] === saved) ? saved : 'custom';
+  const opts = [['', T('Automatique (selon les blindes)', 'Automatic (from the blinds)', 'Automático (según las ciegas)')],
+    ...CHIP_SETS.map(([v, l]) => [v, `${l} : ${v.replace(/, /g, ' · ')}`]), ['custom', T('Personnalisé', 'Custom', 'Personalizado')]];
+  $$('select.chip-set').forEach(sel => { sel.innerHTML = opts.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join(''); sel.value = val; });
+  $$('.chip-custom').forEach(el => { el.hidden = val !== 'custom'; });
+  $$('input.chip-denoms').forEach(el => { if (document.activeElement !== el) el.value = saved; });
+}
+function saveDenoms(text) {
+  saveChipPrefs({ denoms: parseDenoms(text).join(', ') });
+  renderStructure(); renderAssist(false); renderChipPlan(); syncChipSets();
+  const m = minChip(); if (m) toast(T(`Mallette enregistrée : les blindes proposées seront des multiples de ${fmtChips(m)}`, `Chip set saved: suggested blinds will be multiples of ${fmtChips(m)}`, `Maletín guardado: las ciegas propuestas serán múltiplos de ${fmtChips(m)}`));
 }
 function renderFormatSummary() {
   const se = S.seasonId && readSeasons().find(x => x.id === S.seasonId);
-  const el = $('#fmtSummary'); if (el) el.textContent = tplSummary(templateDataFrom(S)) + ' · ' + (se ? T(`compte pour « ${se.name} »`, `counts for “${se.name}”`, `cuenta para «${se.name}»`) : T('hors classement', 'not ranked', 'fuera de clasificación'));
-  if ($('#chipBox') && $('#chipBox').open) renderChipPlan();   // tapis ou recaves modifiés : la fiche jetons suit
+  const el = $('#fmtSummary');
+  if (el) {
+    const [entry, , opts] = tplParts(templateDataFrom(S));
+    el.innerHTML = [...entry.split(' · '), `${expectedPlayers()} ${T('joueurs', 'players', 'jugadores')}`, ...opts.split(', '),
+      se ? T(`compte pour « ${se.name} »`, `counts for “${se.name}”`, `cuenta para «${se.name}»`) : T('hors classement', 'not ranked', 'fuera de clasificación')]
+      .map(x => `<span>${esc(x)}</span>`).join('');
+  }
+  if (document.activeElement !== $('#fmtExpected')) $('#fmtExpected').value = expectedPlayers();
+  syncChipSets();
+  if (!$('#chipDlg').hidden) renderChipPlan();   // tapis ou recaves modifiés : la fiche jetons suit
 }
 
 /* Liste des modèles (Club → Modèles) */
@@ -3754,12 +3813,11 @@ function renderChipPlan() {
   const box = $('#chipPlan'); if (!box || !S) return;
   const pr = chipPrefs(), lv = S.structure.filter(x => x.type === 'level'), sb = (lv[0] || {}).sb || 25;
   const denoms = parseDenoms(pr.denoms) .length ? parseDenoms(pr.denoms) : defaultDenoms(sb);
-  const P = Math.max(1, Math.round(num($('#cpPlayers').value)) || S.entrants.length || 10);
+  const P = expectedPlayers();
   const R = S.settings.rebuysOn ? Math.max(0, Math.round(num($('#cpRebuys').value))) : 0;
   const A = S.settings.addonsOn ? Math.max(0, Math.round(num($('#cpAddons').value))) : 0;
-  $('#cpStyle').value = pr.style === 'change' ? 'change' : 'light';
-  if (document.activeElement !== $('#cpDenoms')) { $('#cpDenoms').value = parseDenoms(pr.denoms).join(', '); $('#cpDenoms').placeholder = defaultDenoms(sb).join(', '); }
-  if (!$('#cpPlayers').value) $('#cpPlayers').placeholder = String(P);
+  $('#cpChange').checked = pr.style === 'change';
+  $$('input.chip-denoms').forEach(el => { el.placeholder = defaultDenoms(sb).join(', '); });
   const parts = [{ chips: S.settings.startStack, n: P, label: T('Tapis de départ', 'Starting stack', 'Stack inicial') },
     ...(R ? [{ chips: S.settings.rebuyChips, n: R, label: T('Recave', 'Rebuy', 'Recompra') }] : []),
     ...(A ? [{ chips: S.settings.addonChips, n: A, label: 'Addon' }] : [])].map(x => ({ ...x, split: chipSplit(x.chips, denoms, sb, pr.style) }));
@@ -3770,23 +3828,58 @@ function renderChipPlan() {
   const tot = d => parts.reduce((s, x) => s + x.n * ((x.split.find(y => y.d === d) || {}).n || 0), 0);
   const per = (x, d) => (x.split.find(y => y.d === d) || {}).n || '';
   // Color-up : une petite valeur ne sert plus quand toutes les blindes suivantes sont des multiples de la valeur au-dessus
-  const ups = [];
+  const ups = [], upData = [];
   for (let i = 0; i < all.length - 1; i++) {
     const d2 = all[i + 1], ok = l => l.sb % d2 === 0 && l.bb % d2 === 0 && (l.ante || 0) % d2 === 0;
     let from = -1; for (let k = lv.length - 1; k >= 0 && ok(lv[k]); k--) from = k;
-    if (from > 0) ups.push(T(`les jetons de <b>${fmtChips(all[i])}</b> ne servent plus à partir du niveau ${from + 1} : retirez-les à la pause d'avant`, `<b>${fmtChips(all[i])}</b> chips are no longer needed from level ${from + 1}: color them up at the break before`, `las fichas de <b>${fmtChips(all[i])}</b> ya no sirven desde el nivel ${from + 1}: retíralas en la pausa anterior`));
+    if (from > 0) {
+      upData.push({ d: all[i], to: d2, level: from + 1, after: lv[from - 1].id });
+      ups.push(T(`les jetons de <b>${fmtChips(all[i])}</b> ne servent plus à partir du niveau ${from + 1}`, `<b>${fmtChips(all[i])}</b> chips are no longer needed from level ${from + 1}`, `las fichas de <b>${fmtChips(all[i])}</b> ya no sirven desde el nivel ${from + 1}`));
+    }
   }
   box.innerHTML = `<div class="table-wrap"><table class="grid chip-table"><thead><tr><th>${T('Valeur', 'Value', 'Valor')}</th>${parts.map(x => `<th class="right">${esc(x.label)}<small>${fmtChips(x.chips)}</small></th>`).join('')}
       <th class="right">${T('Total à sortir', 'Total needed', 'Total necesario')}</th><th class="right">${T('Vous en avez', 'You have', 'Tienes')}</th></tr></thead>
     <tbody>${all.map(d => { const t = tot(d), h = +have[d] || 0; return `<tr><td><b>${fmtChips(d)}</b></td>${parts.map(x => `<td class="right">${per(x, d)}</td>`).join('')}
       <td class="right"><b>${t}</b></td><td class="right"><input type="number" min="0" class="cp-have" data-have="${d}" value="${h || ''}" placeholder="?">${h && h < t ? `<small class="cp-miss">${T(`manque ${t - h}`, `${t - h} short`, `faltan ${t - h}`)}</small>` : ''}</td></tr>`; }).join('')}</tbody></table></div>
     <p class="help">${T(`Par joueur : ${parts[0].split.reduce((s, y) => s + y.n, 0)} jetons. Total pour ${P} joueurs${R ? `, ${R} recaves` : ''}${A ? `, ${A} addons` : ''} : ${all.reduce((s, d) => s + tot(d), 0)} jetons.`, `Per player: ${parts[0].split.reduce((s, y) => s + y.n, 0)} chips. Total for ${P} players${R ? `, ${R} rebuys` : ''}${A ? `, ${A} add-ons` : ''}: ${all.reduce((s, d) => s + tot(d), 0)} chips.`, `Por jugador: ${parts[0].split.reduce((s, y) => s + y.n, 0)} fichas. Total para ${P} jugadores${R ? `, ${R} recompras` : ''}${A ? `, ${A} addons` : ''}: ${all.reduce((s, d) => s + tot(d), 0)} fichas.`)}</p>
-    ${ups.length ? `<p class="help">Color-up : ${ups.join(' ; ')}.</p>` : ''}
+    ${ups.length ? `<p class="help">Color-up : ${ups.join(' ; ')}.</p><button type="button" class="btn small-btn primary" id="btnColorUp">${T('Noter les color-up dans les pauses', 'Write color-ups in the breaks', 'Anotar los color-up en las pausas')}</button> <p class="help" id="cuMsg" role="status"></p>` : ''}
     <button type="button" class="btn small-btn" id="btnChipPrint">${T('Imprimer la fiche', 'Print the sheet', 'Imprimir la hoja')}</button>`;
+  box._ups = upData;
   box._print = () => printHtml(T('Jetons à prévoir', 'Chips needed', 'Fichas necesarias') + ' · ' + S.name, `<h1>${CHIP_ICO} ${esc(T('Jetons à prévoir', 'Chips needed', 'Fichas necesarias'))}</h1><p class="sub">${esc(S.name)} · ${P} ${T('joueurs', 'players', 'jugadores')}${R ? ` · ${R} ${T('recaves', 'rebuys', 'recompras')}` : ''}${A ? ` · ${A} addons` : ''}</p>
     <table><thead><tr><th>${T('Valeur', 'Value', 'Valor')}</th>${parts.map(x => `<th class="r">${esc(x.label)} (${fmtChips(x.chips)})</th>`).join('')}<th class="r">${T('Total à sortir', 'Total needed', 'Total necesario')}</th></tr></thead>
     <tbody>${all.map(d => `<tr><td><b>${fmtChips(d)}</b></td>${parts.map(x => `<td class="r">${per(x, d)}</td>`).join('')}<td class="r"><b>${tot(d)}</b></td></tr>`).join('')}</tbody></table>
     ${ups.length ? `<p>Color-up : ${ups.join(' ; ')}.</p>` : ''}`);
+}
+/* Color-up : note la première pause après le dernier niveau qui utilise le jeton. Ajoute à la note, remplace l'ancien color-up. */
+function colorUpNotes(structure, ups) {
+  const byPause = new Map(), missed = [];
+  for (const u of ups) {
+    const p = structure.slice(structure.findIndex(x => x.id === u.after) + 1).find(x => x.type === 'pause');
+    if (!p) missed.push(u); else byPause.set(p.id, [...(byPause.get(p.id) || []), u]);
+  }
+  const notes = new Map(), tooLong = [];
+  for (const p of structure.filter(x => x.type === 'pause')) {
+    const own = String(p.note || '').replace(/(^| · )Color-up ?:[^·]*(?=$| · )/g, '').replace(/^ · /, '').trim();
+    const list = byPause.get(p.id);
+    let note = own;
+    if (list) {
+      const names = list.map(u => T(`les ${fmtChips(u.d)}`, `${fmtChips(u.d)}`, `las ${fmtChips(u.d)}`)).join(T(' et ', ' and ', ' y '));
+      const to = fmtChips(Math.max(...list.map(u => u.to)));
+      const text = T(`Color-up : retirer ${names} (échange contre des ${to})`, `Color-up: remove ${names} (swap for ${to})`, `Color-up: retirar ${names} (cambio por ${to})`);
+      const full = own ? own + ' · ' + text : text;
+      if (full.length > 80) tooLong.push(...list); else note = full;
+    }
+    if (note !== (p.note || '')) notes.set(p.id, note);
+  }
+  return { notes, written: ups.length - missed.length - tooLong.length, missed, tooLong };
+}
+function writeColorUps(ups) {
+  const r = colorUpNotes(S.structure, ups);
+  if (r.notes.size) mutateStructure(() => S.structure.forEach(x => { if (r.notes.has(x.id)) x.note = r.notes.get(x.id); }), T('Color-up notés dans les pauses', 'Color-ups written in the breaks', 'Color-up anotados en las pausas'));
+  const msg = [r.written ? T('Pauses mises à jour.', 'Breaks updated.', 'Pausas actualizadas.') : '',
+    ...r.missed.map(u => T(`Aucune pause après le niveau ${u.level - 1} pour les ${fmtChips(u.d)} : ajoutez-en une.`, `No break after level ${u.level - 1} for the ${fmtChips(u.d)}: add one.`, `No hay pausa tras el nivel ${u.level - 1} para las ${fmtChips(u.d)}: añade una.`)),
+    ...r.tooLong.map(u => T(`Note trop longue pour les ${fmtChips(u.d)} : raccourcissez la note de la pause.`, `Note too long for the ${fmtChips(u.d)}: shorten the break note.`, `Nota demasiado larga para las ${fmtChips(u.d)}: acorta la nota de la pausa.`))];
+  const el = $('#cuMsg'); if (el) el.textContent = msg.filter(Boolean).join(' ');
 }
 function renderSeasonList() {
   const multi = hasGroups();
@@ -4400,25 +4493,30 @@ function bindSeasonEvents() {
     renderSeason();
   });
   // Jetons à prévoir
-  ['#cpPlayers', '#cpRebuys', '#cpAddons'].forEach(id => $(id).addEventListener('input', renderChipPlan));
-  $('#cpStyle').addEventListener('change', e => { saveChipPrefs({ style: e.target.value }); renderChipPlan(); });
-  $('#cpDenoms').addEventListener('change', e => {
-    saveChipPrefs({ denoms: parseDenoms(e.target.value).join(', ') }); renderChipPlan(); renderStructure(); renderAssist(false);
-    const m = minChip(); if (m) toast(T(`Mallette enregistrée : les blindes proposées seront des multiples de ${fmtChips(m)}`, `Chip set saved: suggested blinds will be multiples of ${fmtChips(m)}`, `Maletín guardado: las ciegas propuestas serán múltiplos de ${fmtChips(m)}`));
-  });
+  ['#cpRebuys', '#cpAddons'].forEach(id => $(id).addEventListener('input', renderChipPlan));
+  $('#cpChange').addEventListener('change', e => { saveChipPrefs({ style: e.target.checked ? 'change' : 'light' }); renderChipPlan(); });
+  $$('select.chip-set').forEach(sel => sel.addEventListener('change', () => {
+    chipCustom = sel.value === 'custom';
+    if (chipCustom) syncChipSets(); else saveDenoms(sel.value);
+  }));
+  $$('input.chip-denoms').forEach(inp => inp.addEventListener('change', () => { chipCustom = false; saveDenoms(inp.value); }));
   $('#chipWarn').addEventListener('click', e => {
     if (!e.target.closest('#btnFitChips')) return;
     const m = minChip(); if (!m) return;
+    const before = S.structure, total = x => fmtHM(sum(x.map(it => it.min)));
     mutateStructure(() => { S.structure = fitStructureToChips(S.structure, m); }, T('Structure adaptée aux jetons', 'Structure fitted to chips', 'Estructura adaptada a las fichas'));
+    const lost = before.filter(x => x.type === 'level').length - S.structure.filter(x => x.type === 'level').length;
+    const short = lost ? T(` · niveaux en double retirés : ${lost}, durée ${total(before)} → ${total(S.structure)}`, ` · duplicate levels removed: ${lost}, duration ${total(before)} → ${total(S.structure)}`, ` · niveles duplicados quitados: ${lost}, duración ${total(before)} → ${total(S.structure)}`) : '';
     renderAssist(false); renderChipPlan();
-    toast(T(`Blindes adaptées : toutes multiples de ${fmtChips(m)}`, `Blinds fitted: all multiples of ${fmtChips(m)}`, `Ciegas adaptadas: todas múltiplos de ${fmtChips(m)}`));
+    toast(T(`Blindes adaptées : toutes multiples de ${fmtChips(m)}`, `Blinds fitted: all multiples of ${fmtChips(m)}`, `Ciegas adaptadas: todas múltiplos de ${fmtChips(m)}`) + short);
   });
   $('#chipPlan').addEventListener('change', e => { const d = e.target.dataset.have; if (!d) return; saveChipPrefs({ have: { ...(chipPrefs().have || {}), [d]: Math.max(0, Math.round(num(e.target.value))) } }); renderChipPlan(); });
-  $('#chipPlan').addEventListener('click', e => { if (e.target.closest('#btnChipPrint')) $('#chipPlan')._print(); });
-  $('#chipBox').addEventListener('toggle', () => { if ($('#chipBox').open) renderChipPlan(); });
-  // Structure : outils des blindes en onglets (toujours un ouvert : jetons, assistant ou générateur)
-  $('.struct-tools').addEventListener('click', e => { const b = e.target.closest('[data-tool]'); if (b) openStructTool(b.dataset.tool, true); });
-  $('#genMode').addEventListener('click', e => { const b = e.target.closest('[data-gmode]'); if (b) openStructTool(b.dataset.gmode === 'manual' ? 'genBox' : 'assistBox', true); });
+  $('#chipPlan').addEventListener('click', e => {
+    if (e.target.closest('#btnChipPrint')) $('#chipPlan')._print();
+    if (e.target.closest('#btnColorUp')) writeColorUps($('#chipPlan')._ups);
+  });
+  translateMarked(); setupFormatTips(); setupStructBoxes();
+  $('#genMode').addEventListener('click', e => { const b = e.target.closest('[data-gmode]'); if (b) setGenMode(b.dataset.gmode); });
   $('#seasonNext').addEventListener('click', e => {
     if (e.target.closest('#btnSeasonStart')) return startSeasonNow(currentSeasonId);
     if (e.target.closest('#btnSeasonPrep')) { seasonView = 'settings'; cfgView = 'nights'; renderSeason(); return window.scrollTo(0, 0); }
@@ -4587,7 +4685,7 @@ function setPath(path, v) { const ks = path.split('.'), last = ks.pop(); ks.redu
 function populateBinds() {
   $$('[data-bind]').forEach(el => {
     const v = getPath(el.dataset.bind);
-    if (el.type === 'checkbox') el.checked = !!v; else el.value = el.dataset.bind === 'table.maxPlayers' && !v ? '' : v;
+    if (el.type === 'checkbox') el.checked = !!v; else el.value = el.placeholder === 'sans limite' && !v ? '' : v;
   });
   $('#placesInput').value = S.payout.places;
   $('#roundStep').value = String(S.payout.roundStep);
@@ -4609,7 +4707,7 @@ function showTab(name) {
   if (name === 'club-players') renderClubPlayers();
   if (name === 'templates') renderTemplates();
   if (name === 'saison') renderSeason();
-  if (name === 'structure') { if (!STRUCT_PANELS.some(x => $('#' + x).open)) openStructTool(S.clock.elapsed > 0 ? null : 'chipBox'); renderStructure(); renderFormatSummary(); renderAssist(); renderChipPlan(); }
+  if (name === 'structure') { renderStructure(); renderFormatSummary(); renderAssist(); renderChipPlan(); }
   if (name === 'joueurs') renderPlayers();
   if (name === 'payouts') { renderPayoutTable(); renderBountyFields(); renderIcm(); }
   if (name === 'tournoi') renderBoard();
@@ -4845,8 +4943,10 @@ function bindEvents() {
     });
   });
   // ----- Assistant de structure
-  ['#asPlayers', '#asHours', '#asPace'].forEach(sel => $(sel).addEventListener('input', () => {
-    S.settings.assist = { players: num($('#asPlayers').value, 0), hours: num($('#asHours').value, 0), pace: $('#asPace').value };
+  ['#asPlayers', '#fmtExpected'].forEach(sel => $(sel).addEventListener('input', e => { setExpected(e.target.value); renderAssist(false); }));
+  $('#fmtExpected').addEventListener('change', renderFormatSummary);
+  ['#asHours', '#asPace'].forEach(sel => $(sel).addEventListener('input', () => {
+    S.settings.assist = { ...assistOpts(), hours: num($('#asHours').value, 0), pace: $('#asPace').value };
     save(); renderAssist(false);
   }));
   $('#assistPreview').addEventListener('click', e => {
@@ -4863,6 +4963,7 @@ function bindEvents() {
     Object.assign(S.settings.gen, { sbStart: plan.sb0, minutes: plan.minutes, levels: plan.levels + plan.reserve, breakEvery: plan.breakEvery, breakMin: plan.breakMin });
     S.clock.index = 0; S.clock.remaining = itemMs(S.structure[0]); S.clock.running = false;
     save(); renderStructure(); renderBoard(); renderClock(); populateBinds(); scheduleClockSounds(); updateWakeLock();
+    $('#genDlg').hidden = true;
     toast(`Structure créée : ${plan.levels} niveaux de ${plan.minutes} min`);
   });
   $('#btnAddLevel').addEventListener('click',() => mutateStructure(() => S.structure.push(newLevelAfter(S.structure.length - 1))));
@@ -4876,7 +4977,9 @@ function bindEvents() {
     S.structure = fitStructureToChips(generateStructure(g, S.settings.antes, S.settings.anteFrom), minChip());
     S.clock.index = 0; S.clock.remaining = itemMs(S.structure[0]); S.clock.running = false;
     save(); renderStructure(); renderBoard(); renderClock(); populateBinds(); scheduleClockSounds(); updateWakeLock();
-    toast('Structure générée');
+    $('#genDlg').hidden = true;
+    const lost = g.levels - S.structure.filter(x => x.type === 'level').length;
+    toast(lost > 0 ? T(`Structure générée · niveaux impayables avec vos jetons retirés : ${lost}`, `Structure generated · levels your chips can’t pay removed: ${lost}`, `Estructura generada · niveles que tus fichas no pueden pagar quitados: ${lost}`) : 'Structure générée');
   });
 
   // ----- Joueurs

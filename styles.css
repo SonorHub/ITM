@@ -1518,3 +1518,50 @@ body.display .board .scroll::-webkit-scrollbar { display: none; }
 .imp-file { display: inline-block; cursor: pointer; }
 .imp-file:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ---------- Structure : format à gauche, tableau des niveaux à droite ---------- */
+.struct-page { max-width: 1500px; padding-top: 6px; }
+:root:not([data-theme="emerald"]) :is(.struct-page, .st-box) { --panel-2: #1a0b11; }
+.struct-page .sp-grid { grid-template-columns: 370px minmax(0, 1fr); }
+.struct-page .sp-h { margin: 10px 0 6px; }
+.struct-page .fmt-cards { gap: 6px; }
+.struct-page .fmt-card { padding: 4px 12px; }
+.struct-page .fmt-card h4 { margin: 2px 0; font-size: 11px; }
+.struct-page .fmt-card .fmt-row { grid-template-columns: 40px minmax(0, 1fr) auto; gap: 0 8px; padding: 2px 0; min-height: 30px; border-top: 0; }
+.struct-page .fmt-row > .fmt-name:first-child { grid-column: 1 / 3; }
+.struct-page .fmt-sub > .fmt-name { grid-column: 2 / 3; }
+.struct-page .fmt-card .fmt-name b { font-size: 13px; }
+.struct-page .fmt-card .fmt-name small { font-size: 10.5px; line-height: 1.2; }
+.struct-page .fmt-card .fmt-fields { align-items: center; gap: 6px; }
+.struct-page .fmt-card .fmt-fields input, .struct-page .fmt-card .fmt-fields select { width: 92px; padding: 3px 8px; }
+.struct-page .fmt-card .fmt-fields input[data-bind="payout.rebuyCost"], .struct-page .fmt-card .fmt-fields input[data-bind="payout.addonCost"], .struct-page .fmt-card .fmt-fields input[data-bind="payout.bounty"] { width: 66px; }
+.struct-page .fmt-card .fmt-fields select, .struct-page .antes-only input { width: 70px; }
+.struct-page .fmt-card .fmt-row > .fmt-fields { grid-column: -2; justify-content: flex-end; }
+.struct-page .fmt-fields .pre { font-size: 11px; color: var(--muted); }
+.struct-page .fmt-card .fmt-fields input[placeholder="sans limite"] { width: 104px; }
+.struct-page .fmt-card .fmt-fields input[data-bind$="Chips"] { width: 104px; padding-right: 48px; }
+.struct-page .fmt-card .help { margin: 2px 0 4px; font-size: 11px; }
+.struct-page .rank-card .rank-line { grid-template-columns: 90px minmax(0, 1fr); border-top: 0; padding: 3px 0; }
+.struct-page .rank-card select { padding: 3px 8px; }
+.chip-card [hidden], .st-box[hidden], .st-box .chip-custom[hidden] { display: none; }
+.chip-line { display: flex; gap: 8px; padding: 2px 0 4px; }
+.chip-card select, .chip-card input { width: 100%; min-width: 0; padding: 3px 8px; }
+.chip-card input { margin-bottom: 4px; }
+.fmt-pills { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.fmt-pills span { display: inline-block; padding: 3px 10px; border: 1px solid var(--line-2); border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--panel-2); }
+.fmt-pills span::first-letter { text-transform: uppercase; }
+.struct-table th, .struct-table td { padding: 2px 6px; }
+.struct-table td input[type=number] { min-width: 56px; max-width: 90px; padding-top: 4px; padding-bottom: 4px; }
+.struct-table .acts .ibtn { padding-left: 4px; padding-right: 4px; }
+.info-i { background: none; border: 0; padding: 0 4px; margin-left: 2px; color: var(--accent-2); font: inherit; cursor: pointer; }
+.tip:not(:popover-open) { display: none !important; }
+.tip:popover-open { display: block; position: fixed; inset: auto; margin: 0; width: max-content; max-width: 280px; padding: 10px 12px; border: 1px solid var(--accent); border-radius: 10px; background: var(--panel); color: var(--text); font-size: 12.5px; line-height: 1.45; }
+.st-box .modal { width: min(640px, 100%); }
+.st-box .tool-panels .gen-box { border: 0; padding: 0; background: none; }
+.st-box .cp-check input { width: auto; justify-self: start; }
+.st-box .form label:has(select) { grid-template-columns: auto minmax(0, 1fr); }
+@media (max-width: 560px) { .st-box .chip-table th, .st-box .chip-table td { padding: 6px 4px; letter-spacing: 0; } .st-box .chip-table .cp-have { width: 56px; } }
+.toast { z-index: 70; }
+body.freeroll .not-freeroll { display: none; }
+.struct-head small { order: 9; flex-basis: 100%; }
+@media (max-width: 1100px) { .struct-page .sp-grid { grid-template-columns: minmax(0, 1fr); } }

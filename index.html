@@ -17,7 +17,7 @@
 try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.documentElement.dataset.theme = 'emerald'; } catch (e) {}</script>
 <link rel="stylesheet" href="fonts/fonts.css">
 <!-- ?v= : numéro de version, à augmenter à chaque modification pour que les navigateurs rechargent les fichiers -->
-<link rel="stylesheet" href="styles.css?v=153">
+<link rel="stylesheet" href="styles.css?v=165">
 <meta http-equiv="Cache-Control" content="no-cache">
 </head>
 <body>
@@ -215,19 +215,17 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
   <section id="tab-structure" class="tab">
     <div class="struct-page">
 
-      <!-- ===== Haut de page : le Format à gauche, les outils des blindes à droite ===== -->
       <div class="sp-grid">
         <div class="sp-left">
           <h3 class="sp-h">Format</h3>
         <div class="fmt-cards">
           <div class="fmt-card rank-card">
-              <h4>Classement</h4>
               <div class="rank-line" id="tGroupWrap" hidden>
-                <label for="tGroupSel"><b>Groupe</b><small>les joueurs de ce tournoi</small></label>
+                <label for="tGroupSel"><b>Groupe</b></label>
                 <select id="tGroupSel"></select>
               </div>
               <div class="rank-line">
-                <label for="tSeasonSel"><b>Saison</b><small>le classement où il compte</small></label>
+                <label for="tSeasonSel"><b>Saison</b></label>
                 <select id="tSeasonSel"></select>
               </div>
             </div>
@@ -235,31 +233,34 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
             <h4>Entrée</h4>
             <div class="fmt-row freeroll-row">
               <label class="fmt-switch"><input type="checkbox" data-bind="payout.freeroll"><span></span></label>
-              <div class="fmt-name"><b>Freeroll</b><small>tournoi gratuit, avec des lots (bars, associations)</small></div>
+              <div class="fmt-name"><b>Freeroll</b><small class="keep"><span class="not-freeroll" data-en="Free tournament with prizes" data-es="Torneo gratuito con premios">Tournoi gratuit, avec des lots</span><span class="freeroll-only" data-en="Enter the prizes in the Payout tab" data-es="Los premios se indican en la pestaña Payout">Les lots se saisissent dans l'onglet Payout</span></small></div>
             </div>
-            <p class="help freeroll-only">Pas d'argent en jeu : les lots se saisissent dans l'onglet <b>Payout</b>.</p>
-            <div class="fmt-row">
-              <span class="fmt-ico">♠</span>
-              <div class="fmt-name"><b>Entrée</b></div>
-              <div class="fmt-fields">
-                <label class="money-f">Buy-in<span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.buyin"><i>€</i></span></label>
-                <label>Tapis de départ<input type="number" min="0" step="500" data-bind="settings.startStack"></label>
-              </div>
+            <div class="fmt-row money-f">
+              <div class="fmt-name"><b>Buy-in</b></div>
+              <div class="fmt-fields"><span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.buyin" aria-label="Buy-in"><i>€</i></span></div>
             </div>
             <div class="fmt-row">
-              <span class="fmt-ico">♥</span>
-              <div class="fmt-name"><b>Fin des inscriptions</b><small>0 = sans limite</small></div>
-              <div class="fmt-fields">
-                <label title="Dernier niveau où l'on peut s'inscrire (la pause qui suit est comprise). L'horloge affiche le compte à rebours.">Jusqu'au niveau<input type="number" min="0" step="1" data-bind="settings.regUntil"></label>
-              </div>
+              <div class="fmt-name"><b>Tapis de départ</b></div>
+              <div class="fmt-fields"><input type="number" min="0" step="500" data-bind="settings.startStack" aria-label="Tapis de départ"></div>
+            </div>
+            <div class="fmt-row" title="Dernier niveau où l'on peut s'inscrire (la pause qui suit est comprise). L'horloge affiche le compte à rebours.">
+              <div class="fmt-name"><b>Fin des inscriptions</b></div>
+              <div class="fmt-fields"><span class="pre" data-en="lvl" data-es="niv.">niv.</span><input type="number" min="0" step="1" placeholder="sans limite" data-bind="settings.regUntil" aria-label="Fin des inscriptions : jusqu'au niveau"></div>
             </div>
             <div class="fmt-row">
-              <span class="fmt-ico">♣</span>
-              <div class="fmt-name"><b>Max joueurs</b><small>vide = sans limite · pour ce tournoi seulement</small></div>
-              <div class="fmt-fields">
-                <label title="Laissez vide (ou 0) pour ne pas limiter les inscriptions">Joueurs<input type="number" min="0" placeholder="sans limite" data-bind="table.maxPlayers"></label>
-              </div>
+              <div class="fmt-name"><b><span data-en="Expected players" data-es="Jugadores previstos">Joueurs attendus</span></b><small data-en="Used for the blinds and chips. Follows registrations until you change it." data-es="Para las ciegas y las fichas. Sigue las inscripciones hasta que lo cambie.">Sert aux blindes et aux jetons. Suit les inscrits tant que vous ne le changez pas.</small></div>
+              <div class="fmt-fields"><input type="number" min="2" max="500" id="fmtExpected" aria-label="Joueurs attendus"></div>
             </div>
+            <div class="fmt-row" title="Vide = sans limite, pour ce tournoi seulement">
+              <div class="fmt-name"><b><span data-en="Maximum players" data-es="Máximo de jugadores">Maximum de joueurs</span></b></div>
+              <div class="fmt-fields"><input type="number" min="0" placeholder="sans limite" data-bind="table.maxPlayers" aria-label="Maximum de joueurs"></div>
+            </div>
+          </div>
+
+          <div class="fmt-card chip-card">
+            <h4 data-en="Chips" data-es="Fichas">Jetons</h4>
+            <div class="chip-line"><select class="chip-set" aria-label="Jetons"></select><button type="button" class="btn small-btn" id="btnChips" data-en="Breakdown" data-es="Reparto">Répartition</button></div>
+            <input type="text" class="chip-denoms chip-custom" aria-label="Valeurs de vos jetons" hidden>
           </div>
 
           <div class="fmt-card">
@@ -267,33 +268,22 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
             <div class="fmt-row reentry-row">
               <label class="fmt-switch"><input type="checkbox" data-bind="settings.reentryOn"><span></span></label>
               <div class="fmt-name"><b>Re-entry</b><small>un joueur éliminé peut se réinscrire (nouveau buy-in) jusqu'à la fin des inscriptions</small></div>
-              <div class="fmt-fields reentry-only">
-                <label title="0 = sans limite">Maximum par joueur<input type="number" min="0" step="1" data-bind="settings.reentryMax"></label>
-              </div>
+              <div class="fmt-fields reentry-only"><span class="unit-in"><input type="number" min="0" step="1" placeholder="∞" data-bind="settings.reentryMax" aria-label="Re-entry : maximum par joueur"><i>max</i></span></div>
             </div>
             <div class="fmt-row rebuy-row">
               <label class="fmt-switch"><input type="checkbox" data-bind="settings.rebuysOn"><span></span></label>
               <div class="fmt-name"><b>Recaves</b></div>
-              <div class="fmt-fields rebuy-only">
-                <label class="money-f">Prix<span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.rebuyCost"><i>€</i></span></label>
-                <label>Jetons<input type="number" min="0" step="500" data-bind="settings.rebuyChips"></label>
-              </div>
+              <div class="fmt-fields rebuy-only"><span class="unit-in money-f"><input type="number" min="0" step="any" data-bind="payout.rebuyCost" aria-label="Prix de la recave"><i>€</i></span><span class="unit-in"><input type="number" min="0" step="500" data-bind="settings.rebuyChips" aria-label="Jetons de la recave"><i data-en="chips" data-es="fichas">jetons</i></span></div>
             </div>
-            <div class="fmt-row rebuy-only">
-              <span class="fmt-ico">⏱</span>
-              <div class="fmt-name"><b>Fin des recaves</b><small>0 = sans limite</small></div>
-              <div class="fmt-fields">
-                <label title="Dernier niveau où l'on peut recaver (la pause qui suit est comprise)">Jusqu'au niveau<input type="number" min="0" step="1" data-bind="settings.rebuyUntil"></label>
-              </div>
+            <div class="fmt-row rebuy-only fmt-sub" title="Dernier niveau où l'on peut recaver (la pause qui suit est comprise)">
+              <div class="fmt-name"><b>Fin des recaves</b></div>
+              <div class="fmt-fields"><span class="pre" data-en="lvl" data-es="niv.">niv.</span><input type="number" min="0" step="1" placeholder="sans limite" data-bind="settings.rebuyUntil" aria-label="Fin des recaves : jusqu'au niveau"></div>
             </div>
             <p class="help rebuy-reentry-only">Recaves et re-entry sont rarement combinées : vérifiez que c'est voulu.</p>
             <div class="fmt-row addon-row">
               <label class="fmt-switch"><input type="checkbox" data-bind="settings.addonsOn"><span></span></label>
               <div class="fmt-name"><b>Addon</b></div>
-              <div class="fmt-fields addon-only">
-                <label class="money-f">Prix<span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.addonCost"><i>€</i></span></label>
-                <label>Jetons<input type="number" min="0" step="500" data-bind="settings.addonChips"></label>
-              </div>
+              <div class="fmt-fields addon-only"><span class="unit-in money-f"><input type="number" min="0" step="any" data-bind="payout.addonCost" aria-label="Prix de l'addon"><i>€</i></span><span class="unit-in"><input type="number" min="0" step="500" data-bind="settings.addonChips" aria-label="Jetons de l'addon"><i data-en="chips" data-es="fichas">jetons</i></span></div>
             </div>
           </div>
 
@@ -302,102 +292,36 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
             <div class="fmt-row bounty-row money-f">
               <label class="fmt-switch"><input type="checkbox" id="bountyToggle"><span></span></label>
               <div class="fmt-name"><b>Bounty</b></div>
-              <div class="fmt-fields bounty-only">
-                <label>Type
-                  <select data-bind="payout.bountyMode" data-type="text">
-                    <option value="ko">Classique (KO)</option>
-                    <option value="pko">Progressif (PKO)</option>
-                  </select>
-                </label>
-                <label>Prime<span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.bounty"><i>€</i></span></label>
-              </div>
+              <div class="fmt-fields bounty-only"><select data-bind="payout.bountyMode" data-type="text" aria-label="Type de bounty"><option value="ko">KO</option><option value="pko">PKO</option></select><span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.bounty" aria-label="Prime"><i>€</i></span></div>
             </div>
-            <p class="help bounty-only money-f">Inclus dans le buy-in et chaque recave (retiré du prizepool). <b>KO</b> : l'éliminateur empoche la prime. <b>PKO</b> : la moitié, l'autre moitié s'ajoute à sa tête. ITM demande qui a éliminé qui.</p>
+            <p class="help money-f" id="bountyHelp">Inclus dans le buy-in et chaque recave (retiré du prizepool). <b>KO</b> : l'éliminateur empoche la prime. <b>PKO</b> : la moitié, l'autre moitié s'ajoute à sa tête. ITM demande qui a éliminé qui.</p>
             <div class="fmt-row">
               <label class="fmt-switch"><input type="checkbox" data-bind="settings.antes"><span></span></label>
               <div class="fmt-name"><b>BB Ante</b><small>une ante par table, payée par la grosse blinde</small></div>
-              <div class="fmt-fields antes-only">
-                <label>À partir du niveau<input type="number" min="1" step="1" data-bind="settings.anteFrom"></label>
-              </div>
+              <div class="fmt-fields antes-only"><span class="pre" data-en="from lvl" data-es="desde niv.">dès niv.</span><input type="number" min="1" step="1" data-bind="settings.anteFrom" aria-label="BB Ante à partir du niveau"></div>
             </div>
             <div class="fmt-row money-f">
-              <span class="fmt-ico">€</span>
-              <div class="fmt-name"><b>Frais et bonus</b><small>retenue, somme offerte</small></div>
-              <div class="fmt-fields">
-                <label title="Montant gardé par l'organisateur sur chaque entrée (ne va pas au prizepool)">Frais / entrée<span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.fee"><i>€</i></span></label>
-                <label title="Somme offerte par l'organisateur et ajoutée au prizepool">Bonus prizepool<span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.added"><i>€</i></span></label>
-              </div>
+              <div class="fmt-name"><b>Frais par entrée</b><small>Montant gardé par l'organisateur sur chaque entrée, hors prizepool.</small></div>
+              <div class="fmt-fields"><span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.fee" aria-label="Frais par entrée"><i>€</i></span></div>
+            </div>
+            <div class="fmt-row money-f" title="Somme offerte par l'organisateur et ajoutée au prizepool">
+              <div class="fmt-name"><b>Bonus prizepool</b></div>
+              <div class="fmt-fields"><span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.added" aria-label="Bonus prizepool"><i>€</i></span></div>
             </div>
           </div>
         </div>
-          <div class="fmt-summary" id="fmtSummary"></div>
         </div>
         <div class="sp-right">
-          <h3 class="sp-h">Préparer les blindes</h3>
-          <div class="tool-tabs struct-tools" role="tablist">
-            <button type="button" data-tool="chipBox"><svg class="ico-chips" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16.4v2.6a8 2.6 0 0 0 16 0V16.4z" fill="#611c2c"/><path d="M6.6 18.0v1.5M12 19.0v1.5M17.4 18.0v1.5" stroke="#f8f0ef" stroke-width="1.3"/><ellipse cx="12" cy="16.4" rx="8" ry="2.6" fill="#7a2637"/><ellipse cx="12" cy="16.4" rx="5" ry="1.5" fill="none" stroke="#e9b949" stroke-width=".9" stroke-dasharray="1.6 1.2"/><path d="M4 11.6v2.6a8 2.6 0 0 0 16 0V11.6z" fill="#b88624"/><path d="M6.6 13.2v1.5M12 14.2v1.5M17.4 13.2v1.5" stroke="#f8f0ef" stroke-width="1.3"/><ellipse cx="12" cy="11.6" rx="8" ry="2.6" fill="#e9b949"/><ellipse cx="12" cy="11.6" rx="5" ry="1.5" fill="none" stroke="#7a2637" stroke-width=".9" stroke-dasharray="1.6 1.2"/><path d="M4 6.8v2.6a8 2.6 0 0 0 16 0V6.8z" fill="#611c2c"/><path d="M6.6 8.4v1.5M12 9.4v1.5M17.4 8.4v1.5" stroke="#f8f0ef" stroke-width="1.3"/><ellipse cx="12" cy="6.8" rx="8" ry="2.6" fill="#7a2637"/><ellipse cx="12" cy="6.8" rx="5" ry="1.5" fill="none" stroke="#e9b949" stroke-width=".9" stroke-dasharray="1.6 1.2"/></svg> Mes jetons</button>
-            <button type="button" data-tool="gen">Générateur</button>
-          </div>
-        <div class="tool-panels">
-        <details class="gen-box chip-box" id="chipBox">
-          <summary>Jetons à prévoir <span class="muted">— combien de jetons de chaque valeur sortir ?</span></summary>
-          <div class="form">
-            <label>Joueurs attendus<input type="number" min="1" max="500" id="cpPlayers"></label>
-            <label class="rebuy-only">Recaves prévues<input type="number" min="0" max="1000" id="cpRebuys"></label>
-            <label class="addon-only">Addons prévus<input type="number" min="0" max="1000" id="cpAddons"></label>
-            <label class="cp-wide">Valeurs de vos jetons<input type="text" id="cpDenoms" placeholder="25, 100, 500, 1000, 5000"></label>
-            <label class="cp-wide">Répartition<select id="cpStyle"><option value="light">Moins de jetons (conseillé)</option><option value="change">Plus de petite monnaie</option></select></label>
-          </div>
-          <p class="help">Indiquez les valeurs écrites sur vos jetons : l'assistant et le générateur ne proposeront alors que des blindes payables avec eux (jamais de 75 si votre plus petit jeton vaut 50).</p>
-          <div id="chipPlan" class="chip-plan"></div>
-        </details>
-
-        <div class="gen-mode" id="genMode" role="radiogroup" hidden>
-          <button type="button" data-gmode="auto">Automatique <small>conseillé</small></button>
-          <button type="button" data-gmode="manual">Manuel</button>
-        </div>
-        <details class="gen-box assist-box" id="assistBox">
-          <summary>Assistant de structure <span class="muted">— combien de joueurs, combien de temps ?</span></summary>
-          <div class="form assist-form">
-            <label>Joueurs<input type="number" min="2" max="500" id="asPlayers"></label>
-            <label>Durée max (h)<input type="number" min="0.5" max="24" step="0.5" id="asHours"></label>
-            <label>Rythme
-              <select id="asPace">
-                <option value="turbo">Turbo (niveaux de 12 min)</option>
-                <option value="normal">Normal (niveaux de 20 min)</option>
-                <option value="deep">Profond (niveaux de 30 min)</option>
-              </select>
-            </label>
-          </div>
-          <div id="assistPreview" class="assist-preview"></div>
-          <button class="btn primary wide" id="btnAssist">Appliquer cette structure</button>
-          <p class="help">Le tapis de départ, les recaves, l'addon et la BB Ante réglés dans le Format sont pris en compte. Vous pouvez ensuite tout retoucher dans le tableau.</p>
-        </details>
-
-        <details class="gen-box" id="genBox">
-          <summary>Générateur manuel <span class="muted">— vous choisissez blindes et durées</span></summary>
-          <div class="form">
-            <label>Petite blinde initiale<input type="number" min="1" data-bind="settings.gen.sbStart"></label>
-            <label>Durée d'un niveau (min)<input type="number" min="1" data-bind="settings.gen.minutes"></label>
-            <label>Nombre de niveaux<input type="number" min="1" max="60" data-bind="settings.gen.levels"></label>
-            <label>Pause tous les … niveaux<input type="number" min="0" data-bind="settings.gen.breakEvery"></label>
-            <label>Durée d'une pause (min)<input type="number" min="1" data-bind="settings.gen.breakMin"></label>
-          </div>
-          <button class="btn primary wide" id="btnGenerate">Générer la structure</button>
-          <p class="help">Le générateur remplace le tableau. Vous pouvez ensuite modifier, supprimer ou insérer chaque ligne à la main.</p>
-        </details>
-        </div>
-        </div>
-      </div>
-
-      <!-- ===== Le tableau des niveaux, sur toute la largeur ===== -->
       <div class="toolbar struct-head">
         <h3 class="sp-h">Blindes</h3>
         <span class="muted" id="structSummary"></span>
+        <small class="muted" data-en="Click a box to change it" data-es="Haga clic en una casilla para cambiarla">Cliquez dans une case pour la modifier</small>
         <div class="spacer"></div>
+        <button type="button" class="btn primary" id="btnGen" data-en="Recalculate the blinds" data-es="Recalcular las ciegas">Recalculer les blindes</button>
         <button class="btn" id="btnAddLevel">＋ Niveau</button>
         <button class="btn" id="btnAddPause">＋ Pause</button>
       </div>
+      <div class="fmt-pills" id="fmtSummary"></div>
       <div id="chipWarn"></div>
       <div class="table-wrap">
         <table class="grid struct-table" id="structTable">
@@ -407,6 +331,8 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
           </tr></thead>
           <tbody id="structBody"></tbody>
         </table>
+      </div>
+        </div>
       </div>
     </div>
   </section>
@@ -739,10 +665,72 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
   </div>
 </div>
 
+<!-- Fenêtres de l'onglet Structure -->
+<div class="modal-ov st-box" id="genDlg" hidden>
+  <div class="modal" role="dialog" aria-modal="true">
+    <h3 data-en="Recalculate the blinds" data-es="Recalcular las ciegas">Recalculer les blindes</h3>
+        <div class="gen-mode" id="genMode" role="radiogroup">
+          <button type="button" data-gmode="auto">Automatique <small>conseillé</small></button>
+          <button type="button" data-gmode="manual">Manuel</button>
+        </div>
+        <div class="tool-panels">
+        <details class="gen-box assist-box" id="assistBox">
+          <summary>Assistant de structure <span class="muted">— combien de joueurs, combien de temps ?</span></summary>
+          <p class="help" data-en="Enter the players, duration and pace: ITM creates every level." data-es="Indique jugadores, duración y ritmo: ITM crea todos los niveles.">Indiquez les joueurs, la durée et le rythme : ITM crée tous les niveaux.</p>
+          <div class="form assist-form">
+            <label><span data-en="Expected players" data-es="Jugadores previstos">Joueurs attendus</span><input type="number" min="2" max="500" id="asPlayers"></label>
+            <label>Durée max (h)<input type="number" min="0.5" max="24" step="0.5" id="asHours"></label>
+            <label>Rythme
+              <select id="asPace">
+                <option value="turbo">Turbo (niveaux de 12 min)</option>
+                <option value="normal">Normal (niveaux de 20 min)</option>
+                <option value="deep">Profond (niveaux de 30 min)</option>
+              </select>
+            </label>
+          </div>
+          <div id="assistPreview" class="assist-preview"></div>
+          <button class="btn primary wide" id="btnAssist" data-en="Replace the structure" data-es="Reemplazar la estructura">Remplacer la structure</button>
+          <p class="help">Le tapis de départ, les recaves, l'addon et la BB Ante réglés dans le Format sont pris en compte. Vous pouvez ensuite tout retoucher dans le tableau.</p>
+        </details>
+
+        <details class="gen-box" id="genBox">
+          <summary>Générateur manuel <span class="muted">— vous choisissez blindes et durées</span></summary>
+          <p class="help" data-en="Choose the first small blind, the duration, the number of levels and how fast blinds rise." data-es="Elija la primera ciega pequeña, la duración, el número de niveles y la subida de las ciegas.">Choisissez la première petite blinde, la durée, le nombre de niveaux et la montée des blindes.</p>
+          <div class="form">
+            <label>Petite blinde initiale<input type="number" min="1" data-bind="settings.gen.sbStart"></label>
+            <label><span data-en="Rise per level (%)" data-es="Subida por nivel (%)">Montée par niveau (%)</span><input type="number" min="0" max="100" step="5" placeholder="standard" data-bind="settings.gen.rise"></label>
+            <label>Durée d'un niveau (min)<input type="number" min="1" data-bind="settings.gen.minutes"></label>
+            <label>Nombre de niveaux<input type="number" min="1" max="60" data-bind="settings.gen.levels"></label>
+            <label>Pause tous les … niveaux<input type="number" min="0" data-bind="settings.gen.breakEvery"></label>
+            <label>Durée d'une pause (min)<input type="number" min="1" data-bind="settings.gen.breakMin"></label>
+          </div>
+          <button class="btn primary wide" id="btnGenerate" data-en="Replace the structure" data-es="Reemplazar la estructura">Remplacer la structure</button>
+          <p class="help">Le générateur remplace le tableau. Vous pouvez ensuite modifier, supprimer ou insérer chaque ligne à la main.</p>
+        </details>
+        </div>
+    <div class="modal-actions"><button type="button" class="btn ghost" data-close data-en="Close" data-es="Cerrar">Fermer</button></div>
+  </div>
+</div>
+<div class="modal-ov st-box" id="chipDlg" hidden>
+  <div class="modal" role="dialog" aria-modal="true">
+    <h3 data-en="My chips" data-es="Mis fichas">Mes jetons</h3>
+    <div class="form">
+      <label><span data-en="Chips" data-es="Fichas">Jetons</span><select class="chip-set"></select></label>
+      <label class="chip-custom" hidden><span data-en="Your chip values" data-es="Valores de sus fichas">Valeurs de vos jetons</span><input type="text" class="chip-denoms"></label>
+      <label class="rebuy-only">Recaves prévues<input type="number" min="0" max="1000" id="cpRebuys"></label>
+      <label class="addon-only">Addons prévus<input type="number" min="0" max="1000" id="cpAddons"></label>
+      <label class="cp-check"><span data-en="More small change" data-es="Más cambio pequeño">Plus de petite monnaie</span><input type="checkbox" id="cpChange"></label>
+    </div>
+    <p class="help">Une fois vos jetons choisis, le générateur ne propose que des blindes payables avec eux.</p>
+    <div id="chipPlan" class="chip-plan"></div>
+    <div class="modal-actions"><button type="button" class="btn ghost" data-close data-en="Close" data-es="Cerrar">Fermer</button></div>
+  </div>
+</div>
+
 <button class="tv-full" id="tvFull" title="Plein écran">⛶ Plein écran</button>
 <div class="fs-hint">Bougez la souris pour afficher le menu · Échap pour quitter le plein écran</div>
 <div id="toast" class="toast"></div>
-<script src="app.js?v=145"></script>
+<script src="app.js?v=151"></script>
 <script src="sync.js?v=15"></script>
 </body>
 </html>
