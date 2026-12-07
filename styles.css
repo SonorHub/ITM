@@ -438,6 +438,9 @@ tr.out td.acts { opacity: 1; }
 .status.live { background: var(--accent-soft); color: var(--accent-2); }
 .status.done { background: var(--good-soft); color: var(--good); }
 .lobby-empty { grid-column: 1 / -1; text-align: center; padding: 60px 20px; border: 1px dashed var(--line-2); border-radius: 14px; color: var(--muted); }
+.lobby-empty p { margin: 0 0 6px; }
+.lobby-empty p:first-child { font-size: 16px; font-weight: 800; }
+.lobby-empty .btn { margin-top: 12px; }
 
 /* ---------- En-tête : boutons icône ---------- */
 .icon-btn { width: 36px; padding: 6px 0 !important; font-size: 17px; line-height: 1; }

@@ -3133,12 +3133,18 @@ function renderClubPlayers() {
     }).join('')}</tbody></table></div>`;
 }
 
+const emptyState = (lines, button) => `<div class="lobby-empty">${lines.map(l => `<p>${l}</p>`).join('')}${button}</div>`;
 function renderLobby() {
   const q = $('#lobbySearch').value.trim().toLowerCase();
   const all = readIndex().sort((a, b) => b.updatedAt - a.updatedAt);
   const list = all.filter(m => !q || m.name.toLowerCase().includes(q));
+  $('#lobbySearch').hidden = !all.length;
   if (!list.length) {
-    $('#lobbyList').innerHTML = `<div class="lobby-empty">${all.length ? 'Aucun tournoi ne correspond à la recherche.' : 'Aucun tournoi enregistré pour l\'instant.<br>Cliquez sur « Nouveau tournoi » pour commencer.'}</div>`;
+    $('#lobbyList').innerHTML = all.length ? '<div class="lobby-empty">Aucun tournoi ne correspond à la recherche.</div>'
+      : emptyState([T('Aucun tournoi pour l’instant.', 'No tournament yet.', 'Ningún torneo por ahora.'),
+        T('Un tournoi réunit l’horloge, les blindes, les joueurs, les tables et les gains.', 'A tournament brings together the clock, blinds, players, tables and prizes.', 'Un torneo reúne el reloj, las ciegas, los jugadores, las mesas y los premios.'),
+        T('Il s’enregistre tout seul : vous le retrouverez ici, en cours puis terminé.', 'It saves itself: you will find it here, in progress and then finished.', 'Se guarda solo: lo encontrará aquí, en curso y después terminado.')],
+        `<button type="button" class="btn primary" data-lnew>＋ ${T('Créer mon premier tournoi', 'Create my first tournament', 'Crear mi primer torneo')}</button>`);
     return;
   }
   const seasonNames = Object.fromEntries(readSeasons().map(s => [s.id, s.name]));
@@ -3934,15 +3940,17 @@ function renderSeasonList() {
       <td class="dt c-period">${esc(period)}</td><td class="right">${done.length}</td>
       <td class="c-win">${list[0] ? `${esc(list[0].name)}` : '—'}</td><td class="right c-pts">${list[0] ? list[0].points : ''}</td></tr>`;
   }).join('');
-  $('#seasonSections').innerHTML = (cur.length ? `<h3 class="lobby-sub">${T('En cours', 'Current', 'En curso')} <span class="pill">${cur.length}</span></h3><div class="lobby-grid">${cur.map(card).join('')}</div>` : '')
+  $('#seasonSections').innerHTML = !seasons.length ? emptyState([T('Aucune saison pour l’instant.', 'No season yet.', 'Ninguna temporada por ahora.'),
+      T('Une saison, c’est un championnat sur plusieurs tournois, appelés manches.', 'A season is a championship over several tournaments, called rounds.', 'Una temporada es un campeonato de varios torneos, llamados jornadas.'),
+      T('Chaque manche terminée rapporte des points : le classement se calcule tout seul.', 'Each finished round earns points: the standings update by themselves.', 'Cada jornada terminada da puntos: la clasificación se calcula sola.')],
+      `<button type="button" class="btn primary" data-snew>＋ ${T('Préparer une nouvelle saison', 'Prepare a new season', 'Preparar una nueva temporada')}</button>`) : (cur.length ? `<h3 class="lobby-sub">${T('En cours', 'Current', 'En curso')} <span class="pill">${cur.length}</span></h3><div class="lobby-grid">${cur.map(card).join('')}</div>` : '')
     + `<h3 class="lobby-sub">${T('À venir', 'Upcoming', 'Próximas')} <span class="pill">${up.length}</span></h3><div class="lobby-grid season-up">${up.map(card).join('')}${addCard}</div>`
     + (ended.length ? `<h3 class="lobby-sub">${T('Terminées', 'Ended', 'Terminadas')} <span class="pill">${ended.length}</span></h3>
       <div class="table-wrap"><table class="grid done-table season-done"><thead><tr><th>${T('Saison', 'Season', 'Temporada')}</th>${multi ? `<th class="c-grp">${T('Groupe', 'Group', 'Grupo')}</th>` : ''}
         <th class="c-period">${T('Période', 'Period', 'Periodo')}</th><th class="right">${T('Manches', 'Rounds', 'Jornadas')}</th><th class="c-win">${T('Champion', 'Champion', 'Campeón')}</th><th class="right c-pts">${T('Points', 'Points', 'Puntos')}</th>
       </tr></thead><tbody>${endedRows}</tbody></table></div>` : '');
-  $('#btnSeasonNew').hidden = !seasons.length;   // sans saison, la grande carte « Préparer » suffit
-  $('#seasonListSub').textContent = seasons.length ? T('Vos championnats : le classement se calcule tout seul, manche après manche.', 'Your championships: standings update by themselves, round after round.', 'Tus campeonatos: la clasificación se calcula sola, jornada tras jornada.')
-    : T('Une saison, c’est un championnat sur plusieurs manches : chaque tournoi terminé rapporte des points, et le classement se calcule tout seul.', 'A season is a championship over several rounds: each finished tournament earns points and the standings update by themselves.', 'Una temporada es un campeonato de varias jornadas: cada torneo terminado da puntos y la clasificación se calcula sola.');
+  $('#btnSeasonNew').hidden = $('#seasonListSub').hidden = !seasons.length;   // sans saison, l'état vide dit tout
+  $('#seasonListSub').textContent = T('Vos championnats : le classement se calcule tout seul, manche après manche.', 'Your championships: standings update by themselves, round after round.', 'Tus campeonatos: la clasificación se calcula sola, jornada tras jornada.');
   // Autres classements (lecture seule)
   const idx = readIndex().filter(inF), years = [...new Set(idx.map(m => new Date(m.createdAt).getFullYear()))].sort((a, b) => b - a);
   $('#seasonOther').innerHTML = idx.length ? `<span class="muted">${T('Autres classements', 'Other rankings', 'Otras clasificaciones')} :</span>`
@@ -4899,6 +4907,7 @@ function bindEvents() {
     e.target.value = '';
   });
   $('#lobbyList').addEventListener('click', e => {
+    if (e.target.closest('[data-lnew]')) return chooseNewTournament();
     const b = e.target.closest('[data-lob]') || (e.target.closest('.done-table tbody tr') && { dataset: { lob: 'open' } });
     if (!b) return;
     const id = e.target.closest('[data-id]').dataset.id;
