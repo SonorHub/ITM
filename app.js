@@ -2463,6 +2463,7 @@ function chooseTemplate(extra, what, back) {
   creating = { extra, what, back };
   showTab('templates');
   window.scrollTo(0, 0);
+  $('#tab-templates').classList.remove('open'); $('.tpl-main').scrollTop = 0;   // le bandeau doit se voir
 }
 function renderTplPick() {
   const el = $('#tplPick');
@@ -2507,7 +2508,7 @@ const tplSummary = d => tplParts(d).join(' · ');
 function tplParts(d) {
   const lv = d.structure.filter(x => x.type === 'level').length, pz = d.structure.length - lv;
   const dur = sum(d.structure.map(x => x.min));
-  const parts = [`${d.payout.freeroll ? T('Freeroll (lots)', 'Freeroll (prizes)', 'Freeroll (premios)') : fmtMoney(Math.round(d.payout.buyin * 100))} · ${fmtChips(d.settings.startStack)} jetons`, `${lv} niveaux, ${pz} pause${pz > 1 ? 's' : ''} (${fmtHM(dur)})`];
+  const parts = [`${d.payout.freeroll ? T('Freeroll (lots)', 'Freeroll (prizes)', 'Freeroll (premios)') : fmtMoney(Math.round(d.payout.buyin * 100))} · ${fmtChips(d.settings.startStack)} jetons`, `${lv} niveaux, ${pz} pause${pz > 1 ? 's' : ''} (${d.dur ? T(`durée prévue ${d.dur}`, `planned ${d.dur}`, `duración prevista ${d.dur}`) : fmtHours(dur / 60)})`];
   const opts = [];
   if (d.settings.regUntil) opts.push(T(`inscriptions jusqu'au niv. ${d.settings.regUntil}`, `registration until lvl ${d.settings.regUntil}`, `inscripciones hasta niv. ${d.settings.regUntil}`));
   if (d.settings.reentryOn) opts.push(d.settings.reentryMax ? `re-entry ×${d.settings.reentryMax}` : T('re-entry illimitée', 'unlimited re-entry', 're-entry ilimitada'));
@@ -2645,7 +2646,6 @@ const BUILTIN_TEMPLATES = [   // noms « de salle » validés par Fiffou (Type +
     players: 8, stack: 3000, buyin: 10, anteFrom: 4, minutes: 8,
     levels: [[50, 100], [75, 150], [100, 200], [150, 300], [200, 400], [300, 600], [400, 800], [600, 1200], [800, 1600], [1000, 2000]] },
 ];
-const PACE_NAMES = { turbo: 'Turbo', normal: 'Normal', deep: 'Profond' };
 /* Construit le contenu d'un modèle ITM (comme un modèle enregistré : format, niveaux, tables, payout) */
 function builtinData(b) {
   const def = defaultState();
@@ -2675,28 +2675,9 @@ function builtinTemplate(id) {
   const b = BUILTIN_TEMPLATES.find(x => 'qq-' + x.key === id); if (!b) return null;
   return { id, name: b.name, builtin: true, spec: b, data: builtinData(b) };
 }
-function renderBuiltinTemplates() {
-  const el = $('#tplBuiltin'); if (!el) return;
-  el.innerHTML = builtinList().map(b => {
-    const fmt = b.freeroll ? T('Freeroll (lots)', 'Freeroll (prizes)', 'Freeroll (premios)') : b.rebuy ? 'Rebuy + addon' : b.bounty ? 'Knockout' : 'Freezeout';
-    const tags = [fmt, b.levels ? T('Hyper turbo', 'Hyper turbo', 'Hiper turbo') : PACE_NAMES[b.pace], T(`niveaux de ${b.minutes || PACES[b.pace].minutes} min`, `${b.minutes || PACES[b.pace].minutes}-min levels`, `niveles de ${b.minutes || PACES[b.pace].minutes} min`)];
-    return `<div class="tpl tpl-qq" data-id="qq-${b.key}">
-      <div class="tpl-top"><b>${esc(b.name)}</b><span class="qq-badge">ITM</span></div>
-      <p class="tpl-desc">${esc(b.desc)}</p>
-      <div class="qq-facts"><span><small>${T('Tapis', 'Stack', 'Stack')}</small><b>${fmtChips(b.stack)}</b></span><span><small>${T('Joueurs', 'Players', 'Jugadores')}</small><b>${b.range}</b></span><span><small>${T('Durée', 'Length', 'Duración')}</small><b>${b.dur}</b></span></div>
-      <div class="qq-tags">${tags.map(t => `<span>${esc(t)}</span>`).join('')}</div>
-      <div class="tpl-actions">
-        <button class="btn primary small-btn" data-tpl="start">＋ ${T('Nouveau tournoi', 'New tournament', 'Nuevo torneo')}</button>
-        <button class="btn small-btn" data-tpl="apply" title="${esc(T('Remplace le format, les niveaux et le payout du tournoi ouvert (les joueurs restent)', 'Replaces the open tournament’s format, levels and payout (players stay)', 'Reemplaza el formato, los niveles y el reparto del torneo abierto'))}">${T('Appliquer', 'Apply', 'Aplicar')}</button>
-        <div class="spacer"></div>
-        <button class="ibtn" data-tpl="view" title="${esc(T('Voir la structure', 'View structure', 'Ver estructura'))}">≡</button>
-        <button class="ibtn" data-tpl="copy" title="${esc(T('Copier dans mes modèles pour le modifier', 'Copy to my templates to edit it', 'Copiar a mis plantillas para modificarla'))}">⧉</button>
-      </div></div>`;
-  }).join('');
-}
 /* ---------- Modèles : voir la structure avant de créer, puis créer avec quelques réglages ----------
-   « Voir la structure » : rappel des infos + tous les niveaux avec l'heure de passage.
-   « ＋ Nouveau tournoi » : nom, buy-in, joueurs attendus (les modèles ITM se recalculent), KO, recaves, addon, BB Ante,
+   La liste à gauche, le modèle choisi à droite (sur téléphone : par-dessus la liste) avec tous ses niveaux.
+   « Créer le tournoi » : nom, buy-in, joueurs attendus (les modèles ITM se recalculent), KO, recaves, addon, BB Ante,
    fin des inscriptions, frais (rake). Le tournoi créé s'ouvre sur Joueurs & tables, pour inscrire les joueurs. */
 function tplDefaults(t) {
   const d = t.data, st = d.settings, py = d.payout;
@@ -2735,12 +2716,21 @@ function structureTable(d) {
   }).join('');
   return `<div class="table-wrap tv-table"><table class="grid"><thead><tr><th>${T('Niv.', 'Lvl', 'Niv.')}</th><th class="right">${T('Blindes', 'Blinds', 'Ciegas')}</th><th class="right">${T('Ante', 'Ante', 'Ante')}</th><th class="right">${T('Durée', 'Length', 'Duración')}</th><th class="right">${T('Début', 'Start', 'Inicio')}</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
+/* Structure calculée par ITM : la durée annoncée est la fin estimée, les niveaux de réserve à part */
+function plannedParts(d) {
+  const p = planStructure(d.settings.assist, d.settings), parts = tplParts(d), end = fmtHours(p.end / 60);
+  parts[1] = T(`${p.levels} niveaux, fin estimée en ${end} (+ ${p.reserve} de réserve)`, `${p.levels} levels, estimated end after ${end} (+ ${p.reserve} spare)`, `${p.levels} niveles, fin estimado en ${end} (+ ${p.reserve} de reserva)`);
+  return parts;
+}
+/* Le nom proposé suit les règles : « Freezeout 10K » avec recaves devient « Rebuy 10K » */
+const tplNameFor = (o, r) => ['rebuy', 'reentry', 'addon'].every(k => r[k] === o[k]) ? o.name
+  : o.name.replace(/Freezeout|Rebuy/, r.rebuy ? 'Rebuy' : r.reentry ? 'Re-entry' : r.addon ? 'Addon' : 'Freezeout');
 function tplFacts(t, d) {
   const lv = d.structure.filter(x => x.type === 'level'), dur = sum(d.structure.map(x => x.min));
   const b = t.spec;
   const facts = [[T('Tapis', 'Stack', 'Stack'), fmtChips(d.settings.startStack)], [T('Départ', 'Start', 'Inicio'), `${fmtChips(lv[0].sb)} / ${fmtChips(lv[0].bb)}`],
     [T('Joueurs', 'Players', 'Jugadores'), b ? b.range : String((d.settings.assist && d.settings.assist.players) || '—')],
-    [T('Durée', 'Length', 'Duración'), b ? b.dur : fmtHM(dur)], [T('Niveaux', 'Levels', 'Niveles'), `${lv.length} × ${lv[0].min} min`]];
+    [T('Durée', 'Length', 'Duración'), b && !b.levels ? fmtHours(planStructure(d.settings.assist, d.settings).end / 60) : b ? b.dur : d.dur || fmtHours(dur / 60)], [T('Niveaux', 'Levels', 'Niveles'), `${lv.length} × ${lv[0].min} min`]];
   return `<div class="tv-facts">${facts.map(([k, v]) => `<span><small>${esc(k)}</small><b>${esc(v)}</b></span>`).join('')}</div>`;
 }
 function qqModal(cls, html) {
@@ -2754,17 +2744,16 @@ function qqModal(cls, html) {
   document.body.appendChild(ov);
   return { ov, close };
 }
-function showTemplatePreview(t, data, fromCreate = null) {
-  const d = data || t.data, b = t.spec;
+/* « Voir la structure » depuis la fenêtre de création : le modèle avec les réglages en cours */
+function showTemplatePreview(t, d, create) {
+  const b = t.spec;
   const { ov, close } = qqModal('tpl-view', `<div class="tv-head"><h3>${esc(t.name)}</h3>${t.builtin ? '<span class="qq-badge">ITM</span>' : ''}<button class="ibtn" data-close title="${esc(T('Fermer', 'Close', 'Cerrar'))}">✕</button></div>
     ${b ? `<p class="tpl-desc">${esc(b.desc)}</p>` : ''}
     ${tplFacts(t, d)}
-    <p class="muted tv-sum">${esc(tplSummary(d).replace(/^[^·]*€ · /, ''))}</p>
+    <p class="muted tv-sum">${esc((b && !b.levels ? plannedParts(d).join(' · ') : tplSummary(d)).replace(/^[^·]*€ · /, ''))}</p>
     ${structureTable(d)}
-    <div class="modal-actions">${fromCreate
-      ? `<button class="btn ghost" data-close>← ${T('Retour aux réglages', 'Back to settings', 'Volver a los ajustes')}</button><button class="btn primary" data-tvcreate>✓ ${T('Créer', 'Create', 'Crear')}</button>`
-      : `<button class="btn ghost" data-close>${T('Fermer', 'Close', 'Cerrar')}</button><button class="btn primary" data-tvcreate>＋ ${T('Créer ce tournoi', 'Create this tournament', 'Crear este torneo')}</button>`}</div>`);
-  ov.querySelector('[data-tvcreate]').addEventListener('click', () => { close(); if (fromCreate) fromCreate(); else openCreateDialog(t); });
+    <div class="modal-actions"><button class="btn ghost" data-close>← ${T('Retour aux réglages', 'Back to settings', 'Volver a los ajustes')}</button><button class="btn primary" data-tvcreate>✓ ${T('Créer', 'Create', 'Crear')}</button></div>`);
+  ov.querySelector('[data-tvcreate]').addEventListener('click', () => { close(); create(); });
 }
 function openCreateDialog(t, extra = creating ? creating.extra : {}) {
   const o = tplDefaults(t), b = t.spec, adaptive = b && !b.levels;
@@ -2777,6 +2766,9 @@ function openCreateDialog(t, extra = creating ? creating.extra : {}) {
       ${adaptive ? `<label>${T('Joueurs attendus', 'Expected players', 'Jugadores previstos')}<input type="number" min="2" max="1000" data-c="players" value="${o.players}"></label>
       <label>${T('Durée de jeu (h)', 'Playing time (h)', 'Duración (h)')}<input type="number" min="1" max="24" step="0.5" data-c="hours" value="${o.hours}"></label>` : ''}
       ${money ? `<label>${T('Buy-in (€)', 'Buy-in (€)', 'Buy-in (€)')}<input type="number" min="0" step="any" data-c="buyin" value="${o.buyin}"></label>` : ''}
+    </div>
+    <details class="tc-more"><summary>${T('Changer les règles', 'Change the rules', 'Cambiar las reglas')}</summary>
+    <div class="form tc-form">
       <label>${T('Fin des inscriptions (niveau, 0 = sans limite)', 'Late registration until level (0 = none)', 'Fin de inscripciones (nivel, 0 = sin límite)')}<input type="number" min="0" data-c="regUntil" value="${o.regUntil}"></label>
     </div>
     <div class="tc-opts">
@@ -2787,6 +2779,7 @@ function openCreateDialog(t, extra = creating ? creating.extra : {}) {
       <div class="tc-opt"><label class="tc-ck"><input type="checkbox" data-c="antes" ${o.antes ? 'checked' : ''}> <b>BB Ante</b> <small>${T('une ante par table, payée par la grosse blinde', 'one ante per table, paid by the big blind', 'una ante por mesa')}</small></label><label class="tc-f" data-for="antes">${T('À partir du niveau', 'From level', 'Desde el nivel')}<input type="number" min="1" data-c="anteFrom" value="${o.anteFrom}"></label></div>
       ${money ? `<div class="tc-opt"><label class="tc-f tc-fee">${T('Frais d’organisation, en € par entrée', 'Organiser fee, € per entry', 'Gastos de organización, € por entrada')}<input type="number" min="0" step="any" data-c="fee" value="${o.fee}"></label><small class="muted">${T('Gardés par l’organisateur, hors prizepool.', 'Kept by the organiser, outside the prize pool.', 'Para el organizador, fuera del bote.')}</small></div>` : ''}
     </div>
+    </details>
     <div class="tc-sum" data-sum></div>
     <div class="modal-actions"><button class="btn ghost" data-close>${T('Annuler', 'Cancel', 'Cancelar')}</button><span class="spacer"></span>
       <button class="btn" data-tcview>${T('Voir la structure', 'View structure', 'Ver estructura')}</button>
@@ -2801,7 +2794,11 @@ function openCreateDialog(t, extra = creating ? creating.extra : {}) {
     r.name = (v('name') || '').trim() || o.name;
     return r;
   };
+  const nameInput = ov.querySelector('[data-c="name"]');
+  let typed = false;   // un nom saisi à la main n'est plus touché
+  nameInput.addEventListener('input', () => { typed = true; });
   const refresh = () => {
+    if (!typed) nameInput.value = tplNameFor(o, read());
     const r = read(), d = tplDataWith(t, r);
     ov.querySelectorAll('[data-for]').forEach(el => { el.hidden = !r[el.dataset.for]; });
     const lv = d.structure.filter(x => x.type === 'level');
@@ -2814,7 +2811,7 @@ function openCreateDialog(t, extra = creating ? creating.extra : {}) {
         + (p.fixHours && p.fixHours < r.hours ? ` <button type="button" class="btn small-btn" data-fixh="${p.fixHours}">⏱ ${T(`Réduire à ${fmtHours(p.fixHours)}`, `Reduce to ${fmtHours(p.fixHours)}`, `Reducir a ${fmtHours(p.fixHours)}`)}</button>` : '');
     }
     if (r.rebuy && r.reentry) warn += `<div>⚠ ${T('Recaves et re-entry sont rarement combinées : vérifiez que c’est voulu.', 'Rebuys and re-entry are rarely combined: check this is intended.', 'Recompras y re-entry rara vez se combinan: comprueba que es intencionado.')}</div>`;
-    ov.querySelector('[data-sum]').innerHTML = `<b>${esc(tplSummary(d))}</b><br><span class="muted">${T('Départ', 'Start', 'Inicio')} ${fmtChips(lv[0].sb)} / ${fmtChips(lv[0].bb)} · ${d.payout.places} ${T('places payées', 'paid places', 'puestos pagados')}${adaptive ? ' · ' + T('structure recalculée pour ce nombre de joueurs', 'structure recalculated for this number of players', 'estructura recalculada para este número de jugadores') : ''}</span>${warn ? `<div class="assist-warn">${warn}</div>` : ''}`;
+    ov.querySelector('[data-sum]').innerHTML = `<b>${esc(adaptive ? plannedParts(d).join(' · ') : tplSummary(d))}</b><br><span class="muted">${T('Départ', 'Start', 'Inicio')} ${fmtChips(lv[0].sb)} / ${fmtChips(lv[0].bb)} · ${d.payout.places} ${T('places payées', 'paid places', 'puestos pagados')}${adaptive ? ' · ' + T('structure recalculée pour ce nombre de joueurs', 'structure recalculated for this number of players', 'estructura recalculada para este número de jugadores') : ''}</span>${warn ? `<div class="assist-warn">${warn}</div>` : ''}`;
   };
   ov.addEventListener('input', refresh); ov.addEventListener('change', refresh);
   ov.addEventListener('click', e => { const f = e.target.closest('[data-fixh]'); if (!f) return; ov.querySelector('[data-c="hours"]').value = f.dataset.fixh; refresh(); });
@@ -2829,25 +2826,47 @@ function openCreateDialog(t, extra = creating ? creating.extra : {}) {
   refresh();
   setTimeout(() => { const f = ov.querySelector('[data-c="players"]') || ov.querySelector('[data-c="name"]'); if (f) { f.focus(); f.select && f.select(); } }, 30);
 }
+/* ---------- Liste des modèles et modèle choisi ---------- */
+let tplSel = '';
+const tplFormat = (freeroll, rebuy, addon, ko, reentry) => freeroll ? T('Freeroll (lots)', 'Freeroll (prizes)', 'Freeroll (premios)')
+  : rebuy ? (addon ? 'Rebuy + addon' : 'Rebuy') : ko ? 'Knockout' : reentry ? 'Re-entry' : 'Freezeout';
+/* Contenu d'une ligne : modèle ITM d'après sa fiche (sans calculer sa structure), modèle enregistré d'après son contenu */
+function tplLine(t) {
+  const b = t.spec;
+  if (b) return { fmt: tplFormat(b.freeroll, b.rebuy, b.addon, b.bounty), desc: b.desc, stack: b.stack, players: b.range, dur: b.dur, min: b.minutes || PACES[b.pace].minutes };
+  const d = t.data, st = d.settings, py = d.payout, lv = d.structure.find(x => x.type === 'level'), n = py.places;
+  return { fmt: tplFormat(py.freeroll, st.rebuysOn, st.addonsOn, py.bountyMode && py.bountyMode !== 'none', st.reentryOn),
+    desc: `${n} ${n > 1 ? T('places payées', 'paid places', 'puestos pagados') : T('place payée', 'paid place', 'puesto pagado')} · ${T('modifié', 'updated', 'modificado')} ${fmtAgo(t.updatedAt)}`,
+    stack: st.startStack, players: (st.assist && st.assist.players) || '—', dur: d.dur || fmtHours(sum(d.structure.map(x => x.min)) / 60), min: lv ? lv.min : 0 };
+}
+function tplRow(t) {
+  const x = tplLine(t);
+  return `<button type="button" class="tpl-line tpl-row" data-id="${esc(t.id)}" aria-pressed="${t.id === tplSel}">
+    <span><b>${esc(t.name)}${t.id === S.templateId ? ` <i class="tpl-badge">${T('tournoi ouvert', 'open tournament', 'torneo abierto')}</i>` : ''}</b><small class="pc">${esc(x.desc)}</small><small class="tel">${esc(`${x.players} ${T('joueurs', 'players', 'jugadores')}, ${x.dur}, ${fmtChips(x.stack)} ${T('jetons', 'chips', 'fichas')}`)}</small></span>
+    <span class="f">${esc(x.fmt)}</span><span class="n">${fmtChips(x.stack)}</span><span class="n">${esc(x.players)}</span><span class="n">${esc(x.dur)}</span><span class="n">${esc(x.min)} min</span></button>`;
+}
+function renderTplDetail() {
+  const t = readTemplates().find(x => x.id === tplSel) || builtinTemplate(tplSel);
+  if (!t) return;
+  const d = t.data, st = d.settings;
+  const text = t.builtin ? [t.spec.desc, st.regUntil ? T(`Inscriptions jusqu’au niveau ${st.regUntil}.`, `Registration until level ${st.regUntil}.`, `Inscripciones hasta el nivel ${st.regUntil}.`) : '',
+    st.antes ? T(`BB Ante dès le niveau ${st.anteFrom || 1}.`, `BB ante from level ${st.anteFrom || 1}.`, `BB ante desde el nivel ${st.anteFrom || 1}.`) : ''].filter(Boolean).join(' ') : tplSummary(d);
+  const link = (act, label) => `<button type="button" data-tpl="${act}">${esc(label)}</button>`;
+  $('#tplDetail').innerHTML = `<button type="button" class="tpl-back" data-tpl="back">← ${T('Modèles', 'Templates', 'Plantillas')}</button>
+    <h2>${esc(t.name)}</h2><p>${esc(text)}</p>
+    <button type="button" class="btn primary tpl-go" data-tpl="start">${T('Créer le tournoi', 'Create the tournament', 'Crear el torneo')}</button>
+    <div class="tpl-links">${t.builtin ? link('copy', T('Copier dans mes modèles', 'Copy to my templates', 'Copiar a mis plantillas'))
+      : link('rename', T('Renommer', 'Rename', 'Renombrar')) + link('del', T('Supprimer', 'Delete', 'Eliminar'))}${link('apply', T('Appliquer au tournoi ouvert', 'Apply to the open tournament', 'Aplicar al torneo abierto'))}</div>
+    ${structureTable(d)}`;
+}
 function renderTemplates() {
   renderTplPick();
-  renderBuiltinTemplates();
-  const tpls = readTemplates().sort((a, b) => b.updatedAt - a.updatedAt);
-  $('#tplCount').textContent = tpls.length;
-  $('#tplList').innerHTML = tpls.map(t => {
-    const lv = t.data.structure.filter(x => x.type === 'level').length, pz = t.data.structure.length - lv;
-    return `<div class="tpl ${t.id === S.templateId ? 'cur' : ''}" data-id="${t.id}">
-      <div class="tpl-top"><b>${esc(t.name)}</b>${t.id === S.templateId ? '<span class="tpl-badge">tournoi ouvert</span>' : ''}</div>
-      <div class="tpl-sum">${esc(tplSummary(t.data))}<br>Contient : format · ${lv} niveaux et ${pz} pause${pz > 1 ? 's' : ''} · ${t.data.payout.places} place${t.data.payout.places > 1 ? 's' : ''} payée${t.data.payout.places > 1 ? 's' : ''} · modifié ${fmtAgo(t.updatedAt)}</div>
-      <div class="tpl-actions">
-        <button class="btn primary small-btn" data-tpl="start">＋ Nouveau tournoi</button>
-        <button class="btn small-btn" data-tpl="apply" title="Remplace le format, les niveaux et le payout du tournoi ouvert (les joueurs restent)">Appliquer au tournoi ouvert</button>
-        <div class="spacer"></div>
-        <button class="ibtn" data-tpl="view" title="Voir la structure">≡</button>
-        <button class="ibtn" data-tpl="rename" title="Renommer">✎</button>
-        <button class="ibtn danger" data-tpl="del" title="Supprimer le modèle">✕</button>
-      </div></div>`;
-  }).join('') || `<div class="empty tpl-empty">Aucun modèle pour l'instant. Réglez un tournoi (Structure, Payout), puis cliquez sur <b>Enregistrer comme modèle</b> à côté de son nom.</div>`;
+  const itm = builtinList().map(b => ({ id: 'qq-' + b.key, name: b.name, spec: b }));
+  const mine = readTemplates().sort((a, b) => b.updatedAt - a.updatedAt);
+  if (![...itm, ...mine].some(t => t.id === tplSel)) { tplSel = itm[0].id; $('#tab-templates').classList.remove('open'); }
+  $('#tplBuiltin').innerHTML = itm.map(tplRow).join('');
+  $('#tplList').innerHTML = mine.map(tplRow).join('') || `<div class="empty tpl-empty">Aucun modèle pour l'instant. Réglez un tournoi (Structure, Payout), puis cliquez sur <b>Enregistrer comme modèle</b> à côté de son nom.</div>`;
+  renderTplDetail();
 }
 async function saveAsNewTemplate() {
   const name = await askText('Nom du modèle (ex. « Jeudi recave », « Freezeout rapide ») :', S.name.replace(/\s+—\s+\d{2}\/\d{2}\/\d{4}$/, ''));
@@ -2877,6 +2896,7 @@ function bindTemplateEvents() {
       { id: 'new', label: 'Enregistrer comme nouveau modèle', desc: 'Le modèle d\'origine reste inchangé' },
     ], c => { if (c === 'update') updateTemplate(linked); else saveAsNewTemplate(); });
   });
+  $('#tab-templates').addEventListener('keydown', e => { if (e.key === 'Escape') $('#tab-templates').classList.remove('open'); });
   $('#tab-templates').addEventListener('click', async e => {
     const pick = e.target.closest('[data-pick]');
     if (pick) {
@@ -2884,19 +2904,26 @@ function bindTemplateEvents() {
       creating = null; renderTemplates();
       return pick.dataset.pick === 'back' ? back() : undefined;
     }
+    const tab = $('#tab-templates'), row = e.target.closest('.tpl-row');
+    if (row) {
+      tplSel = row.dataset.id;
+      $$('.tpl-row').forEach(r => r.setAttribute('aria-pressed', r === row));
+      renderTplDetail(); tab.classList.add('open');
+      return $('.tpl-back').focus();   // caché sur ordinateur : sans effet
+    }
     const b = e.target.closest('[data-tpl]'); if (!b) return;
-    const id = b.closest('.tpl').dataset.id;
+    if (b.dataset.tpl === 'back') { tab.classList.remove('open'); return $('.tpl-row[aria-pressed="true"]').focus(); }
+    const id = tplSel;
     const list = readTemplates(), t = list.find(x => x.id === id) || builtinTemplate(id); if (!t) return;
     if (t.builtin && !['start', 'apply', 'copy', 'view'].includes(b.dataset.tpl)) return;   // un modèle ITM ne se renomme ni ne se supprime
     switch (b.dataset.tpl) {
       case 'copy': {
-        const now = Date.now(), c = { id: uid(), name: `${t.name} (${T('ma version', 'my version', 'mi versión')})`, createdAt: now, updatedAt: now, data: t.data };
-        writeTemplates([...list, c]); renderTemplates();
+        const now = Date.now(), c = { id: uid(), name: `${t.name} (${T('ma version', 'my version', 'mi versión')})`, createdAt: now, updatedAt: now, data: t.builtin ? { ...t.data, dur: t.spec.dur } : t.data };
+        writeTemplates([...list, c]); tplSel = c.id; renderTemplates();
         toast(T(`« ${t.name} » copié dans vos modèles : vous pouvez le modifier`, `“${t.name}” copied to your templates`, `«${t.name}» copiada a tus plantillas`));
         break;
       }
       case 'start': openCreateDialog(t); break;
-      case 'view': showTemplatePreview(t); break;
       case 'apply': applyTemplateHere(t); break;
       case 'rename': {
         const name = await askText('Nouveau nom du modèle :', t.name);
@@ -4818,7 +4845,7 @@ function showTab(name) {
   // Aller sur un onglet du tournoi depuis l'accueil « vide » : le tournoi par défaut devient un vrai tournoi
   if (ghost && !DISPLAY && !CLUB_TABS.includes(name)) { ghost = false; save(); }
   activeTab = name;
-  if (name !== 'templates') creating = null;
+  if (name !== 'templates') { creating = null; $('#tab-templates').classList.remove('open'); }
   document.body.classList.toggle('in-club', CLUB_TABS.includes(name));
   document.body.classList.toggle('on-board', name === 'tournoi');
   $$('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
@@ -4836,7 +4863,7 @@ function showTab(name) {
 }
 
 function bindEvents() {
-  $$('.tabs button').forEach(b => b.addEventListener('click', () => { if (b.dataset.tab === 'saison') seasonOpen = false; showTab(b.dataset.tab); }));
+  $$('.tabs button').forEach(b => b.addEventListener('click', () => { $('#tab-templates').classList.remove('open'); if (b.dataset.tab === 'saison') seasonOpen = false; showTab(b.dataset.tab); }));
 
   // Champs liés à l'état
   document.addEventListener('focusin', e => {

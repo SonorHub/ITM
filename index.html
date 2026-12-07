@@ -27,7 +27,7 @@ try {
 try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.documentElement.dataset.theme = 'emerald'; } catch (e) {}</script>
 <link rel="stylesheet" href="fonts/fonts.css">
 <!-- ?v= : numéro de version, à augmenter à chaque modification pour que les navigateurs rechargent les fichiers -->
-<link rel="stylesheet" href="styles.css?v=172">
+<link rel="stylesheet" href="styles.css?v=175">
 <meta http-equiv="Cache-Control" content="no-cache">
 </head>
 <body>
@@ -108,19 +108,16 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
 
   <!-- ============ CLUB : MODÈLES ============ -->
   <section id="tab-templates" class="tab">
-    <div class="lobby">
+    <div class="tpl-main">
       <div id="tplPick" class="tpl-pick" role="status" hidden></div>
-      <div class="lobby-head">
-        <div>
-          <p class="muted">Un modèle garde tout le réglage d'un tournoi (format, niveaux, tables, payout) sans les joueurs, pour le relancer en un clic.</p>
-        </div>
-      </div>
-      <h3 class="lobby-sub">Prêts à jouer <span class="qq-badge">ITM</span></h3>
-      <p class="muted tpl-intro">Des tournois tout prêts, conçus avec un directeur de tournoi. Les blindes s'adaptent à vos jetons. Copiez-en un (⧉) pour le modifier à votre goût.</p>
-      <div id="tplBuiltin" class="tpl-grid"></div>
-      <h3 class="lobby-sub">Mes modèles <span class="pill" id="tplCount"></span></h3>
-      <div id="tplList" class="tpl-list"></div>
+      <h2 data-en="Templates" data-es="Plantillas">Modèles</h2>
+      <p class="muted" data-en="Choose a format, then just register the players." data-es="Elija un formato, solo queda inscribir a los jugadores.">Choisissez un format, il ne reste qu'à inscrire les joueurs.</p>
+      <div class="tpl-line tpl-head"><span data-en="Ready to play" data-es="Listas para jugar">Prêts à jouer</span><span class="f" data-en="Format" data-es="Formato">Format</span><span class="n" data-en="Stack" data-es="Stack">Tapis</span><span class="n" data-en="Players" data-es="Jugadores">Joueurs</span><span class="n" data-en="Length" data-es="Duración">Durée</span><span class="n" data-en="Levels" data-es="Niveles">Niveaux</span></div>
+      <div id="tplBuiltin"></div>
+      <h3 class="tpl-head" data-en="My templates" data-es="Mis plantillas">Mes modèles</h3>
+      <div id="tplList"></div>
     </div>
+    <aside id="tplDetail" class="tpl-detail"></aside>
   </section>
 
   <!-- ============ CLUB : TOURNOIS ============ -->
@@ -745,7 +742,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
 <button class="tv-full" id="tvFull" title="Plein écran">⛶ Plein écran</button>
 <div class="fs-hint">Bougez la souris pour afficher le menu · Échap pour quitter le plein écran</div>
 <div id="toast" class="toast"></div>
-<script src="app.js?v=157"></script>
+<script src="app.js?v=160"></script>
 <script src="sync.js?v=16"></script>
 </body>
 </html>
