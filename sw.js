@@ -7,7 +7,7 @@
      les anciennes versions restées en cache.
    Les tournois ne passent jamais par ici : ils restent dans le stockage du navigateur (localStorage). */
 const CACHE = 'itm-v1';
-const CORE = ['./', 'index.html', 'manifest.webmanifest', 'logo.svg', 'logo-emerald.svg', 'itm.svg', 'fonts/fonts.css', 'mentions.html', 'fonts/OFL.txt', 'icons/icon-192.png', 'icons/apple-touch-icon.png',
+const CORE = ['./', 'index.html', 'manifest.webmanifest', 'logo.svg', 'logo-emerald.svg', 'itm.svg?v=2', 'fonts/fonts.css', 'mentions.html', 'fonts/OFL.txt', 'icons/icon-192.png', 'icons/apple-touch-icon.png',
   'aide/index.html', 'aide/structure.webp?v=1', 'aide/joueurs.webp?v=1', 'aide/horloge.webp?v=2'];
 
 /* Garde une réponse et efface les autres versions du même fichier (même adresse, « ?v= » différent) */

@@ -1514,14 +1514,14 @@ function undo() {
   if (!e) return toast('Rien à annuler');
   redoStack.push({ label: e.label, kind: e.kind, snap: JSON.stringify(S), at: Date.now() });
   restoreFrom(e); updateUndoUI();
-  toast(`↶ Annulé : ${e.label}`);
+  toast(`Annulé : ${e.label}`);
 }
 function redo() {
   const e = redoStack.pop();
   if (!e) return toast('Rien à rétablir');
   undoStack.push({ label: e.label, kind: e.kind, snap: JSON.stringify(S), at: Date.now() });
   restoreFrom(e); updateUndoUI();
-  toast(`↷ Rétabli : ${e.label}`);
+  toast(`Rétabli : ${e.label}`);
 }
 function updateUndoUI() {
   const u = $('#btnUndo'), r = $('#btnRedo');
@@ -1887,7 +1887,7 @@ function renderEndScreen() {
   const arrow = m => m === 'new' ? `<span class="es-mv new">${T('nouveau', 'new', 'nuevo')}</span>` : m > 0 ? `<span class="es-mv up">▲${m}</span>` : m < 0 ? `<span class="es-mv down">▼${-m}</span>` : '<span class="es-mv">=</span>';
   const k = r.rank, wLine = k && k.winner ? winnerLine(k) : '';
   const html = `<div class="es-box">
-    <img src="itm.svg" alt="ITM" class="es-logo">
+    <img src="itm.svg?v=2" alt="ITM" class="es-logo">
     <div class="es-kicker">${T('Tournoi terminé', 'Tournament over', 'Torneo terminado')} · ${esc(S.name)}</div>
     <div class="es-head">
       <div class="es-winner">${nm(r.winner)}</div>
@@ -1951,7 +1951,7 @@ function splitName(n) {
 }
 /* Copie d'itm.svg dans le code : un logo chargé depuis un fichier (appli ouverte en file://) interdirait d'exporter l'image de partage.
    Si le logo change, changer aussi cette copie. */
-const SHARE_LOGO_SVG = '<svg width="292" height="112" xmlns="http://www.w3.org/2000/svg" viewBox="20 10 292 112"><defs><linearGradient id="gold" gradientUnits="userSpaceOnUse" x1="0" y1="20" x2="0" y2="108"><stop offset="0" stop-color="#ffe7a0"/><stop offset=".2" stop-color="#f3c24c"/><stop offset=".48" stop-color="#c8891d"/><stop offset=".7" stop-color="#8c5510"/><stop offset=".88" stop-color="#d49a33"/><stop offset="1" stop-color="#f4cf73"/></linearGradient><filter id="relief" x="-10%" y="-20%" width="120%" height="150%"><feGaussianBlur in="SourceAlpha" stdDeviation="1.6" result="b"/><feSpecularLighting in="b" surfaceScale="2.6" specularConstant=".6" specularExponent="34" lighting-color="#fff6d8" result="s"><feDistantLight azimuth="235" elevation="48"/></feSpecularLighting><feComposite in="s" in2="SourceAlpha" operator="in" result="s2"/><feTurbulence type="fractalNoise" baseFrequency=".015 .9" numOctaves="2" seed="7" result="n"/><feColorMatrix in="n" values="0 0 0 0 .35  0 0 0 0 .22  0 0 0 0 .05  0 0 0 .18 0" result="n2"/><feComposite in="n2" in2="SourceAlpha" operator="in" result="n3"/><feComposite in="SourceGraphic" in2="s2" operator="arithmetic" k2="1" k3=".75" result="lit"/><feMerge><feMergeNode in="lit"/><feMergeNode in="n3"/></feMerge><feDropShadow dx="0" dy="3.5" stdDeviation="3" flood-color="#100004" flood-opacity=".75"/></filter></defs><g filter="url(#relief)"><g transform="translate(24 0) skewX(-12)" fill="url(#gold)"><g fill="none" stroke="url(#gold)" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"><path d="M42 33 V95"/><path d="M116 33 V95"/><path d="M80 33 H184 V95"/><path d="M184 33 L226 62 L268 33 V95"/></g><path d="M226 66 C234 78 250 82 248 93 C246 103 234 104 230 97 L235 107 H217 L222 97 C218 104 206 103 204 93 C202 82 218 78 226 66 Z"/></g></g></svg>';
+const SHARE_LOGO_SVG = '<svg width="292" height="112" xmlns="http://www.w3.org/2000/svg" viewBox="20 10 292 112"><mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="340" height="140"><path fill="#fff" d="M0 0H340V140H0z"/><path stroke="#000" stroke-width="11" stroke-linejoin="round" d="M226 66 C234 78 250 82 248 93 C246 103 234 104 230 97 L235 107 H217 L222 97 C218 104 206 103 204 93 C202 82 218 78 226 66 Z"/></mask><g transform="translate(24 0) skewX(-12)" fill="#cda862"><g mask="url(#m)" fill="none" stroke="#cda862" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"><path d="M42 33 V95"/><path d="M116 33 V95"/><path d="M80 33 H184 V95"/><path d="M184 33 L226 62 L268 33 V95"/></g><path d="M226 66 C234 78 250 82 248 93 C246 103 234 104 230 97 L235 107 H217 L222 97 C218 104 206 103 204 93 C202 82 218 78 226 66 Z"/></g></svg>';
 let shareLogo = null;
 function loadShareLogo() {
   if (!shareLogo) { shareLogo = new Image(); shareLogo.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(SHARE_LOGO_SVG); }
@@ -1979,7 +1979,7 @@ function drawShareImage(r, withLogo = true) {
   const H = Math.min(1440, 750 + lift + (extra.length + r.stats.length) * 42 + (rows.length ? 22 + (k ? 58 : 20) + rows.length * 42 + 30 : 0) + 45);
   const W = 1080, c = document.createElement('canvas'); c.width = W; c.height = H;
   const x = c.getContext('2d'), css = getComputedStyle(document.documentElement), v = n => css.getPropertyValue(n).trim();
-  const gold = v('--accent-2'), money = v('--good'), title = v('--title'), num = v('--num'), ui = v('--ui');
+  const gold = v('--accent-2'), money = v('--good'), num = v('--num'), ui = v('--ui');
   // Texte réduit jusqu'à tenir dans la largeur donnée
   const text = (t, px, y, size, font, color, max = 960, weight = 700, align = 'center') => {
     do x.font = `${weight} ${size}px ${font}`; while (x.measureText(t).width > max && --size > 12);
@@ -1988,12 +1988,12 @@ function drawShareImage(r, withLogo = true) {
   const bg = x.createRadialGradient(W / 2, 380, 40, W / 2, 500, 950);
   bg.addColorStop(0, v('--felt-hi')); bg.addColorStop(.45, v('--felt')); bg.addColorStop(1, v('--felt-2'));
   x.fillStyle = bg; x.fillRect(0, 0, W, H);
-  x.strokeStyle = 'rgba(246,215,126,.5)'; x.lineWidth = 2; x.strokeRect(22, 22, W - 44, H - 44);
+  x.strokeStyle = 'rgba(224,189,122,.5)'; x.lineWidth = 2; x.strokeRect(22, 22, W - 44, H - 44);
   const logo = loadShareLogo();
   if (withLogo && logo.complete && logo.naturalWidth) x.drawImage(logo, W / 2 - 130, 45, 260, 100);
-  else text('ITM', W / 2, 125, 90, title, gold);
-  text(S.name.toUpperCase(), W / 2, 195, 32, title, gold);
-  text(shortName(r.winner), W / 2, 295, 92, title, gold);
+  else text('ITM', W / 2, 125, 90, ui, gold);
+  text(S.name, W / 2, 195, 32, ui, gold);
+  text(shortName(r.winner), W / 2, 295, 92, ui, gold);
   text(T('remporte le tournoi', 'wins the tournament', 'gana el torneo') + (S.deal && S.deal.ended ? ' · deal' : ''), W / 2, 348, 32, ui, '#fff');
   const wr = r.rank && r.rank.winner;
   if (wr) text(winnerLine(r.rank), W / 2, 392, 27, ui, money);
@@ -2006,7 +2006,7 @@ function drawShareImage(r, withLogo = true) {
     x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 24; x.shadowOffsetY = 8;
     x.fillStyle = shade(y, base, c1, c2); box(cx - 150, y, 300, h, [14, 14, 0, 0]); x.fill();
     x.shadowColor = 'transparent';
-    text(String(p.place), cx, y + h / 2 + 22, 62, num, '#1c1503', 280, 800);
+    text(String(p.place), cx, y + h / 2 + 22, 62, num, v('--on-accent'), 280, 800);
     if (p.gain) text(p.gain, cx, y - 16, 30, num, money, 310);
     pod[i].forEach((line, n) => text(line, cx, y - (p.gain ? 58 : 18) - (pod[i].length - 1 - n) * 42, 36, ui, '#fff', 310, 800));
   });
@@ -2016,8 +2016,8 @@ function drawShareImage(r, withLogo = true) {
   if (!rows.length) return c;
   y += 22;
   // Cadre du classement, comme sur l'écran de fin
-  box(60, y - 42, W - 120, H - y - 6, 20); x.fillStyle = 'rgba(0,0,0,.28)'; x.fill(); x.strokeStyle = 'rgba(246,215,126,.35)'; x.stroke();
-  if (k) { text(`${T('Classement', 'Standings', 'Clasificación')} · ${k.name}`, W / 2, y + 8, 32, title, gold, 900); y += 58; } else y += 20;
+  box(60, y - 42, W - 120, H - y - 6, 20); x.fillStyle = 'rgba(0,0,0,.28)'; x.fill(); x.strokeStyle = 'rgba(224,189,122,.35)'; x.stroke();
+  if (k) { text(`${T('Classement', 'Standings', 'Clasificación')} · ${k.name}`, W / 2, y + 8, 32, ui, gold, 900); y += 58; } else y += 20;
   const step = Math.min(42, (H - 68 - y) / rows.length);
   rows.forEach(([a, b, d, e, m]) => {
     const size = Math.min(29, step * .74);
@@ -2903,7 +2903,7 @@ function renderHome() {
   renderHomeClub(all);
   if (!all.length && !clubMode) {
     el.innerHTML = `<div class="home-welcome">
-      <img src="itm.svg" alt="ITM" class="home-logo">
+      <img src="itm.svg?v=2" alt="ITM" class="home-logo">
       <div class="home-welcome-txt">
         <h2>${T('Bienvenue sur ITM', 'Welcome to ITM', 'Bienvenido a ITM')}</h2>
         <p class="home-tag">Instant Tournament Manager</p>
@@ -2912,7 +2912,7 @@ function renderHome() {
           <button class="club-opt" data-club="money"><b>${T('Club avec argent', 'Cash club', 'Club con dinero')}</b><span>${T('Buy-in, prizepool et répartition des gains : parties entre amis, clubs.', 'Buy-in, prize pool and payouts: home games, clubs.', 'Buy-in, bote y reparto de premios: partidas entre amigos, clubes.')}</span></button>
           <button class="club-opt" data-club="free"><b>${T('Club à lots', 'Prize club', 'Club de premios')}</b><span>${T('Tournois gratuits (freerolls) avec des lots : bars, associations, ligues.', 'Free tournaments (freerolls) with prizes: bars, associations, leagues.', 'Torneos gratuitos (freerolls) con premios: bares, asociaciones, ligas.')}</span></button>
         </div>
-        <p class="help">${T('Vous pourrez changer plus tard dans ⚙ Réglages.', 'You can change this later in ⚙ Settings.', 'Podrás cambiarlo más tarde en ⚙ Ajustes.')}</p>
+        <p class="help">${T('Vous pourrez changer plus tard dans les Réglages, en haut.', 'You can change this later in Settings, at the top.', 'Podrás cambiarlo más tarde en Ajustes, arriba.')}</p>
         ${accountLink()}
       </div></div>`;
     return;
@@ -2926,7 +2926,7 @@ function renderHome() {
   }
   if (!all.length) {
     el.innerHTML = `<div class="home-welcome">
-      <img src="itm.svg" alt="ITM" class="home-logo">
+      <img src="itm.svg?v=2" alt="ITM" class="home-logo">
       <div class="home-welcome-txt">
         <h2>${T('Bienvenue sur ITM', 'Welcome to ITM', 'Bienvenido a ITM')}</h2>
         <p class="home-tag">Instant Tournament Manager</p>
@@ -4677,7 +4677,7 @@ function applyFormat() {
   document.body.classList.toggle('freeroll', isFreeroll());
   document.body.classList.toggle('free-club', freeClub());
   const pt = document.querySelector('[data-tab="payouts"]');
-  if (pt) pt.innerHTML = freeClub() ? `<span class="ico">♦</span>${T('Lots', 'Prizes', 'Premios')}` : '<span class="ico">♦</span>Payout';
+  if (pt) pt.lastElementChild.textContent = freeClub() ? T('Lots', 'Prizes', 'Premios') : 'Payout';
 }
 function refreshData() {
   applyFormat();

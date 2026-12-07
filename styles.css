@@ -1,47 +1,49 @@
 /* =========================================================
    ITM (Instant Tournament Manager) — identité « Table de poker »
-   Thème par défaut : Pourpre & or. Thème alternatif : Émeraude & or.
+   Thème par défaut : noir, bordeaux et or éteint. Thème alternatif : Émeraude & or.
    ========================================================= */
 :root {
-  /* ---- Bordeaux (par défaut) : fond neutre presque noir, cartes bordeaux foncé ---- */
-  --bg: #0f0e10;
-  --bg-deep: #0b0a0c;
-  --top-glow: #1a181b;
-  --board-glow: #321019;
-  --panel: #1c0b10;
-  --panel-end: #160910;
-  --panel-2: #27111a;
-  --line: #2e2026;
-  --line-2: #432f38;
-  --text: #f5f1ec;
-  --text-2: #d9d3cc;
-  --muted: #a59e98;
-  --overlay: rgba(15, 14, 16, .92);
-  --good: #f3dfa2;            /* montants : or clair */
-  --good-soft: rgba(243, 223, 162, .12);
-  --felt: #611c2c;
-  --felt-2: #330a14;
-  --felt-hi: #7a2637;
+  /* ---- Par défaut : fond noir uni. Le bordeaux est réservé à la table, à la barre du haut et à la ligne choisie ---- */
+  --bg: #0d0c0c;
+  --bg-deep: #090808;
+  --board-glow: #171413;
+  --bar: #2e0a14;             /* barre du haut */
+  --bar-hi: #4a1321;          /* survol */
+  --sel: #260b13;             /* ligne choisie */
+  --panel: #151313;
+  --panel-2: #1f1c1b;
+  --line: #2c2927;
+  --line-2: #443d38;
+  --text: #f3eee5;
+  --text-2: #d8d0c6;
+  --muted: #a8a199;
+  --overlay: rgba(13, 12, 12, .92);
+  --good: #ecd9b0;            /* montants : or clair */
+  --good-soft: rgba(236, 217, 176, .12);
+  --felt: #501623;
+  --felt-2: #370c17;
+  --felt-hi: #661e2f;
 
   /* ---- Communs ---- */
-  --accent: #e9b949;
-  --accent-2: #f6d77e;
-  --accent-soft: rgba(233, 185, 73, .13);
+  --accent: #cda862;          /* or éteint, toujours à plat */
+  --accent-2: #e0bd7a;
+  --accent-soft: rgba(205, 168, 98, .13);
+  --on-accent: #17120a;       /* texte posé sur l'or */
   --bad: #ff6b6b;
   --red-suit: #e0475a;
   --wood: #6b4226;
   --wood-2: #3a2213;
-  --title: 'Cinzel', Georgia, 'Times New Roman', serif;
   --num: 'Sora', 'Segoe UI', system-ui, sans-serif;
   --ui: 'Manrope', 'Segoe UI', system-ui, sans-serif;
 }
 :root[data-theme="emerald"] {
   --bg: #06110d;
   --bg-deep: #071410;
-  --top-glow: #0b1d16;
   --board-glow: #0f2a1f;
+  --bar: #0b2a1d;
+  --bar-hi: #16422f;
+  --sel: #0d2a1e;
   --panel: #0a1913;
-  --panel-end: #08150f;
   --panel-2: #10241b;
   --line: #163126;
   --line-2: #22453a;
@@ -60,45 +62,52 @@
 
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
-body { background: var(--bg); color: var(--text); font-family: var(--ui); font-size: 14px; }
+body { background: var(--bg); color: var(--text); font-family: var(--ui); font-size: 14px; font-variant-numeric: tabular-nums; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 button, input, select { font: inherit; color: inherit; }
 h2, h3 { margin: 0; }
 [hidden] { display: none !important; }
 
 /* ---------- En-tête ---------- */
-.topbar { height: 62px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; padding: 0 18px; border-bottom: 1px solid var(--line); background: linear-gradient(180deg, var(--top-glow), var(--bg)); }
+.topbar { height: 62px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 36px; padding: 0 24px; background: var(--bar); }
 .top-left { display: flex; align-items: center; }
 .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); }
-.brand-logo { height: 36px; width: auto; display: block; }
-.top-actions { justify-self: end; display: flex; gap: 8px; }
-.top-actions .btn { padding: 7px 12px; }
+.brand-logo { height: 33px; width: auto; display: block; }
+.ic { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; display: block; }
+.top-actions { justify-self: end; display: flex; align-items: center; gap: 4px; }
+.top-actions .btn { padding: 7px 14px; }
+.top-actions .icon-btn { display: inline-grid; place-items: center; }
+.top-actions .icon-btn, .top-left .back-club { border-color: transparent; color: var(--text-2); }
+.top-actions .icon-btn svg { width: 20px; height: 20px; stroke-width: 1.7; }
+.top-actions #btnNew { margin-left: 8px; background: none; border-color: color-mix(in srgb, var(--text) 35%, transparent); font-weight: 600; }
+.top-actions #btnNew:hover { background: var(--bar-hi); }
 
-.tabs { display: flex; gap: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 4px; }
-.tabs button { background: none; border: 0; border-radius: 999px; padding: 8px 16px; color: var(--muted); cursor: pointer; font-weight: 600; display: flex; align-items: center; gap: 7px; white-space: nowrap; transition: background .15s, color .15s; }
-.tabs button .ico { font-size: 15px; color: var(--accent); opacity: .7; }
+.tabs { display: flex; gap: 30px; align-self: stretch; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tabs button { background: none; border: 0; border-block: 2px solid transparent; padding: 0; color: var(--text-2); cursor: pointer; font-size: 15px; font-weight: 600; white-space: nowrap; transition: color .15s; }
+.tabs .ic { display: none; }   /* icônes : seulement dans le menu du bas, sur téléphone */
 .tabs button:hover { color: var(--text); }
-.tabs button.active { background: linear-gradient(180deg, var(--accent-2), var(--accent)); color: #1c1503; }
-.tabs button.active .ico { color: #1c1503; opacity: 1; }
+.tabs button.active { color: var(--text); border-bottom-color: var(--accent); }
+.tabs button:focus-visible { outline-offset: -2px; }
 
 .subbar { display: flex; justify-content: center; padding: 8px 18px 0; }
-.tname { background: transparent; border: 1px solid transparent; border-radius: 8px; text-align: center; font-family: var(--title); font-size: 18px; font-weight: 600; letter-spacing: 1px; padding: 4px 12px; width: min(520px, 90vw); color: var(--accent-2); }
+.tname { background: transparent; border: 1px solid transparent; border-radius: 8px; text-align: center; font-size: 18px; font-weight: 600; padding: 4px 12px; width: min(520px, 90vw); color: var(--accent-2); }
 .tname:hover, .tname:focus { border-color: var(--line-2); outline: none; background: var(--panel); }
 /* Deux niveaux : « Club » (accueil, tournois, joueurs, saisons, modèles) et « Tournoi » (horloge, structure…) */
 body.in-club .t-tabs, body.in-club .subbar, body.in-club .t-only, body.in-club #btnBackClub { display: none !important; }
 body:not(.in-club) .club-tabs, body:not(.in-club) .club-only { display: none !important; }
 .top-left { gap: 12px; }
-.back-club { font-weight: 700; color: var(--accent-2); border-color: var(--line-2); white-space: nowrap; }
-.back-club:hover { border-color: var(--accent); }
+.back-club { font-weight: 600; white-space: nowrap; }
 body.on-board .subbar { display: none; }
 
 .tab { display: none; }
 .tab.active { display: block; }
 
 /* ---------- Boutons & formulaires ---------- */
-.btn { background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 8px; padding: 8px 14px; cursor: pointer; white-space: nowrap; transition: background .15s, border-color .15s; }
-.btn:hover { border-color: var(--accent); }
-.btn.primary { background: linear-gradient(180deg, var(--accent-2), var(--accent)); border-color: var(--accent); color: #1c1503; font-weight: 800; }
-.btn.primary:hover { filter: brightness(1.07); }
+.btn { background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 6px; padding: 8px 14px; cursor: pointer; white-space: nowrap; transition: background .15s, border-color .15s; }
+.btn:hover { background: var(--bar-hi); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 700; }
+.btn.primary:hover { background: #dab976; }
 .btn.ghost { background: transparent; }
 .btn.wide { width: 100%; margin-top: 14px; }
 .btn.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-2); }
@@ -112,16 +121,16 @@ input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); }
 
 .split { display: grid; grid-template-columns: 340px 1fr; min-height: calc(100vh - 110px); }
 .side { border-right: 1px solid var(--line); padding: 22px 20px; }
-.side h2 { font-family: var(--title); font-size: 22px; font-weight: 700; letter-spacing: 1px; }
+.side h2 { font-size: 22px; font-weight: 700; }
 .side h2 small { display: block; font-family: var(--ui); font-size: 12px; color: var(--muted); letter-spacing: 0; font-weight: 500; margin-top: 2px; }
-.side h3 { font-family: var(--title); font-size: 14px; letter-spacing: 1.5px; color: var(--accent-2); margin: 24px 0 10px; font-weight: 700; }
+.side h3 { font-size: 14px; color: var(--accent-2); margin: 24px 0 10px; font-weight: 700; }
 .form { display: grid; gap: 9px; margin-top: 16px; }
 .form label { display: grid; grid-template-columns: 1fr 130px; align-items: center; gap: 12px; color: var(--text-2); }
 .help { color: var(--muted); font-size: 12px; line-height: 1.5; margin: 12px 0 0; }
 .main-col { padding: 18px 22px; min-width: 0; }
 .toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
 .toolbar .spacer { flex: 1; }
-.toolbar h3.inline { font-family: var(--title); font-size: 16px; letter-spacing: 1.5px; color: var(--accent-2); }
+.toolbar h3.inline { font-size: 16px; color: var(--accent-2); }
 .section-gap { margin-top: 32px; padding-top: 20px; border-top: 1px solid var(--line); }
 .muted { color: var(--muted); }
 .inline-label { display: flex; align-items: center; gap: 8px; color: var(--text-2); }
@@ -129,9 +138,9 @@ input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); }
 .pill { display: inline-block; background: var(--panel-2); color: var(--muted); border-radius: 99px; padding: 1px 8px; font-size: 11px; letter-spacing: 0; margin-left: 4px; font-family: var(--ui); }
 
 /* ---------- Tableaux ---------- */
-.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
 table.grid { width: 100%; border-collapse: collapse; }
-.grid th { text-align: left; font-weight: 700; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 1.2px; padding: 10px 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.grid th { text-align: left; font-weight: 700; color: var(--muted); font-size: 12px; padding: 10px 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
 .grid td { padding: 6px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 .grid tbody tr:hover { background: rgba(255,255,255,.02); }
 .grid .right { text-align: right; }
@@ -139,7 +148,7 @@ table.grid { width: 100%; border-collapse: collapse; }
 .grid .num { color: var(--accent); font-family: var(--num); font-weight: 600; font-size: 15px; width: 50px; }
 .grid .start { color: var(--muted); font-variant-numeric: tabular-nums; }
 .struct-table.no-ante .col-ante { display: none; }
-.struct-table tr.current { background: var(--accent-soft) !important; box-shadow: inset 3px 0 0 var(--accent); }
+.struct-table tr.current { background: var(--sel) !important; box-shadow: inset 3px 0 0 var(--accent); }
 .struct-table tr.pause-row td { background: rgba(255,255,255,.025); }
 .pause-label { font-style: italic; color: var(--accent-2); }
 .acts { text-align: right; white-space: nowrap; }
@@ -161,7 +170,6 @@ table.grid { width: 100%; border-collapse: collapse; }
   padding: 12px 18px 16px;
   height: calc(100vh - 62px);
   min-height: 640px;
-  background: radial-gradient(ellipse 70% 60% at 50% 55%, var(--board-glow) 0%, var(--bg) 70%);
 }
 /* Plein écran : la page entière passe en plein écran ; sur l'Horloge, le menu se cache
    et réapparaît quand on bouge la souris (ou qu'on touche l'écran) */
@@ -185,10 +193,10 @@ body.fs.on-board.fs-hint-on .fs-hint { opacity: 1; }
 .plate-logo { display: none; }
 body.fs.on-board .plate-logo { display: block; }
 .plate-logo { height: 46px; width: auto; }
-.plate-name { font-family: var(--title); font-weight: 700; font-size: clamp(18px, 1.8vw, 30px); letter-spacing: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.plate-name { font-weight: 700; font-size: clamp(18px, 1.8vw, 30px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .b-times { display: flex; gap: 10px; }
-.time-tag { background: var(--panel); border: 1px solid var(--line-2); border-radius: 10px; padding: 6px 14px; text-align: right; }
-.time-tag span { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: 1.5px; color: var(--muted); font-weight: 700; }
+.time-tag { background: var(--panel); border: 1px solid var(--line-2); border-radius: 8px; padding: 6px 14px; text-align: right; }
+.time-tag span { display: block; font-size: 12px; color: var(--muted); font-weight: 700; }
 .time-tag b { font-family: var(--num); font-weight: 500; font-size: clamp(16px, 1.4vw, 24px); color: var(--accent-2); font-variant-numeric: tabular-nums; }
 
 /* La table */
@@ -209,29 +217,29 @@ body.fs.on-board .plate-logo { display: block; }
   position: relative; width: 100%; height: 100%; border-radius: 999px; overflow: hidden;
   background:
     radial-gradient(ellipse at 50% 42%, var(--felt-hi) 0%, var(--felt) 38%, var(--felt-2) 100%);
-  box-shadow: inset 0 0 0 2px rgba(246, 215, 126, .55), inset 0 0 0 7px rgba(0,0,0,.18), inset 0 0 60px rgba(0,0,0,.55);
+  box-shadow: inset 0 0 0 2px rgba(224, 189, 122, .55), inset 0 0 0 7px rgba(0,0,0,.18), inset 0 0 60px rgba(0,0,0,.55);
   display: grid; place-items: center;
 }
 .felt-main::after { /* liseré doré intérieur */
-  content: ''; position: absolute; inset: 7%; border-radius: 999px; border: 1.5px dashed rgba(246, 215, 126, .22); pointer-events: none;
+  content: ''; position: absolute; inset: 7%; border-radius: 999px; border: 1.5px dashed rgba(224, 189, 122, .22); pointer-events: none;
 }
 .felt-watermark { position: absolute; width: 46%; left: 27%; top: 50%; transform: translateY(-50%); opacity: .055; pointer-events: none; filter: grayscale(.3); }
 .felt-content { position: relative; z-index: 1; text-align: center; display: flex; flex-direction: column; align-items: center; width: 74%; }
-.level-label { font-family: var(--title); font-weight: 700; letter-spacing: .35em; text-transform: uppercase; color: var(--accent-2); font-size: max(13px, 2.3cqw); text-shadow: 0 2px 6px rgba(0,0,0,.4); }
+.level-label { font-weight: 700; color: var(--accent-2); font-size: max(13px, 2.3cqw); text-shadow: 0 2px 6px rgba(0,0,0,.4); }
 .clock { font-family: var(--num); font-weight: 600; color: #fff; font-size: 17cqw; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -.02em; margin: .6cqw 0 1.4cqw; text-shadow: 0 6px 24px rgba(0,0,0,.45); }
 .clock.warn { color: #ffd0d0; animation: pulse 1s infinite; }
 .rail.paused .clock { opacity: .6; }
 .rail.on-break .clock { color: var(--good); }
 @keyframes pulse { 50% { opacity: .5; } }
 .progress { width: 72%; height: max(5px, .7cqw); background: rgba(0,0,0,.3); border-radius: 99px; cursor: pointer; overflow: hidden; }
-.progress div { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--accent-2)); border-radius: 99px; transition: width .25s linear; }
+.progress div { height: 100%; width: 0; background: var(--accent); border-radius: 99px; transition: width .25s linear; }
 
 /* Les blindes, posées comme le pot */
 .pot { margin-top: 2.2cqw; display: flex; flex-direction: column; align-items: center; }
 .pot-val { display: flex; align-items: baseline; gap: 1.4cqw; font-family: var(--num); font-weight: 700; font-size: 7.4cqw; line-height: 1; color: var(--accent-2); text-shadow: 0 4px 14px rgba(0,0,0,.45); }
 .pot-val .slash { color: rgba(255,255,255,.4); font-weight: 300; }
 .pot.is-break .slash, .pot.is-break #curBB { display: none; }
-.pot.is-break .pot-val { color: var(--good); letter-spacing: .2em; font-family: var(--title); font-size: 5.5cqw; }
+.pot.is-break .pot-val { color: var(--good); font-size: 5.5cqw; }
 .ante { font-family: var(--num); font-size: max(13px, 1.8cqw); color: #fff; opacity: .85; margin-top: .6cqw; }
 .ante:empty { display: none; }
 .next { margin-top: 1.6cqw; color: rgba(255,255,255,.75); font-size: max(13px, 2.2cqw); }
@@ -240,9 +248,9 @@ body.fs.on-board .plate-logo { display: block; }
 .pot.is-break .ante { font-family: var(--ui); font-weight: 600; color: var(--accent-2); opacity: 1; }
 /* Fin des recaves (sur le tapis) */
 .rebuy-tag { display: inline-block; margin-top: 1cqw; padding: .35cqw 1.2cqw; border-radius: 99px; font-size: max(11px, 1.25cqw); font-weight: 700;
-  letter-spacing: .5px; color: rgba(255,255,255,.75); border: 1px solid rgba(255,255,255,.22); }
+  color: rgba(255,255,255,.75); border: 1px solid rgba(255,255,255,.22); }
 .rebuy-tag:empty { display: none; }
-.rebuy-tag.last { color: #1a0a0f; background: var(--accent-2); border-color: var(--accent-2); animation: rebuyPulse 1.6s ease-in-out infinite; }
+.rebuy-tag.last { color: var(--on-accent); background: var(--accent-2); border-color: var(--accent-2); animation: rebuyPulse 1.6s ease-in-out infinite; }
 .rebuy-tag.closed { opacity: .6; }
 @keyframes rebuyPulse { 50% { opacity: .65; } }
 .ibtn.dim { opacity: .35; }
@@ -272,8 +280,8 @@ body.fs.on-board .plate-logo { display: block; }
 .struct-table .pause-note::placeholder { color: var(--accent-2); opacity: .55; }
 
 /* Joueurs assis autour de la table (table unique) */
-.b-seat { position: absolute; transform: translate(-50%, -50%); display: flex; align-items: center; gap: .5cqw; background: var(--overlay); border: 1px solid rgba(246, 215, 126, .45); border-radius: 99px; padding: .3cqw .9cqw .3cqw .3cqw; font-size: max(11px, 1.35cqw); font-weight: 700; white-space: nowrap; max-width: 15cqw; box-shadow: 0 4px 12px rgba(0,0,0,.5); z-index: 2; }
-.b-seat b { flex: none; width: max(18px, 2.2cqw); height: max(18px, 2.2cqw); border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #1c1503; font-family: var(--num); font-size: max(10px, 1.2cqw); }
+.b-seat { position: absolute; transform: translate(-50%, -50%); display: flex; align-items: center; gap: .5cqw; background: var(--overlay); border: 1px solid rgba(224, 189, 122, .45); border-radius: 99px; padding: .3cqw .9cqw .3cqw .3cqw; font-size: max(11px, 1.35cqw); font-weight: 700; white-space: nowrap; max-width: 15cqw; box-shadow: 0 4px 12px rgba(0,0,0,.5); z-index: 2; }
+.b-seat b { flex: none; width: max(18px, 2.2cqw); height: max(18px, 2.2cqw); border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); font-family: var(--num); font-size: max(10px, 1.2cqw); }
 .b-seat span { overflow: hidden; text-overflow: ellipsis; }
 
 /* Commandes : le bouton lecture est un « bouton dealer » */
@@ -290,14 +298,14 @@ body.fs.on-board .plate-logo { display: block; }
 /* Infos de gauche (joueurs, tapis moyen, prizepool) : mêmes étiquettes que les temps à droite, sur toute la largeur */
 .stat-tags { display: flex; flex-wrap: wrap; gap: 8px; }
 .stat-tags .time-tag { flex: 1 1 auto; min-width: auto; text-align: left; padding: 6px 9px; }   /* jamais plus étroite que son chiffre : sinon elle passe à la ligne */
-.stat-tags .time-tag span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: .6px; }
+.stat-tags .time-tag span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stat-tags .time-tag b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stat-tags .time-tag small { display: block; font-size: 11px; color: var(--muted); }
 .stat-tags .time-tag small:empty { display: none; }
 
 /* Panneaux façon carte à jouer */
-.card-panel { position: relative; background: linear-gradient(180deg, var(--panel), var(--panel-end)); border: 1px solid var(--line-2); border-radius: 16px; padding: 14px 16px; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-.card-panel h3 { text-align: center; font-family: var(--title); font-size: 15px; font-weight: 700; letter-spacing: 3px; text-transform: uppercase; color: var(--accent-2); margin-bottom: 10px; }
+.card-panel { position: relative; background: var(--panel); border: 1px solid var(--line-2); border-radius: 8px; padding: 14px 16px; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.card-panel h3 { text-align: center; font-size: 15px; font-weight: 700; color: var(--accent-2); margin-bottom: 10px; }
 .card-panel.grow { flex: 1; }
 .card-panel.half { flex: 1 1 0; }
 .scroll { overflow-y: auto; flex: 1; min-height: 0; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
@@ -305,24 +313,24 @@ body.fs.on-board .plate-logo { display: block; }
 /* Gains */
 .pay-row { display: grid; grid-template-columns: 44px 1fr auto; align-items: center; padding: 6px 8px; border-radius: 8px; font-size: clamp(14px, 1.1vw, 19px); }
 .pay-row:nth-child(odd) { background: rgba(255,255,255,.02); }
-.pay-row .p { font-family: var(--title); font-weight: 700; color: var(--accent); }
+.pay-row .p { font-weight: 700; color: var(--accent); }
 .pay-row .a { font-family: var(--num); font-weight: 600; }
 .pay-row .w { color: var(--muted); font-size: .8em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pay-row.taken { opacity: .45; }
-.bubble { text-align: center; font-family: var(--title); font-weight: 700; font-size: 20px; letter-spacing: 3px; padding: 6px; border-radius: 10px; margin-bottom: 8px; }
+.bubble { text-align: center; font-weight: 700; font-size: 20px; padding: 6px; border-radius: 8px; margin-bottom: 8px; }
 .bubble.hot { background: rgba(255, 107, 107, .15); color: var(--bad); animation: pulse 1.4s infinite; }
 .bubble.itm { background: var(--good-soft); color: var(--good); }
 .bubble.cold { color: var(--muted); font-family: var(--ui); font-weight: 500; font-size: 12px; letter-spacing: 0; }
 
 /* Classement */
-.rank-sub { font-size: 11px; color: var(--muted); letter-spacing: 1.5px; text-transform: uppercase; font-weight: 800; margin: 2px 0 6px; }
+.rank-sub { font-size: 12px; color: var(--muted); font-weight: 800; margin: 2px 0 6px; }
 .rank-sub + .empty { padding-top: 6px; }
 /* Bloc Classement de l'horloge : onglets « En jeu » / « Éliminés », liste rangée par table */
 .rank-tabs { display: flex; gap: 4px; margin: 0 0 8px; border-bottom: 1px solid var(--line); }
 .rank-tabs button { flex: 1; background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; color: var(--muted); font: inherit; font-weight: 700; font-size: clamp(12px, .85vw, 14px); padding: 6px 4px; cursor: pointer; white-space: nowrap; }
 .rank-tabs button:hover { color: var(--text); }
 .rank-tabs button.on { color: var(--accent-2); border-bottom-color: var(--accent); }
-.ap-table { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); letter-spacing: 1.5px; text-transform: uppercase; font-weight: 800; margin: 12px 4px 4px 8px; }
+.ap-table { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); font-weight: 800; margin: 12px 4px 4px 8px; }
 .ap-table:first-child { margin-top: 2px; }
 .ap-row { display: grid; grid-template-columns: 26px 1fr auto; gap: 8px; align-items: center; padding: 2px 2px 2px 8px; border-radius: 8px; font-size: clamp(13px, 1vw, 17px); }
 .ap-row:hover { background: var(--panel-2); }
@@ -337,7 +345,7 @@ body.display .rank-pane[data-p="out"] { display: block !important; }
 body.display #boardRank.show-seats .rank-pane[data-p="in"] { display: block !important; }
 body.display #boardRank.show-seats .rank-pane[data-p="out"] { display: none !important; }
 .rank-row { display: grid; grid-template-columns: 38px 1fr auto; gap: 8px; align-items: center; padding: 5px 8px; border-radius: 8px; font-size: clamp(13px, 1vw, 17px); }
-.rank-row .pl { font-family: var(--title); font-weight: 700; color: var(--accent); text-align: center; }
+.rank-row .pl { font-weight: 700; color: var(--accent); text-align: center; }
 .rank-row .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rank-row .g { font-family: var(--num); font-weight: 600; color: var(--good); }
 .rank-row.winner { background: var(--accent-soft); }
@@ -346,12 +354,12 @@ body.display #boardRank.show-seats .rank-pane[data-p="out"] { display: none !imp
 
 /* Niveaux (liste) */
 .lvl-row { display: grid; grid-template-columns: 34px 46px 1fr; align-items: center; padding: 6px 8px; border-radius: 8px; font-size: clamp(13px, 1.05vw, 18px); color: var(--text-2); }
-.lvl-row .n { font-family: var(--title); font-weight: 700; color: var(--accent); }
+.lvl-row .n { font-weight: 700; color: var(--accent); }
 .lvl-row .t { color: var(--muted); font-size: .85em; }
 .lvl-row .b { font-family: var(--num); font-weight: 500; text-align: right; }
 .lvl-row .b small { color: var(--muted); font-size: .7em; }
 .lvl-row.past { opacity: .32; }
-.lvl-row.current { background: var(--accent-soft); color: var(--text); box-shadow: inset 3px 0 0 var(--accent); }
+.lvl-row.current { background: var(--sel); color: var(--text); box-shadow: inset 3px 0 0 var(--accent); }
 .lvl-row.current .b { color: var(--accent-2); font-weight: 700; }
 .lvl-row.brk .b { font-style: italic; color: var(--good); font-family: var(--ui); }
 
@@ -379,29 +387,29 @@ tr.out td.acts { opacity: 1; }
 .notice.warn { border-left-color: var(--bad); }
 .notice ul { margin: 6px 0 0; padding-left: 18px; }
 .tables { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 16px; }
-.table-card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 14px 10px; }
-.table-card h4 { margin: 0 0 4px; font-family: var(--title); font-size: 19px; font-weight: 700; display: flex; justify-content: space-between; align-items: baseline; }
+.table-card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 14px 10px; }
+.table-card h4 { margin: 0 0 4px; font-size: 19px; font-weight: 700; display: flex; justify-content: space-between; align-items: baseline; }
 .table-card h4 span { color: var(--muted); font-family: var(--ui); font-size: 13px; font-weight: 500; }
 .poker-table { position: relative; width: 100%; aspect-ratio: 16 / 10; margin: 8px 0 4px; }
-.felt { position: absolute; inset: 17% 13%; border-radius: 999px; background: radial-gradient(ellipse at center, var(--felt-hi) 0%, var(--felt-2) 80%); border: 8px solid var(--wood-2); box-shadow: inset 0 0 0 2px rgba(246,215,126,.4), inset 0 0 30px rgba(0,0,0,.5), 0 6px 20px rgba(0,0,0,.4); display: grid; place-items: center; }
-.felt span { font-family: var(--title); font-weight: 700; color: rgba(255,255,255,.3); font-size: 22px; letter-spacing: 3px; }
+.felt { position: absolute; inset: 17% 13%; border-radius: 999px; background: radial-gradient(ellipse at center, var(--felt-hi) 0%, var(--felt-2) 80%); border: 8px solid var(--wood-2); box-shadow: inset 0 0 0 2px rgba(224,189,122,.4), inset 0 0 30px rgba(0,0,0,.5), 0 6px 20px rgba(0,0,0,.4); display: grid; place-items: center; }
+.felt span { font-weight: 700; color: rgba(255,255,255,.3); font-size: 22px; }
 .seat { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; width: 92px; }
-.seat .sn { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #1c1503; font-weight: 700; font-family: var(--num); font-size: 15px; box-shadow: 0 2px 8px rgba(0,0,0,.5); }
+.seat .sn { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); font-weight: 700; font-family: var(--num); font-size: 15px; box-shadow: 0 2px 8px rgba(0,0,0,.5); }
 .seat .nm { margin-top: 3px; font-size: 12px; font-weight: 700; max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--overlay); padding: 1px 6px; border-radius: 4px; }
 .seat.empty .sn { background: var(--panel-2); color: var(--muted); border: 1px dashed var(--line-2); box-shadow: none; }
 .seat.empty .nm { color: var(--muted); font-weight: 400; background: none; }
 .seat-list { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 14px; font-size: 13px; margin-top: 6px; }
 .seat-list div b { color: var(--accent); font-family: var(--num); font-weight: 600; display: inline-block; width: 22px; }
 .announce { margin-top: 22px; }
-.announce h4 { margin: 0 0 8px; font-family: var(--title); font-size: 14px; letter-spacing: 1.5px; color: var(--accent-2); }
+.announce h4 { margin: 0 0 8px; font-size: 14px; color: var(--accent-2); }
 .announce-list { columns: 3 220px; column-gap: 24px; font-size: 14px; }
 .announce-list div { break-inside: avoid; padding: 3px 0; border-bottom: 1px dashed var(--line); }
 .announce-list span { color: var(--muted); }
 
 /* ---------- Gains ---------- */
 .stats { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
-.stat { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 18px; text-align: center; min-width: 110px; }
-.stat .k { color: var(--accent-2); font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; }
+.stat { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 18px; text-align: center; min-width: 110px; }
+.stat .k { color: var(--accent-2); font-weight: 700; font-size: 12px; }
 .stat .v { font-family: var(--num); font-weight: 600; font-size: 24px; margin-top: 2px; }
 .stat.main .v { color: var(--good); }
 .payout-table td input[type=number] { width: 100px; }
@@ -417,27 +425,27 @@ tr.out td.acts { opacity: 1; }
 /* ---------- Mes tournois ---------- */
 .lobby { max-width: 1200px; margin: 0 auto; padding: 26px 22px 60px; }
 .lobby-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; flex-wrap: wrap; margin-bottom: 22px; }
-.lobby-head h2 { font-family: var(--title); font-size: 30px; font-weight: 700; letter-spacing: 1px; }
+.lobby-head h2 { font-size: 30px; font-weight: 700; }
 .lobby-head p { margin: 4px 0 0; }
 .lobby-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .lobby-actions .search { width: 220px; margin: 0; }
 .lobby-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
-.t-card { position: relative; background: linear-gradient(180deg, var(--panel), var(--panel-end)); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px 14px; display: flex; flex-direction: column; gap: 10px; transition: border-color .15s, transform .15s; }
+.t-card { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px 18px 14px; display: flex; flex-direction: column; gap: 10px; transition: border-color .15s, transform .15s; }
 .t-card:hover { border-color: var(--line-2); transform: translateY(-1px); }
 .t-card.current { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-soft); }
 .t-card .t-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
-.t-card h4 { margin: 0; font-family: var(--title); font-size: 19px; font-weight: 700; cursor: pointer; overflow-wrap: anywhere; }
+.t-card h4 { margin: 0; font-size: 19px; font-weight: 700; cursor: pointer; overflow-wrap: anywhere; }
 .t-card h4:hover { color: var(--accent-2); }
 .t-dates { color: var(--muted); font-size: 12px; }
 .t-stats { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px; color: var(--text-2); }
 .t-stats b { font-family: var(--num); font-weight: 600; font-size: 16px; color: var(--text); margin-right: 3px; }
 .t-actions { display: flex; gap: 6px; align-items: center; border-top: 1px solid var(--line); padding-top: 10px; }
 .t-actions .spacer { flex: 1; }
-.status { font-size: 11px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; padding: 3px 9px; border-radius: 99px; white-space: nowrap; }
+.status { font-size: 12px; font-weight: 800; padding: 3px 9px; border-radius: 99px; white-space: nowrap; }
 .status.new { background: var(--panel-2); color: var(--muted); }
 .status.live { background: var(--accent-soft); color: var(--accent-2); }
 .status.done { background: var(--good-soft); color: var(--good); }
-.lobby-empty { grid-column: 1 / -1; text-align: center; padding: 60px 20px; border: 1px dashed var(--line-2); border-radius: 14px; color: var(--muted); }
+.lobby-empty { grid-column: 1 / -1; text-align: center; padding: 60px 20px; border: 1px dashed var(--line-2); border-radius: 8px; color: var(--muted); }
 .lobby-empty p { margin: 0 0 6px; }
 .lobby-empty p:first-child { font-size: 16px; font-weight: 800; }
 .lobby-empty .btn { margin-top: 12px; }
@@ -449,8 +457,8 @@ tr.out td.acts { opacity: 1; }
 
 /* ---------- Fenêtre « Qui l'a éliminé ? » ---------- */
 .modal-ov { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.6); display: grid; place-items: center; padding: 16px; backdrop-filter: blur(3px); }
-.modal { background: linear-gradient(180deg, var(--panel), var(--panel-end)); border: 1px solid var(--accent); border-radius: 16px; padding: 20px 22px; width: min(560px, 100%); max-height: 86vh; overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,.6); }
-.modal h3 { font-family: var(--title); font-size: 20px; color: var(--accent-2); }
+.modal { background: var(--panel); border: 1px solid var(--line-2); border-radius: 8px; padding: 20px 22px; width: min(560px, 100%); max-height: 86vh; overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,.6); }
+.modal h3 { font-size: 20px; color: var(--accent-2); }
 .modal p { margin: 4px 0 14px; }
 .pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
 .pick { text-align: left; padding: 10px 12px; font-weight: 700; }
@@ -461,15 +469,15 @@ tr.out td.acts { opacity: 1; }
 .subbar { display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(200px, 520px) minmax(max-content, 1fr); align-items: center; gap: 10px; }
 .subbar-side.right { justify-self: end; }
 .tpl-save { border-color: var(--accent); color: var(--accent-2); }
-.lobby-sub { font-family: var(--title); font-size: 17px; letter-spacing: 1.5px; color: var(--accent-2); margin: 8px 0 12px; }
-.tpl-empty { grid-column: 1 / -1; border: 1px dashed var(--line-2); border-radius: 12px; }
+.lobby-sub { font-size: 17px; color: var(--accent-2); margin: 8px 0 12px; }
+.tpl-empty { grid-column: 1 / -1; border: 1px dashed var(--line-2); border-radius: 8px; }
 .lobby .tpl-list { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); margin-top: 0; }
 .fmt-row { display: grid; grid-template-columns: 44px minmax(150px, 1fr) auto; align-items: center; gap: 14px; padding: 14px 0; border-top: 1px solid var(--line); transition: opacity .2s; }
 .fmt-ico { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-2); font-size: 16px; font-weight: 800; }
 .fmt-name b { display: block; font-size: 15px; }
 .fmt-name small { color: var(--muted); font-size: 12px; }
 .fmt-fields { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
-.fmt-fields label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: .8px; }
+.fmt-fields label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); font-weight: 700; }
 .fmt-fields input, .fmt-fields select { width: 130px; }
 .unit-in { position: relative; display: block; }
 .unit-in input { padding-right: 26px; }
@@ -479,19 +487,19 @@ tr.out td.acts { opacity: 1; }
 .fmt-switch span { position: absolute; inset: 0; border-radius: 99px; background: var(--line-2); transition: background .2s; pointer-events: none; }
 .fmt-switch span::after { content: ''; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--text); transition: transform .2s; }
 .fmt-switch input:checked + span { background: var(--accent); }
-.fmt-switch input:checked + span::after { transform: translateX(18px); background: #1c1503; }
+.fmt-switch input:checked + span::after { transform: translateX(18px); background: var(--on-accent); }
 .fmt-switch input:focus-visible + span { outline: 2px solid var(--accent-2); outline-offset: 2px; }
 body.no-rebuy .rebuy-row .fmt-name, body.no-reentry .reentry-row .fmt-name, body.no-addon .addon-row .fmt-name, body.no-bounty .bounty-row .fmt-name { opacity: .5; }
-.fmt-summary { margin-top: 6px; padding: 12px 14px; border-radius: 10px; background: var(--accent-soft); color: var(--accent-2); font-weight: 600; line-height: 1.5; }
+.fmt-summary { margin-top: 6px; padding: 12px 14px; border-radius: 8px; background: var(--accent-soft); color: var(--accent-2); font-weight: 600; line-height: 1.5; }
 .tpl-list { display: grid; gap: 10px; margin-top: 14px; }
-.tpl { border: 1px solid var(--line-2); border-radius: 12px; padding: 12px 14px; background: var(--panel-2); }
+.tpl { border: 1px solid var(--line-2); border-radius: 8px; padding: 12px 14px; background: var(--panel-2); }
 .tpl.cur { border-color: var(--accent); }
 .tpl-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-.tpl-top b { font-family: var(--title); font-size: 16px; }
+.tpl-top b { font-size: 16px; }
 .tpl-sum { color: var(--muted); font-size: 12px; margin: 4px 0 10px; line-height: 1.5; }
 .tpl-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .tpl-actions .spacer { flex: 1; }
-.tpl-badge { font-size: 10px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: #1c1503; background: var(--accent); border-radius: 99px; padding: 2px 8px; }
+.tpl-badge { font-size: 12px; font-weight: 800; color: var(--on-accent); background: var(--accent); border-radius: 99px; padding: 2px 8px; }
 /* ---------- Fiche joueur ---------- */
 [data-profile] { cursor: pointer; }
 [data-profile]:hover { color: var(--accent-2); text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; }
@@ -499,22 +507,22 @@ body.no-rebuy .rebuy-row .fmt-name, body.no-reentry .reentry-row .fmt-name, body
 .pf-head { display: flex; align-items: center; gap: 14px; margin-bottom: 6px; }
 .pf-head h3 { flex: 1; font-size: 26px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pf-head select { width: auto; max-width: 180px; }
-.pf-avatar { width: 52px; height: 52px; border-radius: 50%; flex: none; display: grid; place-items: center; font-family: var(--title); font-weight: 700; font-size: 20px;
+.pf-avatar { width: 52px; height: 52px; border-radius: 50%; flex: none; display: grid; place-items: center; font-weight: 700; font-size: 20px;
   color: var(--accent-2); background: var(--accent-soft); border: 2px solid var(--accent); }
-.modal.profile h4 { font-family: var(--title); color: var(--accent-2); font-size: 13px; letter-spacing: 2px; text-transform: uppercase; margin: 18px 0 8px; }
+.modal.profile h4 { color: var(--accent-2); font-size: 13px; margin: 18px 0 8px; }
 .pf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
-.pf-stat { background: var(--panel-2, var(--panel)); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.pf-stat { background: var(--panel-2, var(--panel)); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
 .pf-stat.wide { grid-column: span 2; }
 .pf-stat .v { font-family: var(--num); font-size: 20px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pf-stat .v small { font-size: 12px; color: var(--muted); font-weight: 500; }
-.pf-stat .k { font-size: 11px; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: .6px; margin-top: 2px; }
+.pf-stat .k { font-size: 12px; color: var(--muted); font-weight: 700; margin-top: 2px; }
 .pf-stat.gold .v, .pf-stat.pos .v { color: var(--good); }
 .pf-stat.neg .v { color: var(--bad); }
 .pf-formrow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .pf-form { min-width: 30px; height: 30px; padding: 0 6px; border-radius: 8px; display: grid; place-items: center; font-family: var(--num); font-weight: 700;
   background: var(--panel); border: 1px solid var(--line-2); color: var(--muted); }
 .pf-form.itm { color: var(--good); border-color: var(--good); }
-.pf-form.win { color: #1a0a0f; background: var(--accent-2); border-color: var(--accent-2); }
+.pf-form.win { color: var(--on-accent); background: var(--accent-2); border-color: var(--accent-2); }
 .pf-streak { margin-left: 10px; font-weight: 600; }
 .pf-hist { margin-top: 14px; }
 .pf-hist tbody tr { cursor: pointer; }
@@ -524,7 +532,7 @@ body.no-rebuy .rebuy-row .fmt-name, body.no-reentry .reentry-row .fmt-name, body
 .choice-list { display: grid; gap: 8px; }
 .choice-sub { margin-left: 18px; }
 .choice-sub[hidden] { display: none; }
-.tpl-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; }
+.tpl-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 8px; padding: 12px 14px; margin-bottom: 14px; }
 .tpl-pick[hidden] { display: none; }
 .tpl-pick .spacer { flex: 1; }
 /* « Appliquer » modifie le tournoi ouvert : masqué pendant une création */
@@ -552,10 +560,10 @@ body.no-rebuy .rebuy-row .fmt-name, body.no-reentry .reentry-row .fmt-name, body
 
 /* Onglet Structure : pleine largeur, le Format en trois cartes, puis les Blindes (outils + tableau) */
 .struct-page { max-width: 1240px; margin: 0 auto; padding: 22px 22px 60px; }
-.sp-h { font-family: var(--title); font-size: 15px; letter-spacing: 1.5px; color: var(--accent-2); margin: 24px 0 10px; font-weight: 700; }
+.sp-h { font-size: 15px; color: var(--accent-2); margin: 24px 0 10px; font-weight: 700; }
 .fmt-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-.fmt-card { border: 1px solid var(--line); border-radius: 14px; background: var(--panel-2); padding: 12px 16px 6px; min-width: 0; }
-.fmt-card h4 { margin: 0 0 2px; font-size: 12px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); }
+.fmt-card { border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); padding: 12px 16px 6px; min-width: 0; }
+.fmt-card h4 { margin: 0 0 2px; font-size: 12px; color: var(--muted); }
 .fmt-card .fmt-row { grid-template-columns: 40px minmax(0, 1fr) auto; gap: 4px 10px; padding: 9px 0; }
 .fmt-card h4 + .fmt-row { border-top: 0; }
 .fmt-card .fmt-ico { width: 28px; height: 28px; font-size: 13px; }
@@ -588,8 +596,8 @@ body.no-rebuy .rebuy-row .fmt-name, body.no-reentry .reentry-row .fmt-name, body
 }
 
 /* Générateur repliable */
-.gen-box { margin-top: 14px; border: 1px solid var(--line-2); border-radius: 10px; padding: 0 12px; }
-.gen-box summary { cursor: pointer; padding: 10px 0; font-family: var(--title); font-weight: 700; font-size: 13px; letter-spacing: 1px; color: var(--accent-2); list-style: none; }
+.gen-box { margin-top: 14px; border: 1px solid var(--line-2); border-radius: 8px; padding: 0 12px; }
+.gen-box summary { cursor: pointer; padding: 10px 0; font-weight: 700; font-size: 13px; color: var(--accent-2); list-style: none; }
 .gen-box summary::-webkit-details-marker { display: none; }
 .gen-box summary::before { content: '▸ '; color: var(--accent); }
 .gen-box[open] summary::before { content: '▾ '; }
@@ -617,12 +625,12 @@ body.no-rebuy .rebuy-row .fmt-name, body.no-reentry .reentry-row .fmt-name, body
 /* ---------- Panneau Réglages ---------- */
 .settings-ov { position: fixed; inset: 0; z-index: 55; background: rgba(0,0,0,.5); display: flex; justify-content: flex-end; }
 .settings-ov[hidden] { display: none !important; }
-.settings-panel { width: min(400px, 100%); height: 100%; overflow-y: auto; background: linear-gradient(180deg, var(--panel), var(--panel-end)); border-left: 1px solid var(--accent); padding: 18px 22px 30px; box-shadow: -20px 0 60px rgba(0,0,0,.5); animation: slideIn .2s ease; }
+.settings-panel { width: min(400px, 100%); height: 100%; overflow-y: auto; background: var(--panel); border-left: 1px solid var(--line-2); padding: 18px 22px 30px; box-shadow: -20px 0 60px rgba(0,0,0,.5); animation: slideIn .2s ease; }
 @keyframes slideIn { from { transform: translateX(40px); opacity: 0; } }
 .settings-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-.settings-head h3 { font-family: var(--title); font-size: 22px; color: var(--accent-2); }
+.settings-head h3 { font-size: 22px; color: var(--accent-2); }
 .set-block { padding: 16px 0; border-top: 1px solid var(--line); }
-.set-block h4 { margin: 0 0 10px; font-family: var(--title); font-size: 14px; letter-spacing: 1.5px; color: var(--accent-2); }
+.set-block h4 { margin: 0 0 10px; font-size: 14px; color: var(--accent-2); }
 .set-block .help { margin: 0 0 10px; }
 /* Réglages (club, thème) et « Compte et données » (#setData) : même panneau */
 .set-group { margin-top: 18px; }
@@ -631,7 +639,7 @@ body.no-rebuy .rebuy-row .fmt-name, body.no-reentry .reentry-row .fmt-name, body
 .set-line { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; cursor: pointer; color: var(--text-2); }
 .set-line .fmt-switch { flex: none; }
 .theme-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.theme-opt { display: flex; align-items: center; gap: 8px; padding: 10px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--panel-2); cursor: pointer; font-weight: 700; }
+.theme-opt { display: flex; align-items: center; gap: 8px; padding: 10px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--panel-2); cursor: pointer; font-weight: 700; }
 .theme-opt.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .sw { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--accent); flex: none; }
 .sw-purple { background: radial-gradient(circle at 40% 35%, #8a2b43, #330a14); }
@@ -663,7 +671,7 @@ body.display.fs .tv-full { display: none; }
 /* ---------- Saison ---------- */
 .standings .pts { font-family: var(--num); font-weight: 700; font-size: 17px; color: var(--accent-2); }
 .standings .st-row { cursor: pointer; }
-.standings .st-row.open td { background: var(--accent-soft); }
+.standings .st-row.open td { background: var(--sel); }
 .standings .num { font-size: 18px; }
 .st-list { display: grid; gap: 4px; }
 .st-t { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; font-size: 13px; }
@@ -672,20 +680,10 @@ body.display.fs .tv-full { display: none; }
 .t-season { font-size: 12px; color: var(--accent-2); }
 
 /* ---------- Toast ---------- */
-.toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(20px); background: var(--panel-2); border: 1px solid var(--accent); color: var(--text); padding: 10px 18px; border-radius: 10px; opacity: 0; pointer-events: none; transition: .25s; z-index: 50; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
+.toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(20px); background: var(--panel-2); border: 1px solid var(--accent); color: var(--text); padding: 10px 18px; border-radius: 8px; opacity: 0; pointer-events: none; transition: .25s; z-index: 50; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
 .toast.show { opacity: 1; transform: translateX(-50%); }
 
 /* ---------- Responsive ---------- */
-@media (max-width: 1450px) {
-  .top-actions .lbl { display: none; }
-  .top-actions { gap: 5px; }
-}
-@media (max-width: 1250px) {
-  .topbar { grid-template-columns: auto 1fr auto; }
-  .tabs { justify-self: center; }
-  .tabs button { padding: 8px 11px; }
-  .tabs button .ico { display: none; }
-}
 @media (max-width: 1100px) {
   .board { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto auto; grid-template-areas: "head head" "center center" "left right"; height: auto; }
   .table-zone { flex: none; height: 56vw; }
@@ -694,23 +692,30 @@ body.display.fs .tv-full { display: none; }
   .side { border-right: 0; border-bottom: 1px solid var(--line); }
 }
 @media (max-width: 900px) {
-  .topbar { height: auto; grid-template-columns: 1fr auto; grid-template-areas: "brand actions" "nav nav"; padding: 10px 12px; row-gap: 10px; }
-  .top-left { grid-area: brand; }
-  .top-actions { grid-area: actions; }
-  .tabs { grid-area: nav; justify-self: stretch; justify-content: space-between; overflow-x: auto; scrollbar-width: none; }
-  .tabs::-webkit-scrollbar { display: none; }
+  .topbar { gap: 16px; padding: 0 12px; }
+  .top-left { gap: 2px; }
+  .tabs { gap: 18px; }
+  .tabs button { font-size: 14px; }
+  .top-actions { gap: 0; }
+  .top-actions .lbl, .back-club .lbl { display: none; }
+}
+/* Téléphone tenu droit : les onglets passent en bas, sous le pouce */
+@media (max-width: 760px) and (orientation: portrait) {
+  .topbar { height: 56px; grid-template-columns: 1fr auto; }
+  .brand-logo { height: 28px; }
+  .back-club { order: -1; }
+  .tabs { position: fixed; inset: auto 0 0; z-index: 34; height: calc(66px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); gap: 0; background: var(--bar); }
+  .tabs button { flex: 1; min-width: 0; font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+  .tabs button.active { border-bottom-color: transparent; border-top-color: var(--accent); }
+  .tabs .ic { display: block; margin: 0 auto 3px; }
+  .tabs .wide { display: none; }
+  body:not(.display, .fs.on-board) main { padding-bottom: calc(66px + env(safe-area-inset-bottom)); }
+  .toast { bottom: calc(82px + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 640px) {
-  .brand-logo { height: 32px; }
-  .top-actions .btn { padding: 6px 9px; font-size: 12px; }
-  .tabs button { font-size: 12px; padding: 7px 9px; }
   .board { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "center" "left" "right"; padding: 10px 12px; }
   .b-head { flex-wrap: wrap; }
   .table-zone { flex: none; height: 58vw; }
-  .top-actions .lbl { display: none; }
-  .top-actions { gap: 4px; }
-  .top-actions .btn { padding: 5px 8px; font-size: 14px; }
-  .topbar { column-gap: 8px; }
   .time-tag { padding: 5px 10px; }
   .controls { padding: 10px 0 0; flex-wrap: wrap; justify-content: center; gap: 8px 16px; }
   .ctl-group { order: -1; width: 100%; justify-content: center; gap: 5px; }
@@ -725,30 +730,30 @@ body.display.fs .tv-full { display: none; }
 /* ---------- Accueil ---------- */
 .home-hero:empty { display: none; }
 .home-hero { margin-bottom: 30px; }
-.home-welcome { display: flex; gap: 34px; align-items: center; padding: 34px 36px; border: 1px solid var(--line-2); border-radius: 20px;
-  background: radial-gradient(ellipse at 20% 0%, var(--board-glow), transparent 60%), linear-gradient(180deg, var(--panel), var(--panel-end)); }
+.home-welcome { display: flex; gap: 34px; align-items: center; padding: 34px 36px; border: 1px solid var(--line-2); border-radius: 8px;
+  background: var(--panel); }
 .home-logo { width: 260px; height: auto; flex: none; }
 .home-welcome-txt { min-width: 0; }
-.home-welcome h2 { font-family: var(--title); font-size: 32px; font-weight: 700; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.home-welcome > div > p.home-tag { margin: -2px 0 14px; font-family: var(--title); font-size: 14px; letter-spacing: 3px; text-transform: uppercase; color: var(--accent-2); }
+.home-welcome h2 { font-size: 32px; font-weight: 700; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.home-welcome > div > p.home-tag { margin: -2px 0 14px; font-size: 14px; color: var(--accent-2); }
 .home-welcome > div > p { margin: 8px 0 18px; font-size: 15px; }
 .home-steps { list-style: none; counter-reset: st; padding: 0; margin: 0 0 22px; display: grid; gap: 10px; }
 .home-steps li { counter-increment: st; display: grid; grid-template-columns: 34px 1fr; column-gap: 12px; align-items: center; }
 .home-steps li::before { content: counter(st); grid-row: span 2; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
-  font-family: var(--title); font-weight: 700; color: var(--accent-2); border: 1px solid var(--accent); background: var(--accent-soft); }
+  font-weight: 700; color: var(--accent-2); border: 1px solid var(--accent); background: var(--accent-soft); }
 .home-steps b { font-size: 15px; }
 .home-steps span { color: var(--muted); font-size: 13px; }
 .home-cta { font-size: 16px; padding: 12px 22px; }
 .home-import { margin: 14px 0 0; font-size: 13px; color: var(--muted); }
 .home-import a { color: var(--accent-2); }
 .home-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
-.home-card { border: 1px solid var(--line-2); border-radius: 18px; padding: 20px 22px; display: flex; flex-direction: column; gap: 6px;
-  background: linear-gradient(180deg, var(--panel), var(--panel-end)); }
+.home-card { border: 1px solid var(--line-2); border-radius: 8px; padding: 20px 22px; display: flex; flex-direction: column; gap: 6px;
+  background: var(--panel); }
 .home-card .home-cta { margin-top: auto; align-self: flex-start; }
-.home-card h3 { font-family: var(--title); font-size: 22px; font-weight: 700; overflow-wrap: anywhere; }
-.home-kicker { font-size: 12px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; color: var(--accent-2); }
+.home-card h3 { font-size: 22px; font-weight: 700; overflow-wrap: anywhere; }
+.home-kicker { font-size: 12px; font-weight: 800; color: var(--accent-2); }
 .home-meta { color: var(--muted); margin-bottom: 12px; }
-.home-resume { border-color: var(--accent); background: radial-gradient(ellipse at 100% 0%, var(--accent-soft), transparent 60%), linear-gradient(180deg, var(--panel), var(--panel-end)); }
+.home-resume { border-color: var(--accent); background: var(--panel); }
 .home-pod { display: grid; grid-template-columns: 28px 1fr auto; align-items: center; gap: 6px; font-size: 15px; }
 .home-pod b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .home-pod em { font-style: normal; font-family: var(--num); color: var(--good); font-weight: 600; }
@@ -762,11 +767,12 @@ body.display.fs .tv-full { display: none; }
 /* ---------- Club : accueil (chiffres, derniers tournois) et page Joueurs ---------- */
 .home-club:empty { display: none; }
 .home-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 28px; }
-.home-stat { border: 1px solid var(--line-2); border-radius: 14px; padding: 14px 18px; background: linear-gradient(180deg, var(--panel), var(--panel-end)); min-width: 0; }
+.home-stat { border: 1px solid var(--line-2); border-radius: 8px; padding: 14px 18px; background: var(--panel); min-width: 0; }
 .home-stat b { display: block; font-family: var(--num); font-size: 24px; font-weight: 600; color: var(--good); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.home-stat span { color: var(--muted); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .6px; }
+.home-stat span { color: var(--muted); font-size: 12px; font-weight: 700; }
+.home-stat span::first-letter { text-transform: uppercase; }
 .home-recents-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-.home-recent { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 14px; align-items: center; padding: 11px 14px; border: 1px solid var(--line); border-radius: 10px;
+.home-recent { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 14px; align-items: center; padding: 11px 14px; border: 1px solid var(--line); border-radius: 8px;
   margin-bottom: 8px; cursor: pointer; background: var(--panel); }
 .home-recent:hover { border-color: var(--accent); }
 .home-recent .nm { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -777,19 +783,19 @@ body.display.fs .tv-full { display: none; }
 .club-players .neg { color: var(--bad); font-weight: 700; }
 .club-players [data-profile]:hover, tr[data-profile]:hover { text-decoration: none; color: inherit; }
 .cp-av { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; margin-right: 10px; vertical-align: middle;
-  font-family: var(--title); font-weight: 700; font-size: 12px; color: var(--accent-2); background: var(--accent-soft); border: 1px solid var(--accent); }
+  font-weight: 700; font-size: 12px; color: var(--accent-2); background: var(--accent-soft); border: 1px solid var(--accent); }
 @media (max-width: 640px) {
   .home-recent { grid-template-columns: minmax(0, 1fr) auto; }
   .home-recent .muted { display: none; }
   .club-players th:nth-child(5), .club-players td:nth-child(5), .club-players th:nth-child(7), .club-players td:nth-child(7) { display: none; }
 }
-@media (min-width: 641px) { #btnNew .lbl { display: inline !important; } }
+@media (min-width: 761px) { #btnNew .lbl { display: inline !important; } }
 @media (max-width: 640px) { .home-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .home-stat { padding: 10px 12px; } .home-stat b { font-size: 19px; } .home-stat span { font-size: 10px; } }
 @media (max-width: 640px) { .back-club { padding: 6px 10px; } }
 
 /* ---------- Assistant de structure ---------- */
 .assist-box { border-color: var(--accent); background: radial-gradient(ellipse at 100% 0%, var(--accent-soft), transparent 70%); }
-.assist-preview { margin: 12px 0; padding: 10px 12px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line-2); font-size: 13px; line-height: 1.6; }
+.assist-preview { margin: 12px 0; padding: 10px 12px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line-2); font-size: 13px; line-height: 1.6; }
 .assist-preview b { color: var(--accent-2); }
 .assist-seq { font-family: var(--num); font-size: 12px; color: var(--text-2); margin: 4px 0; word-spacing: 2px; }
 
@@ -797,16 +803,16 @@ body.display.fs .tv-full { display: none; }
 .subbar { position: sticky; top: 0; z-index: 30; background: var(--bg); padding-bottom: 8px; border-bottom: 1px solid transparent; }
 .mini-wrap { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .mini-clock { display: inline-flex; align-items: baseline; gap: 10px; padding: 5px 14px; border-radius: 999px; cursor: pointer; min-width: 0;
-  border: 1px solid var(--accent); background: linear-gradient(180deg, var(--panel), var(--panel-end)); color: var(--text); white-space: nowrap; }
+  border: 1px solid var(--accent); background: var(--panel); color: var(--text); white-space: nowrap; }
 .mini-clock:hover { background: var(--accent-soft); }
-.mc-level { font-size: 11px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: var(--accent-2); }
+.mc-level { font-size: 12px; font-weight: 800; color: var(--accent-2); }
 .mc-time { font-family: var(--num); font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .mc-blinds { font-family: var(--num); font-size: 13px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; }
 .mini-clock.warn .mc-time { color: var(--bad); }
 .mini-clock.paused .mc-time { opacity: .55; }
 .mini-clock.brk .mc-level { color: var(--good); }
 .mini-play { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--accent); cursor: pointer; flex: none;
-  background: linear-gradient(180deg, var(--accent-2), var(--accent)); color: #1c1503; font-size: 13px; font-weight: 800; }
+  background: var(--accent); color: var(--on-accent); font-size: 13px; font-weight: 800; }
 @media (max-width: 640px) {
   .subbar { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "mini mini" "name save"; row-gap: 6px; }
   .subbar .mini-wrap { display: flex !important; grid-area: mini; justify-content: center; }
@@ -822,18 +828,18 @@ body.display.fs .tv-full { display: none; }
 /* ---------- Main par main ---------- */
 .h4h:empty { display: none; }
 .h4h { margin-top: 1cqw; display: flex; flex-direction: column; align-items: center; gap: .5cqw; }
-.h4h.on .h4h-title { font-family: var(--title); font-weight: 700; letter-spacing: .25em; text-transform: uppercase; font-size: max(15px, 2.4cqw);
-  color: #1a0a0f; background: var(--accent-2); padding: .3cqw 1.6cqw; border-radius: 99px; animation: rebuyPulse 1.6s ease-in-out infinite; }
+.h4h.on .h4h-title { font-weight: 700; font-size: max(15px, 2.4cqw);
+  color: var(--on-accent); background: var(--accent-2); padding: .3cqw 1.6cqw; border-radius: 99px; animation: rebuyPulse 1.6s ease-in-out infinite; }
 .h4h-rule { font-size: max(12px, 1.4cqw); font-weight: 700; color: #fff; }
 .h4h-tables { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
 .h4h-t { border: 1px solid rgba(255,255,255,.35); background: rgba(0,0,0,.25); color: #fff; border-radius: 99px; padding: .25cqw 1.1cqw; font-weight: 700; font-size: max(11px, 1.2cqw); cursor: pointer; }
-.h4h-t.ok { background: var(--good); color: #1a0a0f; border-color: var(--good); }
+.h4h-t.ok { background: var(--good); color: var(--on-accent); border-color: var(--good); }
 span.h4h-t { cursor: default; }
 .h4h-help { font-size: max(10px, 1cqw); color: rgba(255,255,255,.65); }
 .h4h-next, .h4h-offer { border: 0; border-radius: 99px; padding: .5cqw 1.8cqw; font-weight: 800; font-size: max(12px, 1.35cqw); cursor: pointer;
-  background: linear-gradient(180deg, var(--accent-2), var(--accent)); color: #1c1503; box-shadow: 0 3px 10px rgba(0,0,0,.4); }
+  background: var(--accent); color: var(--on-accent); box-shadow: 0 3px 10px rgba(0,0,0,.4); }
 .h4h-offer { animation: rebuyPulse 1.6s ease-in-out infinite; }
-.h4h.itm .h4h-title { font-family: var(--title); font-weight: 700; letter-spacing: .15em; font-size: max(16px, 2.6cqw); color: var(--good); }
+.h4h.itm .h4h-title { font-weight: 700; font-size: max(16px, 2.6cqw); color: var(--good); }
 /* Pendant le main par main, le tapis ne garde que l'essentiel */
 .felt-content:has(.h4h.on) .next, .felt-content:has(.h4h.on) .rebuy-tag { display: none; }
 #btnH4h.on { border-color: var(--accent); background: var(--accent-soft); }
@@ -893,11 +899,9 @@ html.in-phone .icon-btn { min-width: 40px; min-height: 40px; }
    les boutons passent à droite de la table ; classement, niveaux et payout en dessous.
    ========================================================= */
 @media (orientation: landscape) and (max-height: 520px) {
-  .topbar { height: 46px; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "brand nav actions"; padding: 0 10px; row-gap: 0; column-gap: 8px; }
-  .tabs { justify-self: center; justify-content: center; }
-  .tabs button { font-size: 12px; padding: 5px 9px; }
+  .topbar { height: 46px; gap: 16px; padding: 0 10px; }
+  .tabs button { font-size: 13px; }
   .brand-logo { height: 28px; }
-  .top-actions .btn { padding: 5px 8px; font-size: 12px; }
   body.on-board .board { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: calc(100dvh - 46px) auto; grid-template-areas: "center center" "left right"; height: auto; min-height: 0; padding: 0 10px 12px; gap: 12px; }
   body.on-board .b-head { display: none; }
   body.on-board .b-center { flex-direction: row; align-items: center; gap: 8px; padding: 4px 0; }
@@ -934,14 +938,14 @@ body.freeroll .money-f { display: none !important; }
 .standings .c-lot { display: none; }
 .standings.with-lot .c-lot { display: table-cell; }
 .standings.no-gains .c-gains { display: none; }
-.standings tr.prize td { background: rgba(212, 175, 55, .07); }
+.standings tr.prize td { background: rgba(205, 168, 98, .07); }
 .standings .c-lot { font-weight: 600; }
 
 /* Club sans argent : l'interrupteur Freeroll n'a plus lieu d'être (tout est freeroll), plus de prizepool nulle part */
 body.free-club .freeroll-row { display: none !important; }
 body.free-club .done-table .c-pool { display: none; }
 .club-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 14px 0 6px; }
-.club-opt { text-align: left; border: 1px solid var(--line-2); background: var(--panel); border-radius: 14px; padding: 14px 16px; cursor: pointer; display: grid; gap: 6px; color: var(--text); }
+.club-opt { text-align: left; border: 1px solid var(--line-2); background: var(--panel); border-radius: 8px; padding: 14px 16px; cursor: pointer; display: grid; gap: 6px; color: var(--text); }
 .club-opt:hover { border-color: var(--accent); }
 .club-opt b { font-size: 16px; }
 .club-opt span { font-size: 13px; color: var(--muted); line-height: 1.45; }
@@ -959,10 +963,10 @@ body.free-club .done-table .c-pool { display: none; }
 .reg-tag { margin-left: .6cqw; }
 
 /* Onglet Lots : encart de la saison */
-.lot-season { margin-top: 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); }
+.lot-season { margin-top: 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
 .lot-season .ls-head { font-size: 1.02em; margin-bottom: 4px; }
 .lot-season .ls-head b, .ls-ok { color: var(--accent); }
-.ls-sub { margin: 12px 0 4px; font-size: .78em; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.ls-sub { margin: 12px 0 4px; font-size: .78em; font-weight: 700; color: var(--muted); }
 .ls-list { margin: 0 0 8px; padding-left: 0; list-style: none; font-size: .92em; }
 .ls-list li { padding: 2px 0; }
 .ls-list b { display: inline-block; min-width: 34px; color: var(--accent); }
@@ -970,12 +974,12 @@ body.free-club .done-table .c-pool { display: none; }
 /* ===== Page Saisons : barre du haut, sous-onglets, podium, tri ===== */
 .season-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; margin-bottom: 16px; }
 .sb-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; min-width: 0; }
-.sb-title h2 { font-family: var(--title); font-size: 28px; font-weight: 700; color: var(--accent-2); letter-spacing: .5px; }
+.sb-title h2 { font-size: 28px; font-weight: 700; color: var(--accent-2); }
 .sb-title .ss-badge { font-size: 12px; align-self: center; }
 .sb-pick { display: flex; gap: 8px; align-items: center; }
 .season-podium { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 16px; }
 .season-podium:empty { display: none; }
-.pod-card { border: 1px solid var(--line); border-radius: 14px; background: var(--panel-2); padding: 12px 14px; cursor: pointer; }
+.pod-card { border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); padding: 12px 14px; cursor: pointer; }
 .pod-card:hover { border-color: var(--accent); }
 .pod-card.first { border-color: var(--accent); }
 .pod-place { font-size: 22px; line-height: 1; }
@@ -993,7 +997,7 @@ body.free-club .done-table .c-pool { display: none; }
   .sb-pick { width: 100%; }
   .sb-title h2 { font-size: 22px; }
   .season-podium { gap: 6px; }
-  .pod-card { display: grid; grid-template-columns: 30px 1fr auto; align-items: center; column-gap: 8px; padding: 8px 10px; border-radius: 10px; }
+  .pod-card { display: grid; grid-template-columns: 30px 1fr auto; align-items: center; column-gap: 8px; padding: 8px 10px; border-radius: 8px; }
   .pod-place { font-size: 18px; grid-row: span 2; }
   .pod-name { margin-top: 0; }
   .pod-pts { grid-column: 3; grid-row: 1; font-size: .9em; }
@@ -1006,7 +1010,7 @@ body.free-club .done-table .c-pool { display: none; }
 /* Classement : colonnes secondaires masquées sur téléphone (elles restent dans la fiche joueur) */
 @media (max-width: 700px) { #tab-saison .standings .c-sec { display: none; } }
 /* Structure : choix de la saison, au-dessus du format */
-.season-line { display: grid; gap: 6px; margin: 4px 0 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); }
+.season-line { display: grid; gap: 6px; margin: 4px 0 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
 .season-line label { font-size: .95em; }
 .season-line select { margin: 0; }
 /* Réglages : boutons de fichiers */
@@ -1033,7 +1037,7 @@ body.free-club .done-table .c-pool { display: none; }
 /* Soirée type : le bouton passe à la ligne au lieu de sortir de la carte */
 
 /* Tournois inclus : groupes */
-.st-h { margin: 14px 0 4px; font-size: 13px; color: var(--accent-2); letter-spacing: .3px; }
+.st-h { margin: 14px 0 4px; font-size: 13px; color: var(--accent-2); }
 .st-h:first-child { margin-top: 10px; }
 .st-season { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .st-t.other { opacity: .7; }
@@ -1050,7 +1054,7 @@ body.free-club .done-table .c-pool { display: none; }
 /* Saisons > Réglages : deux colonnes thématiques (soirées / classement), sans trou */
 
 /* Saisons > Classement : prochaine soirée */
-.season-next { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-bottom: 14px; padding: 12px 16px; border: 1px solid var(--accent); border-radius: 14px; background: var(--panel-2); }
+.season-next { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-bottom: 14px; padding: 12px 16px; border: 1px solid var(--accent); border-radius: 8px; background: var(--panel-2); }
 .season-next .sn-txt { display: grid; gap: 2px; min-width: 0; }
 .season-next .sn-txt b { font-size: 1.05em; }
 
@@ -1058,7 +1062,7 @@ body.free-club .done-table .c-pool { display: none; }
 .choice { white-space: normal; height: auto; line-height: 1.35; }
 .modal { overflow-x: hidden; }
 /* « Qui l'a éliminé ? » : séparation des autres tables */
-.pick-sep { grid-column: 1 / -1; margin-top: 6px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+.pick-sep { grid-column: 1 / -1; margin-top: 6px; font-size: 12px; color: var(--muted); }
 /* Téléphone : classement de saison plus étroit, sous-onglets sur plusieurs lignes */
 @media (max-width: 480px) { #tab-saison .standings .c-sec2 { display: none; } }
 @media (max-width: 700px) { #tab-saison .standings { font-size: 13px; } }
@@ -1073,8 +1077,8 @@ body.free-club .done-table .c-pool { display: none; }
 .season-card { cursor: pointer; }
 .season-card .t-top .ss-badge { font-size: 12px; white-space: nowrap; }
 .sc-lead { font-size: 14px; }
-.sc-next { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 10px; background: var(--accent-soft); font-size: 13.5px; font-weight: 600; }
-.season-add { border: 1px dashed var(--line-2); background: none; color: var(--accent-2); border-radius: 16px; padding: 22px 18px; font: inherit; font-weight: 700; font-size: 16px; cursor: pointer; display: grid; place-content: center; gap: 6px; text-align: center; min-height: 140px; }
+.sc-next { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 8px; background: var(--accent-soft); font-size: 13.5px; font-weight: 600; }
+.season-add { border: 1px dashed var(--line-2); background: none; color: var(--accent-2); border-radius: 8px; padding: 22px 18px; font: inherit; font-weight: 700; font-size: 16px; cursor: pointer; display: grid; place-content: center; gap: 6px; text-align: center; min-height: 140px; }
 .season-add small { color: var(--muted); font-weight: 500; font-size: 13px; }
 .season-add:hover { border-color: var(--accent); background: var(--accent-soft); }
 .season-other { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 18px; font-size: 14px; }
@@ -1119,7 +1123,7 @@ body.free-club .done-table .c-pool { display: none; }
 .season-next.soon { border-style: dashed; }
 .wz-when { margin: 4px 0 10px; }
 /* ---- Petit calendrier ITM (autres saisons, dernière soirée, chevauchements) ---- */
-.mcal { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--panel-2); max-width: 340px; }
+.mcal { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--panel-2); max-width: 340px; }
 .mcal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
 .mcal-head b { font-weight: 700; }
 .mcal-head button { background: none; border: 1px solid var(--line-2); color: var(--text); border-radius: 8px; width: 32px; height: 28px; font-size: 18px; line-height: 1; cursor: pointer; }
@@ -1131,16 +1135,16 @@ button.mcal-d { cursor: pointer; }
 button.mcal-d:hover { box-shadow: inset 0 0 0 1px var(--accent); }
 .mcal-d.out { opacity: .35; }
 .mcal-d.today { box-shadow: inset 0 0 0 1px var(--line-2); }
-.mcal-d.other { background: rgba(233, 185, 73, .22); color: var(--accent-2); font-weight: 700; }
+.mcal-d.other { background: rgba(205, 168, 98, .22); color: var(--accent-2); font-weight: 700; }
 .mcal-d.mine { background: var(--felt-hi); color: #fff; font-weight: 700; }
 .mcal-d.first { box-shadow: inset 0 0 0 2px var(--accent-2); }
 .mcal-d.skip { text-decoration: line-through; color: var(--muted); }
-.mcal-d.clash { background: linear-gradient(135deg, var(--felt-hi) 50%, rgba(233, 185, 73, .55) 50%); box-shadow: inset 0 0 0 2px var(--bad); }
+.mcal-d.clash { background: linear-gradient(135deg, var(--felt-hi) 50%, rgba(205, 168, 98, .55) 50%); box-shadow: inset 0 0 0 2px var(--bad); }
 .mcal-d .fin { position: absolute; top: -5px; right: -3px; font-size: 10px; }
 .mcal-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11.5px; color: var(--muted); margin-top: 8px; }
 .mcal-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
 .mcal-legend .lg-mine { background: var(--felt-hi); }
-.mcal-legend .lg-other { background: rgba(233, 185, 73, .5); }
+.mcal-legend .lg-other { background: rgba(205, 168, 98, .5); }
 .mcal-info { display: grid; gap: 4px; font-size: 13px; margin-top: 8px; color: var(--text-2); }
 .mcal-info .warn { color: var(--bad); font-weight: 600; }
 .wz-cal { margin: 12px 0 4px; }
@@ -1177,7 +1181,7 @@ body.display .b-ticker { cursor: default; }
 .qq-dialog h3 { margin: 0 0 8px; line-height: 1.3; }
 .qd-body { color: var(--text-2); line-height: 1.55; margin: 0 0 6px; }
 .qd-input { width: 100%; margin: 8px 0 2px; }
-.btn.primary.qd-danger { background: var(--bad); border-color: var(--bad); color: #fff; }
+.btn.primary.qd-danger, .btn.primary.qd-danger:hover { background: var(--bad); border-color: var(--bad); color: #fff; }
 .qq-dialog h3 { font-family: var(--ui); font-size: 17px; font-weight: 700; letter-spacing: 0; text-transform: none; font-variant: normal; }
 @media (max-width: 520px) { .tool-tabs button { padding: 9px 8px; font-size: .9em; } }
 /* ---- Structure : carte « Classement » (groupe et saison) en haut de la colonne Format ---- */
@@ -1194,7 +1198,7 @@ h1 .ico-chips { width: 1em; height: 1em; }
 .gen-mode button { background: none; border: 0; border-radius: 999px; color: var(--muted); padding: 6px 14px; font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .gen-mode button small { font-weight: 500; font-size: .8em; opacity: .8; }
 .gen-mode button:hover { color: var(--text); }
-.gen-mode button.on { background: var(--accent); color: #1c1503; }
+.gen-mode button.on { background: var(--accent); color: var(--on-accent); }
 .gen-mode[hidden] { display: none; }
 .assist-fix { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 /* ---- Modèles ITM « prêts à jouer » ---- */
@@ -1205,8 +1209,8 @@ h1 .ico-chips { width: 1em; height: 1em; }
 .qq-badge { display: inline-block; font-family: var(--ui); font-size: 11px; font-weight: 700; letter-spacing: .5px; padding: 2px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-2); border: 1px solid var(--accent); vertical-align: middle; }
 .tpl-desc { margin: 0; color: var(--text-2); font-size: 13px; line-height: 1.45; }
 .qq-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-.qq-facts span { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 6px 9px; }
-.qq-facts small { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); }
+.qq-facts span { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; }
+.qq-facts small { display: block; font-size: 12px; color: var(--muted); }
 .qq-facts b { font-family: var(--num); font-size: 15px; }
 .qq-tags { display: flex; flex-wrap: wrap; gap: 5px; }
 .qq-tags span { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--text-2); }
@@ -1215,8 +1219,8 @@ h1 .ico-chips { width: 1em; height: 1em; }
 .tv-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
 .tv-head h3 { margin: 0; flex: 1; }
 .tv-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 6px; margin: 10px 0 6px; }
-.tv-facts span { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; }
-.tv-facts small { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); }
+.tv-facts span { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+.tv-facts small { display: block; font-size: 12px; color: var(--muted); }
 .tv-facts b { font-family: var(--num); font-size: 15px; }
 .tv-sum { font-size: 12px; margin: 4px 0 10px; }
 .tv-table { max-height: 46vh; overflow-y: auto; }
@@ -1225,65 +1229,54 @@ h1 .ico-chips { width: 1em; height: 1em; }
 .tc-form label.tc-wide { grid-template-columns: auto minmax(0, 340px); justify-content: space-between; }
 .tc-form label.tc-wide input { width: 100%; }
 .tc-opts { display: grid; gap: 6px; margin: 6px 0 10px; }
-.tc-opt { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.tc-opt { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 .tc-ck { display: flex; align-items: center; gap: 8px; flex: 1 1 220px; cursor: pointer; }
 .tc-ck small { color: var(--muted); font-size: 11px; }
-.tc-f { display: flex; flex-direction: column; gap: 2px; font-size: 10px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); font-weight: 700; }
+.tc-f { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--muted); font-weight: 700; }
 .tc-f input { width: 110px; margin: 0; padding: 5px 8px; }
 .tc-f[hidden] { display: none; }
 .tc-fee { flex: 1 1 260px; }
-.tc-sum { padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); color: var(--accent-2); font-size: 13px; line-height: 1.5; }
+.tc-sum { padding: 10px 12px; border-radius: 8px; background: var(--accent-soft); color: var(--accent-2); font-size: 13px; line-height: 1.5; }
 .tc-sum .muted { color: var(--text-2); }
 
 /* ---------- Bandeau du haut toujours visible sur PC (pas sur téléphone, pas en plein écran) ---------- */
 @media (min-width: 901px) and (min-height: 521px) {
-  .topbar { position: sticky; top: 0; z-index: 35; background: linear-gradient(180deg, var(--top-glow), var(--bg)); }
+  .topbar { position: sticky; top: 0; z-index: 35; }
   .subbar { top: 62px; }
   /* le bandeau « colle » dans le body : le body doit faire toute la hauteur de la page */
   body { height: auto; min-height: 100%; }
 }
 
 /* =========================================================
-   Thème ITM (bordeaux) : fond neutre, cartes bordeaux foncé, lueur bordeaux,
-   papier peint art déco (pique, cœur, carreau, trèfle) visible seulement là où il n'y a rien
+   Titres, cadres et fond
    ========================================================= */
 /* Titres en blanc cassé : l'or est réservé à l'essentiel (bouton principal, onglet actif, montants, niveau en cours) */
 :is(.side h3, .toolbar h3.inline, .modal h3, .lobby-sub, .sp-h, .gen-box summary, .settings-head h3,
   .set-block h4, .sb-title h2, .announce h4, .modal.profile h4, .st-h, .home-kicker, .tname, .back-club, .season-add) { color: var(--text); }
-.gen-box summary::before, .tabs button .ico { color: var(--muted); }
+.gen-box summary::before { color: var(--muted); }
 /* Cadres et pastilles neutres */
 :is(.tpl-save, .assist-box, .home-resume, .home-night) { border-color: var(--line-2); }
-:is(.assist-box, .home-resume) { background: linear-gradient(180deg, var(--panel), var(--panel-end)); }
+:is(.assist-box, .home-resume) { background: var(--panel); }
 .tpl-save { color: var(--text); }
 .fmt-ico { background: var(--panel-2); color: var(--text-2); }
 .fmt-summary { background: var(--panel-2); color: var(--text); }
 
-:root:not([data-theme="emerald"]) .topbar { background: radial-gradient(ellipse 60% 140% at 50% 0%, rgba(122, 38, 55, .45), transparent 75%), linear-gradient(180deg, #1b1014, var(--bg)); }
-:root:not([data-theme="emerald"]) body { background:
-    radial-gradient(ellipse 70% 55% at 50% 0%, rgba(122, 38, 55, .22), transparent 70%) fixed,
-    radial-gradient(ellipse 120% 90% at 50% 50%, transparent 55%, rgba(0, 0, 0, .55)) fixed,
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='400' viewBox='0 0 160 160'%3E%3Cg fill='none' stroke='%23e9b949' stroke-width='0.40'%3E%3Cpath d='M-80,-40L-40,-80L0,-40L-40,0Z' stroke-opacity='.075'/%3E%3Cline x1='-40' y1='0' x2='-63.0' y2='-34.6' stroke-opacity='.04'/%3E%3Cline x1='-40' y1='0' x2='-17.0' y2='-34.6' stroke-opacity='.04'/%3E%3Cline x1='-40' y1='0' x2='-57.3' y2='-40.3' stroke-opacity='.04'/%3E%3Cline x1='-40' y1='0' x2='-22.7' y2='-40.3' stroke-opacity='.04'/%3E%3Cline x1='-40' y1='0' x2='-51.5' y2='-46.1' stroke-opacity='.04'/%3E%3Cline x1='-40' y1='0' x2='-28.5' y2='-46.1' stroke-opacity='.04'/%3E%3Cline x1='-40' y1='0' x2='-45.8' y2='-51.8' stroke-opacity='.04'/%3E%3Cline x1='-40' y1='0' x2='-34.2' y2='-51.8' stroke-opacity='.04'/%3E%3Cpath d='M-54,-14Q-40,-28 -26,-14' stroke-opacity='.05'/%3E%3Cg transform='translate(-40,-58)' fill='%239b3347' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,6C-7,0.5 -7,-5.5 -3.5,-5.5C-1.7,-5.5 0,-4 0,-2.8C0,-4 1.7,-5.5 3.5,-5.5C7,-5.5 7,0.5 0,6Z'/%3E%3C/g%3E%3Cpath d='M-120,-80L-80,-120L-40,-80L-80,-40Z' stroke-opacity='.075'/%3E%3Cline x1='-80' y1='-40' x2='-103.0' y2='-74.6' stroke-opacity='.04'/%3E%3Cline x1='-80' y1='-40' x2='-57.0' y2='-74.6' stroke-opacity='.04'/%3E%3Cline x1='-80' y1='-40' x2='-97.3' y2='-80.3' stroke-opacity='.04'/%3E%3Cline x1='-80' y1='-40' x2='-62.7' y2='-80.3' stroke-opacity='.04'/%3E%3Cline x1='-80' y1='-40' x2='-91.5' y2='-86.1' stroke-opacity='.04'/%3E%3Cline x1='-80' y1='-40' x2='-68.5' y2='-86.1' stroke-opacity='.04'/%3E%3Cline x1='-80' y1='-40' x2='-85.8' y2='-91.8' stroke-opacity='.04'/%3E%3Cline x1='-80' y1='-40' x2='-74.2' y2='-91.8' stroke-opacity='.04'/%3E%3Cpath d='M-94,-54Q-80,-68 -66,-54' stroke-opacity='.05'/%3E%3Cg transform='translate(-80,-98)' fill='%23e9b949' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,-6C-7,0 -7,4.5 -3.4,4.5C-1.8,4.5 -.6,3.4 0,2.3L-1.8,7H1.8L0,2.3C.6,3.4 1.8,4.5 3.4,4.5C7,4.5 7,0 0,-6Z'/%3E%3C/g%3E%3Cpath d='M0,-40L40,-80L80,-40L40,0Z' stroke-opacity='.075'/%3E%3Cline x1='40' y1='0' x2='17.0' y2='-34.6' stroke-opacity='.04'/%3E%3Cline x1='40' y1='0' x2='63.0' y2='-34.6' stroke-opacity='.04'/%3E%3Cline x1='40' y1='0' x2='22.7' y2='-40.3' stroke-opacity='.04'/%3E%3Cline x1='40' y1='0' x2='57.3' y2='-40.3' stroke-opacity='.04'/%3E%3Cline x1='40' y1='0' x2='28.5' y2='-46.1' stroke-opacity='.04'/%3E%3Cline x1='40' y1='0' x2='51.5' y2='-46.1' stroke-opacity='.04'/%3E%3Cline x1='40' y1='0' x2='34.2' y2='-51.8' stroke-opacity='.04'/%3E%3Cline x1='40' y1='0' x2='45.8' y2='-51.8' stroke-opacity='.04'/%3E%3Cpath d='M26,-14Q40,-28 54,-14' stroke-opacity='.05'/%3E%3Cg transform='translate(40,-58)' fill='%239b3347' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,-6.5L4.8,0L0,6.5L-4.8,0Z'/%3E%3C/g%3E%3Cpath d='M-40,-80L0,-120L40,-80L0,-40Z' stroke-opacity='.075'/%3E%3Cline x1='0' y1='-40' x2='-23.0' y2='-74.6' stroke-opacity='.04'/%3E%3Cline x1='0' y1='-40' x2='23.0' y2='-74.6' stroke-opacity='.04'/%3E%3Cline x1='0' y1='-40' x2='-17.3' y2='-80.3' stroke-opacity='.04'/%3E%3Cline x1='0' y1='-40' x2='17.3' y2='-80.3' stroke-opacity='.04'/%3E%3Cline x1='0' y1='-40' x2='-11.5' y2='-86.1' stroke-opacity='.04'/%3E%3Cline x1='0' y1='-40' x2='11.5' y2='-86.1' stroke-opacity='.04'/%3E%3Cline x1='0' y1='-40' x2='-5.8' y2='-91.8' stroke-opacity='.04'/%3E%3Cline x1='0' y1='-40' x2='5.8' y2='-91.8' stroke-opacity='.04'/%3E%3Cpath d='M-14,-54Q0,-68 14,-54' stroke-opacity='.05'/%3E%3Cg transform='translate(0,-98)' fill='%23e9b949' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,1.5L-1.8,7H1.8Z'/%3E%3Ccircle cx='0' cy='-3.2' r='2.6'/%3E%3Ccircle cx='-3' cy='1.2' r='2.6'/%3E%3Ccircle cx='3' cy='1.2' r='2.6'/%3E%3C/g%3E%3Cpath d='M80,-40L120,-80L160,-40L120,0Z' stroke-opacity='.075'/%3E%3Cline x1='120' y1='0' x2='97.0' y2='-34.6' stroke-opacity='.04'/%3E%3Cline x1='120' y1='0' x2='143.0' y2='-34.6' stroke-opacity='.04'/%3E%3Cline x1='120' y1='0' x2='102.7' y2='-40.3' stroke-opacity='.04'/%3E%3Cline x1='120' y1='0' x2='137.3' y2='-40.3' stroke-opacity='.04'/%3E%3Cline x1='120' y1='0' x2='108.5' y2='-46.1' stroke-opacity='.04'/%3E%3Cline x1='120' y1='0' x2='131.5' y2='-46.1' stroke-opacity='.04'/%3E%3Cline x1='120' y1='0' x2='114.2' y2='-51.8' stroke-opacity='.04'/%3E%3Cline x1='120' y1='0' x2='125.8' y2='-51.8' stroke-opacity='.04'/%3E%3Cpath d='M106,-14Q120,-28 134,-14' stroke-opacity='.05'/%3E%3Cg transform='translate(120,-58)' fill='%239b3347' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,6C-7,0.5 -7,-5.5 -3.5,-5.5C-1.7,-5.5 0,-4 0,-2.8C0,-4 1.7,-5.5 3.5,-5.5C7,-5.5 7,0.5 0,6Z'/%3E%3C/g%3E%3Cpath d='M40,-80L80,-120L120,-80L80,-40Z' stroke-opacity='.075'/%3E%3Cline x1='80' y1='-40' x2='57.0' y2='-74.6' stroke-opacity='.04'/%3E%3Cline x1='80' y1='-40' x2='103.0' y2='-74.6' stroke-opacity='.04'/%3E%3Cline x1='80' y1='-40' x2='62.7' y2='-80.3' stroke-opacity='.04'/%3E%3Cline x1='80' y1='-40' x2='97.3' y2='-80.3' stroke-opacity='.04'/%3E%3Cline x1='80' y1='-40' x2='68.5' y2='-86.1' stroke-opacity='.04'/%3E%3Cline x1='80' y1='-40' x2='91.5' y2='-86.1' stroke-opacity='.04'/%3E%3Cline x1='80' y1='-40' x2='74.2' y2='-91.8' stroke-opacity='.04'/%3E%3Cline x1='80' y1='-40' x2='85.8' y2='-91.8' stroke-opacity='.04'/%3E%3Cpath d='M66,-54Q80,-68 94,-54' stroke-opacity='.05'/%3E%3Cg transform='translate(80,-98)' fill='%23e9b949' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,-6C-7,0 -7,4.5 -3.4,4.5C-1.8,4.5 -.6,3.4 0,2.3L-1.8,7H1.8L0,2.3C.6,3.4 1.8,4.5 3.4,4.5C7,4.5 7,0 0,-6Z'/%3E%3C/g%3E%3Cpath d='M160,-40L200,-80L240,-40L200,0Z' stroke-opacity='.075'/%3E%3Cline x1='200' y1='0' x2='177.0' y2='-34.6' stroke-opacity='.04'/%3E%3Cline x1='200' y1='0' x2='223.0' y2='-34.6' stroke-opacity='.04'/%3E%3Cline x1='200' y1='0' x2='182.7' y2='-40.3' stroke-opacity='.04'/%3E%3Cline x1='200' y1='0' x2='217.3' y2='-40.3' stroke-opacity='.04'/%3E%3Cline x1='200' y1='0' x2='188.5' y2='-46.1' stroke-opacity='.04'/%3E%3Cline x1='200' y1='0' x2='211.5' y2='-46.1' stroke-opacity='.04'/%3E%3Cline x1='200' y1='0' x2='194.2' y2='-51.8' stroke-opacity='.04'/%3E%3Cline x1='200' y1='0' x2='205.8' y2='-51.8' stroke-opacity='.04'/%3E%3Cpath d='M186,-14Q200,-28 214,-14' stroke-opacity='.05'/%3E%3Cg transform='translate(200,-58)' fill='%239b3347' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,-6.5L4.8,0L0,6.5L-4.8,0Z'/%3E%3C/g%3E%3Cpath d='M120,-80L160,-120L200,-80L160,-40Z' stroke-opacity='.075'/%3E%3Cline x1='160' y1='-40' x2='137.0' y2='-74.6' stroke-opacity='.04'/%3E%3Cline x1='160' y1='-40' x2='183.0' y2='-74.6' stroke-opacity='.04'/%3E%3Cline x1='160' y1='-40' x2='142.7' y2='-80.3' stroke-opacity='.04'/%3E%3Cline x1='160' y1='-40' x2='177.3' y2='-80.3' stroke-opacity='.04'/%3E%3Cline x1='160' y1='-40' x2='148.5' y2='-86.1' stroke-opacity='.04'/%3E%3Cline x1='160' y1='-40' x2='171.5' y2='-86.1' stroke-opacity='.04'/%3E%3Cline x1='160' y1='-40' x2='154.2' y2='-91.8' stroke-opacity='.04'/%3E%3Cline x1='160' y1='-40' x2='165.8' y2='-91.8' stroke-opacity='.04'/%3E%3Cpath d='M146,-54Q160,-68 174,-54' stroke-opacity='.05'/%3E%3Cg transform='translate(160,-98)' fill='%23e9b949' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,1.5L-1.8,7H1.8Z'/%3E%3Ccircle cx='0' cy='-3.2' r='2.6'/%3E%3Ccircle cx='-3' cy='1.2' r='2.6'/%3E%3Ccircle cx='3' cy='1.2' r='2.6'/%3E%3C/g%3E%3Cpath d='M240,-40L280,-80L320,-40L280,0Z' stroke-opacity='.075'/%3E%3Cline x1='280' y1='0' x2='257.0' y2='-34.6' stroke-opacity='.04'/%3E%3Cline x1='280' y1='0' x2='303.0' y2='-34.6' stroke-opacity='.04'/%3E%3Cline x1='280' y1='0' x2='262.7' y2='-40.3' stroke-opacity='.04'/%3E%3Cline x1='280' y1='0' x2='297.3' y2='-40.3' stroke-opacity='.04'/%3E%3Cline x1='280' y1='0' x2='268.5' y2='-46.1' stroke-opacity='.04'/%3E%3Cline x1='280' y1='0' x2='291.5' y2='-46.1' stroke-opacity='.04'/%3E%3Cline x1='280' y1='0' x2='274.2' y2='-51.8' stroke-opacity='.04'/%3E%3Cline x1='280' y1='0' x2='285.8' y2='-51.8' stroke-opacity='.04'/%3E%3Cpath d='M266,-14Q280,-28 294,-14' stroke-opacity='.05'/%3E%3Cg transform='translate(280,-58)' fill='%239b3347' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,6C-7,0.5 -7,-5.5 -3.5,-5.5C-1.7,-5.5 0,-4 0,-2.8C0,-4 1.7,-5.5 3.5,-5.5C7,-5.5 7,0.5 0,6Z'/%3E%3C/g%3E%3Cpath d='M200,-80L240,-120L280,-80L240,-40Z' stroke-opacity='.075'/%3E%3Cline x1='240' y1='-40' x2='217.0' y2='-74.6' stroke-opacity='.04'/%3E%3Cline x1='240' y1='-40' x2='263.0' y2='-74.6' stroke-opacity='.04'/%3E%3Cline x1='240' y1='-40' x2='222.7' y2='-80.3' stroke-opacity='.04'/%3E%3Cline x1='240' y1='-40' x2='257.3' y2='-80.3' stroke-opacity='.04'/%3E%3Cline x1='240' y1='-40' x2='228.5' y2='-86.1' stroke-opacity='.04'/%3E%3Cline x1='240' y1='-40' x2='251.5' y2='-86.1' stroke-opacity='.04'/%3E%3Cline x1='240' y1='-40' x2='234.2' y2='-91.8' stroke-opacity='.04'/%3E%3Cline x1='240' y1='-40' x2='245.8' y2='-91.8' stroke-opacity='.04'/%3E%3Cpath d='M226,-54Q240,-68 254,-54' stroke-opacity='.05'/%3E%3Cg transform='translate(240,-98)' fill='%23e9b949' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,-6C-7,0 -7,4.5 -3.4,4.5C-1.8,4.5 -.6,3.4 0,2.3L-1.8,7H1.8L0,2.3C.6,3.4 1.8,4.5 3.4,4.5C7,4.5 7,0 0,-6Z'/%3E%3C/g%3E%3Cpath d='M-80,40L-40,0L0,40L-40,80Z' stroke-opacity='.075'/%3E%3Cline x1='-40' y1='80' x2='-63.0' y2='45.4' stroke-opacity='.04'/%3E%3Cline x1='-40' y1='80' x2='-17.0' y2='45.4' stroke-opacity='.04'/%3E%3Cline x1='-40' y1='80' x2='-57.3' y2='39.7' stroke-opacity='.04'/%3E%3Cline x1='-40' y1='80' x2='-22.7' y2='39.7' stroke-opacity='.04'/%3E%3Cline x1='-40' y1='80' x2='-51.5' y2='33.9' stroke-opacity='.04'/%3E%3Cline x1='-40' y1='80' x2='-28.5' y2='33.9' stroke-opacity='.04'/%3E%3Cline x1='-40' y1='80' x2='-45.8' y2='28.2' stroke-opacity='.04'/%3E%3Cline x1='-40' y1='80' x2='-34.2' y2='28.2' stroke-opacity='.04'/%3E%3Cpath d='M-54,66Q-40,52 -26,66' stroke-opacity='.05'/%3E%3Cg transform='translate(-40,22)' fill='%239b3347' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,-6.5L4.8,0L0,6.5L-4.8,0Z'/%3E%3C/g%3E%3Cpath d='M-120,0L-80,-40L-40,0L-80,40Z' stroke-opacity='.075'/%3E%3Cline x1='-80' y1='40' x2='-103.0' y2='5.4' stroke-opacity='.04'/%3E%3Cline x1='-80' y1='40' x2='-57.0' y2='5.4' stroke-opacity='.04'/%3E%3Cline x1='-80' y1='40' x2='-97.3' y2='-0.3' stroke-opacity='.04'/%3E%3Cline x1='-80' y1='40' x2='-62.7' y2='-0.3' stroke-opacity='.04'/%3E%3Cline x1='-80' y1='40' x2='-91.5' y2='-6.1' stroke-opacity='.04'/%3E%3Cline x1='-80' y1='40' x2='-68.5' y2='-6.1' stroke-opacity='.04'/%3E%3Cline x1='-80' y1='40' x2='-85.8' y2='-11.8' stroke-opacity='.04'/%3E%3Cline x1='-80' y1='40' x2='-74.2' y2='-11.8' stroke-opacity='.04'/%3E%3Cpath d='M-94,26Q-80,12 -66,26' stroke-opacity='.05'/%3E%3Cg transform='translate(-80,-18)' fill='%23e9b949' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,1.5L-1.8,7H1.8Z'/%3E%3Ccircle cx='0' cy='-3.2' r='2.6'/%3E%3Ccircle cx='-3' cy='1.2' r='2.6'/%3E%3Ccircle cx='3' cy='1.2' r='2.6'/%3E%3C/g%3E%3Cpath d='M0,40L40,0L80,40L40,80Z' stroke-opacity='.075'/%3E%3Cline x1='40' y1='80' x2='17.0' y2='45.4' stroke-opacity='.04'/%3E%3Cline x1='40' y1='80' x2='63.0' y2='45.4' stroke-opacity='.04'/%3E%3Cline x1='40' y1='80' x2='22.7' y2='39.7' stroke-opacity='.04'/%3E%3Cline x1='40' y1='80' x2='57.3' y2='39.7' stroke-opacity='.04'/%3E%3Cline x1='40' y1='80' x2='28.5' y2='33.9' stroke-opacity='.04'/%3E%3Cline x1='40' y1='80' x2='51.5' y2='33.9' stroke-opacity='.04'/%3E%3Cline x1='40' y1='80' x2='34.2' y2='28.2' stroke-opacity='.04'/%3E%3Cline x1='40' y1='80' x2='45.8' y2='28.2' stroke-opacity='.04'/%3E%3Cpath d='M26,66Q40,52 54,66' stroke-opacity='.05'/%3E%3Cg transform='translate(40,22)' fill='%239b3347' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,6C-7,0.5 -7,-5.5 -3.5,-5.5C-1.7,-5.5 0,-4 0,-2.8C0,-4 1.7,-5.5 3.5,-5.5C7,-5.5 7,0.5 0,6Z'/%3E%3C/g%3E%3Cpath d='M-40,0L0,-40L40,0L0,40Z' stroke-opacity='.075'/%3E%3Cline x1='0' y1='40' x2='-23.0' y2='5.4' stroke-opacity='.04'/%3E%3Cline x1='0' y1='40' x2='23.0' y2='5.4' stroke-opacity='.04'/%3E%3Cline x1='0' y1='40' x2='-17.3' y2='-0.3' stroke-opacity='.04'/%3E%3Cline x1='0' y1='40' x2='17.3' y2='-0.3' stroke-opacity='.04'/%3E%3Cline x1='0' y1='40' x2='-11.5' y2='-6.1' stroke-opacity='.04'/%3E%3Cline x1='0' y1='40' x2='11.5' y2='-6.1' stroke-opacity='.04'/%3E%3Cline x1='0' y1='40' x2='-5.8' y2='-11.8' stroke-opacity='.04'/%3E%3Cline x1='0' y1='40' x2='5.8' y2='-11.8' stroke-opacity='.04'/%3E%3Cpath d='M-14,26Q0,12 14,26' stroke-opacity='.05'/%3E%3Cg transform='translate(0,-18)' fill='%23e9b949' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,-6C-7,0 -7,4.5 -3.4,4.5C-1.8,4.5 -.6,3.4 0,2.3L-1.8,7H1.8L0,2.3C.6,3.4 1.8,4.5 3.4,4.5C7,4.5 7,0 0,-6Z'/%3E%3C/g%3E%3Cpath d='M80,40L120,0L160,40L120,80Z' stroke-opacity='.075'/%3E%3Cline x1='120' y1='80' x2='97.0' y2='45.4' stroke-opacity='.04'/%3E%3Cline x1='120' y1='80' x2='143.0' y2='45.4' stroke-opacity='.04'/%3E%3Cline x1='120' y1='80' x2='102.7' y2='39.7' stroke-opacity='.04'/%3E%3Cline x1='120' y1='80' x2='137.3' y2='39.7' stroke-opacity='.04'/%3E%3Cline x1='120' y1='80' x2='108.5' y2='33.9' stroke-opacity='.04'/%3E%3Cline x1='120' y1='80' x2='131.5' y2='33.9' stroke-opacity='.04'/%3E%3Cline x1='120' y1='80' x2='114.2' y2='28.2' stroke-opacity='.04'/%3E%3Cline x1='120' y1='80' x2='125.8' y2='28.2' stroke-opacity='.04'/%3E%3Cpath d='M106,66Q120,52 134,66' stroke-opacity='.05'/%3E%3Cg transform='translate(120,22)' fill='%239b3347' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,-6.5L4.8,0L0,6.5L-4.8,0Z'/%3E%3C/g%3E%3Cpath d='M40,0L80,-40L120,0L80,40Z' stroke-opacity='.075'/%3E%3Cline x1='80' y1='40' x2='57.0' y2='5.4' stroke-opacity='.04'/%3E%3Cline x1='80' y1='40' x2='103.0' y2='5.4' stroke-opacity='.04'/%3E%3Cline x1='80' y1='40' x2='62.7' y2='-0.3' stroke-opacity='.04'/%3E%3Cline x1='80' y1='40' x2='97.3' y2='-0.3' stroke-opacity='.04'/%3E%3Cline x1='80' y1='40' x2='68.5' y2='-6.1' stroke-opacity='.04'/%3E%3Cline x1='80' y1='40' x2='91.5' y2='-6.1' stroke-opacity='.04'/%3E%3Cline x1='80' y1='40' x2='74.2' y2='-11.8' stroke-opacity='.04'/%3E%3Cline x1='80' y1='40' x2='85.8' y2='-11.8' stroke-opacity='.04'/%3E%3Cpath d='M66,26Q80,12 94,26' stroke-opacity='.05'/%3E%3Cg transform='translate(80,-18)' fill='%23e9b949' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,1.5L-1.8,7H1.8Z'/%3E%3Ccircle cx='0' cy='-3.2' r='2.6'/%3E%3Ccircle cx='-3' cy='1.2' r='2.6'/%3E%3Ccircle cx='3' cy='1.2' r='2.6'/%3E%3C/g%3E%3Cpath d='M160,40L200,0L240,40L200,80Z' stroke-opacity='.075'/%3E%3Cline x1='200' y1='80' x2='177.0' y2='45.4' stroke-opacity='.04'/%3E%3Cline x1='200' y1='80' x2='223.0' y2='45.4' stroke-opacity='.04'/%3E%3Cline x1='200' y1='80' x2='182.7' y2='39.7' stroke-opacity='.04'/%3E%3Cline x1='200' y1='80' x2='217.3' y2='39.7' stroke-opacity='.04'/%3E%3Cline x1='200' y1='80' x2='188.5' y2='33.9' stroke-opacity='.04'/%3E%3Cline x1='200' y1='80' x2='211.5' y2='33.9' stroke-opacity='.04'/%3E%3Cline x1='200' y1='80' x2='194.2' y2='28.2' stroke-opacity='.04'/%3E%3Cline x1='200' y1='80' x2='205.8' y2='28.2' stroke-opacity='.04'/%3E%3Cpath d='M186,66Q200,52 214,66' stroke-opacity='.05'/%3E%3Cg transform='translate(200,22)' fill='%239b3347' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,6C-7,0.5 -7,-5.5 -3.5,-5.5C-1.7,-5.5 0,-4 0,-2.8C0,-4 1.7,-5.5 3.5,-5.5C7,-5.5 7,0.5 0,6Z'/%3E%3C/g%3E%3Cpath d='M120,0L160,-40L200,0L160,40Z' stroke-opacity='.075'/%3E%3Cline x1='160' y1='40' x2='137.0' y2='5.4' stroke-opacity='.04'/%3E%3Cline x1='160' y1='40' x2='183.0' y2='5.4' stroke-opacity='.04'/%3E%3Cline x1='160' y1='40' x2='142.7' y2='-0.3' stroke-opacity='.04'/%3E%3Cline x1='160' y1='40' x2='177.3' y2='-0.3' stroke-opacity='.04'/%3E%3Cline x1='160' y1='40' x2='148.5' y2='-6.1' stroke-opacity='.04'/%3E%3Cline x1='160' y1='40' x2='171.5' y2='-6.1' stroke-opacity='.04'/%3E%3Cline x1='160' y1='40' x2='154.2' y2='-11.8' stroke-opacity='.04'/%3E%3Cline x1='160' y1='40' x2='165.8' y2='-11.8' stroke-opacity='.04'/%3E%3Cpath d='M146,26Q160,12 174,26' stroke-opacity='.05'/%3E%3Cg transform='translate(160,-18)' fill='%23e9b949' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,-6C-7,0 -7,4.5 -3.4,4.5C-1.8,4.5 -.6,3.4 0,2.3L-1.8,7H1.8L0,2.3C.6,3.4 1.8,4.5 3.4,4.5C7,4.5 7,0 0,-6Z'/%3E%3C/g%3E%3Cpath d='M240,40L280,0L320,40L280,80Z' stroke-opacity='.075'/%3E%3Cline x1='280' y1='80' x2='257.0' y2='45.4' stroke-opacity='.04'/%3E%3Cline x1='280' y1='80' x2='303.0' y2='45.4' stroke-opacity='.04'/%3E%3Cline x1='280' y1='80' x2='262.7' y2='39.7' stroke-opacity='.04'/%3E%3Cline x1='280' y1='80' x2='297.3' y2='39.7' stroke-opacity='.04'/%3E%3Cline x1='280' y1='80' x2='268.5' y2='33.9' stroke-opacity='.04'/%3E%3Cline x1='280' y1='80' x2='291.5' y2='33.9' stroke-opacity='.04'/%3E%3Cline x1='280' y1='80' x2='274.2' y2='28.2' stroke-opacity='.04'/%3E%3Cline x1='280' y1='80' x2='285.8' y2='28.2' stroke-opacity='.04'/%3E%3Cpath d='M266,66Q280,52 294,66' stroke-opacity='.05'/%3E%3Cg transform='translate(280,22)' fill='%239b3347' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,-6.5L4.8,0L0,6.5L-4.8,0Z'/%3E%3C/g%3E%3Cpath d='M200,0L240,-40L280,0L240,40Z' stroke-opacity='.075'/%3E%3Cline x1='240' y1='40' x2='217.0' y2='5.4' stroke-opacity='.04'/%3E%3Cline x1='240' y1='40' x2='263.0' y2='5.4' stroke-opacity='.04'/%3E%3Cline x1='240' y1='40' x2='222.7' y2='-0.3' stroke-opacity='.04'/%3E%3Cline x1='240' y1='40' x2='257.3' y2='-0.3' stroke-opacity='.04'/%3E%3Cline x1='240' y1='40' x2='228.5' y2='-6.1' stroke-opacity='.04'/%3E%3Cline x1='240' y1='40' x2='251.5' y2='-6.1' stroke-opacity='.04'/%3E%3Cline x1='240' y1='40' x2='234.2' y2='-11.8' stroke-opacity='.04'/%3E%3Cline x1='240' y1='40' x2='245.8' y2='-11.8' stroke-opacity='.04'/%3E%3Cpath d='M226,26Q240,12 254,26' stroke-opacity='.05'/%3E%3Cg transform='translate(240,-18)' fill='%23e9b949' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,1.5L-1.8,7H1.8Z'/%3E%3Ccircle cx='0' cy='-3.2' r='2.6'/%3E%3Ccircle cx='-3' cy='1.2' r='2.6'/%3E%3Ccircle cx='3' cy='1.2' r='2.6'/%3E%3C/g%3E%3Cpath d='M-80,120L-40,80L0,120L-40,160Z' stroke-opacity='.075'/%3E%3Cline x1='-40' y1='160' x2='-63.0' y2='125.4' stroke-opacity='.04'/%3E%3Cline x1='-40' y1='160' x2='-17.0' y2='125.4' stroke-opacity='.04'/%3E%3Cline x1='-40' y1='160' x2='-57.3' y2='119.7' stroke-opacity='.04'/%3E%3Cline x1='-40' y1='160' x2='-22.7' y2='119.7' stroke-opacity='.04'/%3E%3Cline x1='-40' y1='160' x2='-51.5' y2='113.9' stroke-opacity='.04'/%3E%3Cline x1='-40' y1='160' x2='-28.5' y2='113.9' stroke-opacity='.04'/%3E%3Cline x1='-40' y1='160' x2='-45.8' y2='108.2' stroke-opacity='.04'/%3E%3Cline x1='-40' y1='160' x2='-34.2' y2='108.2' stroke-opacity='.04'/%3E%3Cpath d='M-54,146Q-40,132 -26,146' stroke-opacity='.05'/%3E%3Cg transform='translate(-40,102)' fill='%239b3347' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,6C-7,0.5 -7,-5.5 -3.5,-5.5C-1.7,-5.5 0,-4 0,-2.8C0,-4 1.7,-5.5 3.5,-5.5C7,-5.5 7,0.5 0,6Z'/%3E%3C/g%3E%3Cpath d='M-120,80L-80,40L-40,80L-80,120Z' stroke-opacity='.075'/%3E%3Cline x1='-80' y1='120' x2='-103.0' y2='85.4' stroke-opacity='.04'/%3E%3Cline x1='-80' y1='120' x2='-57.0' y2='85.4' stroke-opacity='.04'/%3E%3Cline x1='-80' y1='120' x2='-97.3' y2='79.7' stroke-opacity='.04'/%3E%3Cline x1='-80' y1='120' x2='-62.7' y2='79.7' stroke-opacity='.04'/%3E%3Cline x1='-80' y1='120' x2='-91.5' y2='73.9' stroke-opacity='.04'/%3E%3Cline x1='-80' y1='120' x2='-68.5' y2='73.9' stroke-opacity='.04'/%3E%3Cline x1='-80' y1='120' x2='-85.8' y2='68.2' stroke-opacity='.04'/%3E%3Cline x1='-80' y1='120' x2='-74.2' y2='68.2' stroke-opacity='.04'/%3E%3Cpath d='M-94,106Q-80,92 -66,106' stroke-opacity='.05'/%3E%3Cg transform='translate(-80,62)' fill='%23e9b949' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,-6C-7,0 -7,4.5 -3.4,4.5C-1.8,4.5 -.6,3.4 0,2.3L-1.8,7H1.8L0,2.3C.6,3.4 1.8,4.5 3.4,4.5C7,4.5 7,0 0,-6Z'/%3E%3C/g%3E%3Cpath d='M0,120L40,80L80,120L40,160Z' stroke-opacity='.075'/%3E%3Cline x1='40' y1='160' x2='17.0' y2='125.4' stroke-opacity='.04'/%3E%3Cline x1='40' y1='160' x2='63.0' y2='125.4' stroke-opacity='.04'/%3E%3Cline x1='40' y1='160' x2='22.7' y2='119.7' stroke-opacity='.04'/%3E%3Cline x1='40' y1='160' x2='57.3' y2='119.7' stroke-opacity='.04'/%3E%3Cline x1='40' y1='160' x2='28.5' y2='113.9' stroke-opacity='.04'/%3E%3Cline x1='40' y1='160' x2='51.5' y2='113.9' stroke-opacity='.04'/%3E%3Cline x1='40' y1='160' x2='34.2' y2='108.2' stroke-opacity='.04'/%3E%3Cline x1='40' y1='160' x2='45.8' y2='108.2' stroke-opacity='.04'/%3E%3Cpath d='M26,146Q40,132 54,146' stroke-opacity='.05'/%3E%3Cg transform='translate(40,102)' fill='%239b3347' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,-6.5L4.8,0L0,6.5L-4.8,0Z'/%3E%3C/g%3E%3Cpath d='M-40,80L0,40L40,80L0,120Z' stroke-opacity='.075'/%3E%3Cline x1='0' y1='120' x2='-23.0' y2='85.4' stroke-opacity='.04'/%3E%3Cline x1='0' y1='120' x2='23.0' y2='85.4' stroke-opacity='.04'/%3E%3Cline x1='0' y1='120' x2='-17.3' y2='79.7' stroke-opacity='.04'/%3E%3Cline x1='0' y1='120' x2='17.3' y2='79.7' stroke-opacity='.04'/%3E%3Cline x1='0' y1='120' x2='-11.5' y2='73.9' stroke-opacity='.04'/%3E%3Cline x1='0' y1='120' x2='11.5' y2='73.9' stroke-opacity='.04'/%3E%3Cline x1='0' y1='120' x2='-5.8' y2='68.2' stroke-opacity='.04'/%3E%3Cline x1='0' y1='120' x2='5.8' y2='68.2' stroke-opacity='.04'/%3E%3Cpath d='M-14,106Q0,92 14,106' stroke-opacity='.05'/%3E%3Cg transform='translate(0,62)' fill='%23e9b949' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,1.5L-1.8,7H1.8Z'/%3E%3Ccircle cx='0' cy='-3.2' r='2.6'/%3E%3Ccircle cx='-3' cy='1.2' r='2.6'/%3E%3Ccircle cx='3' cy='1.2' r='2.6'/%3E%3C/g%3E%3Cpath d='M80,120L120,80L160,120L120,160Z' stroke-opacity='.075'/%3E%3Cline x1='120' y1='160' x2='97.0' y2='125.4' stroke-opacity='.04'/%3E%3Cline x1='120' y1='160' x2='143.0' y2='125.4' stroke-opacity='.04'/%3E%3Cline x1='120' y1='160' x2='102.7' y2='119.7' stroke-opacity='.04'/%3E%3Cline x1='120' y1='160' x2='137.3' y2='119.7' stroke-opacity='.04'/%3E%3Cline x1='120' y1='160' x2='108.5' y2='113.9' stroke-opacity='.04'/%3E%3Cline x1='120' y1='160' x2='131.5' y2='113.9' stroke-opacity='.04'/%3E%3Cline x1='120' y1='160' x2='114.2' y2='108.2' stroke-opacity='.04'/%3E%3Cline x1='120' y1='160' x2='125.8' y2='108.2' stroke-opacity='.04'/%3E%3Cpath d='M106,146Q120,132 134,146' stroke-opacity='.05'/%3E%3Cg transform='translate(120,102)' fill='%239b3347' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,6C-7,0.5 -7,-5.5 -3.5,-5.5C-1.7,-5.5 0,-4 0,-2.8C0,-4 1.7,-5.5 3.5,-5.5C7,-5.5 7,0.5 0,6Z'/%3E%3C/g%3E%3Cpath d='M40,80L80,40L120,80L80,120Z' stroke-opacity='.075'/%3E%3Cline x1='80' y1='120' x2='57.0' y2='85.4' stroke-opacity='.04'/%3E%3Cline x1='80' y1='120' x2='103.0' y2='85.4' stroke-opacity='.04'/%3E%3Cline x1='80' y1='120' x2='62.7' y2='79.7' stroke-opacity='.04'/%3E%3Cline x1='80' y1='120' x2='97.3' y2='79.7' stroke-opacity='.04'/%3E%3Cline x1='80' y1='120' x2='68.5' y2='73.9' stroke-opacity='.04'/%3E%3Cline x1='80' y1='120' x2='91.5' y2='73.9' stroke-opacity='.04'/%3E%3Cline x1='80' y1='120' x2='74.2' y2='68.2' stroke-opacity='.04'/%3E%3Cline x1='80' y1='120' x2='85.8' y2='68.2' stroke-opacity='.04'/%3E%3Cpath d='M66,106Q80,92 94,106' stroke-opacity='.05'/%3E%3Cg transform='translate(80,62)' fill='%23e9b949' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,-6C-7,0 -7,4.5 -3.4,4.5C-1.8,4.5 -.6,3.4 0,2.3L-1.8,7H1.8L0,2.3C.6,3.4 1.8,4.5 3.4,4.5C7,4.5 7,0 0,-6Z'/%3E%3C/g%3E%3Cpath d='M160,120L200,80L240,120L200,160Z' stroke-opacity='.075'/%3E%3Cline x1='200' y1='160' x2='177.0' y2='125.4' stroke-opacity='.04'/%3E%3Cline x1='200' y1='160' x2='223.0' y2='125.4' stroke-opacity='.04'/%3E%3Cline x1='200' y1='160' x2='182.7' y2='119.7' stroke-opacity='.04'/%3E%3Cline x1='200' y1='160' x2='217.3' y2='119.7' stroke-opacity='.04'/%3E%3Cline x1='200' y1='160' x2='188.5' y2='113.9' stroke-opacity='.04'/%3E%3Cline x1='200' y1='160' x2='211.5' y2='113.9' stroke-opacity='.04'/%3E%3Cline x1='200' y1='160' x2='194.2' y2='108.2' stroke-opacity='.04'/%3E%3Cline x1='200' y1='160' x2='205.8' y2='108.2' stroke-opacity='.04'/%3E%3Cpath d='M186,146Q200,132 214,146' stroke-opacity='.05'/%3E%3Cg transform='translate(200,102)' fill='%239b3347' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,-6.5L4.8,0L0,6.5L-4.8,0Z'/%3E%3C/g%3E%3Cpath d='M120,80L160,40L200,80L160,120Z' stroke-opacity='.075'/%3E%3Cline x1='160' y1='120' x2='137.0' y2='85.4' stroke-opacity='.04'/%3E%3Cline x1='160' y1='120' x2='183.0' y2='85.4' stroke-opacity='.04'/%3E%3Cline x1='160' y1='120' x2='142.7' y2='79.7' stroke-opacity='.04'/%3E%3Cline x1='160' y1='120' x2='177.3' y2='79.7' stroke-opacity='.04'/%3E%3Cline x1='160' y1='120' x2='148.5' y2='73.9' stroke-opacity='.04'/%3E%3Cline x1='160' y1='120' x2='171.5' y2='73.9' stroke-opacity='.04'/%3E%3Cline x1='160' y1='120' x2='154.2' y2='68.2' stroke-opacity='.04'/%3E%3Cline x1='160' y1='120' x2='165.8' y2='68.2' stroke-opacity='.04'/%3E%3Cpath d='M146,106Q160,92 174,106' stroke-opacity='.05'/%3E%3Cg transform='translate(160,62)' fill='%23e9b949' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,1.5L-1.8,7H1.8Z'/%3E%3Ccircle cx='0' cy='-3.2' r='2.6'/%3E%3Ccircle cx='-3' cy='1.2' r='2.6'/%3E%3Ccircle cx='3' cy='1.2' r='2.6'/%3E%3C/g%3E%3Cpath d='M240,120L280,80L320,120L280,160Z' stroke-opacity='.075'/%3E%3Cline x1='280' y1='160' x2='257.0' y2='125.4' stroke-opacity='.04'/%3E%3Cline x1='280' y1='160' x2='303.0' y2='125.4' stroke-opacity='.04'/%3E%3Cline x1='280' y1='160' x2='262.7' y2='119.7' stroke-opacity='.04'/%3E%3Cline x1='280' y1='160' x2='297.3' y2='119.7' stroke-opacity='.04'/%3E%3Cline x1='280' y1='160' x2='268.5' y2='113.9' stroke-opacity='.04'/%3E%3Cline x1='280' y1='160' x2='291.5' y2='113.9' stroke-opacity='.04'/%3E%3Cline x1='280' y1='160' x2='274.2' y2='108.2' stroke-opacity='.04'/%3E%3Cline x1='280' y1='160' x2='285.8' y2='108.2' stroke-opacity='.04'/%3E%3Cpath d='M266,146Q280,132 294,146' stroke-opacity='.05'/%3E%3Cg transform='translate(280,102)' fill='%239b3347' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,6C-7,0.5 -7,-5.5 -3.5,-5.5C-1.7,-5.5 0,-4 0,-2.8C0,-4 1.7,-5.5 3.5,-5.5C7,-5.5 7,0.5 0,6Z'/%3E%3C/g%3E%3Cpath d='M200,80L240,40L280,80L240,120Z' stroke-opacity='.075'/%3E%3Cline x1='240' y1='120' x2='217.0' y2='85.4' stroke-opacity='.04'/%3E%3Cline x1='240' y1='120' x2='263.0' y2='85.4' stroke-opacity='.04'/%3E%3Cline x1='240' y1='120' x2='222.7' y2='79.7' stroke-opacity='.04'/%3E%3Cline x1='240' y1='120' x2='257.3' y2='79.7' stroke-opacity='.04'/%3E%3Cline x1='240' y1='120' x2='228.5' y2='73.9' stroke-opacity='.04'/%3E%3Cline x1='240' y1='120' x2='251.5' y2='73.9' stroke-opacity='.04'/%3E%3Cline x1='240' y1='120' x2='234.2' y2='68.2' stroke-opacity='.04'/%3E%3Cline x1='240' y1='120' x2='245.8' y2='68.2' stroke-opacity='.04'/%3E%3Cpath d='M226,106Q240,92 254,106' stroke-opacity='.05'/%3E%3Cg transform='translate(240,62)' fill='%23e9b949' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,-6C-7,0 -7,4.5 -3.4,4.5C-1.8,4.5 -.6,3.4 0,2.3L-1.8,7H1.8L0,2.3C.6,3.4 1.8,4.5 3.4,4.5C7,4.5 7,0 0,-6Z'/%3E%3C/g%3E%3Cpath d='M-80,200L-40,160L0,200L-40,240Z' stroke-opacity='.075'/%3E%3Cline x1='-40' y1='240' x2='-63.0' y2='205.4' stroke-opacity='.04'/%3E%3Cline x1='-40' y1='240' x2='-17.0' y2='205.4' stroke-opacity='.04'/%3E%3Cline x1='-40' y1='240' x2='-57.3' y2='199.7' stroke-opacity='.04'/%3E%3Cline x1='-40' y1='240' x2='-22.7' y2='199.7' stroke-opacity='.04'/%3E%3Cline x1='-40' y1='240' x2='-51.5' y2='193.9' stroke-opacity='.04'/%3E%3Cline x1='-40' y1='240' x2='-28.5' y2='193.9' stroke-opacity='.04'/%3E%3Cline x1='-40' y1='240' x2='-45.8' y2='188.2' stroke-opacity='.04'/%3E%3Cline x1='-40' y1='240' x2='-34.2' y2='188.2' stroke-opacity='.04'/%3E%3Cpath d='M-54,226Q-40,212 -26,226' stroke-opacity='.05'/%3E%3Cg transform='translate(-40,182)' fill='%239b3347' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,-6.5L4.8,0L0,6.5L-4.8,0Z'/%3E%3C/g%3E%3Cpath d='M-120,160L-80,120L-40,160L-80,200Z' stroke-opacity='.075'/%3E%3Cline x1='-80' y1='200' x2='-103.0' y2='165.4' stroke-opacity='.04'/%3E%3Cline x1='-80' y1='200' x2='-57.0' y2='165.4' stroke-opacity='.04'/%3E%3Cline x1='-80' y1='200' x2='-97.3' y2='159.7' stroke-opacity='.04'/%3E%3Cline x1='-80' y1='200' x2='-62.7' y2='159.7' stroke-opacity='.04'/%3E%3Cline x1='-80' y1='200' x2='-91.5' y2='153.9' stroke-opacity='.04'/%3E%3Cline x1='-80' y1='200' x2='-68.5' y2='153.9' stroke-opacity='.04'/%3E%3Cline x1='-80' y1='200' x2='-85.8' y2='148.2' stroke-opacity='.04'/%3E%3Cline x1='-80' y1='200' x2='-74.2' y2='148.2' stroke-opacity='.04'/%3E%3Cpath d='M-94,186Q-80,172 -66,186' stroke-opacity='.05'/%3E%3Cg transform='translate(-80,142)' fill='%23e9b949' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,1.5L-1.8,7H1.8Z'/%3E%3Ccircle cx='0' cy='-3.2' r='2.6'/%3E%3Ccircle cx='-3' cy='1.2' r='2.6'/%3E%3Ccircle cx='3' cy='1.2' r='2.6'/%3E%3C/g%3E%3Cpath d='M0,200L40,160L80,200L40,240Z' stroke-opacity='.075'/%3E%3Cline x1='40' y1='240' x2='17.0' y2='205.4' stroke-opacity='.04'/%3E%3Cline x1='40' y1='240' x2='63.0' y2='205.4' stroke-opacity='.04'/%3E%3Cline x1='40' y1='240' x2='22.7' y2='199.7' stroke-opacity='.04'/%3E%3Cline x1='40' y1='240' x2='57.3' y2='199.7' stroke-opacity='.04'/%3E%3Cline x1='40' y1='240' x2='28.5' y2='193.9' stroke-opacity='.04'/%3E%3Cline x1='40' y1='240' x2='51.5' y2='193.9' stroke-opacity='.04'/%3E%3Cline x1='40' y1='240' x2='34.2' y2='188.2' stroke-opacity='.04'/%3E%3Cline x1='40' y1='240' x2='45.8' y2='188.2' stroke-opacity='.04'/%3E%3Cpath d='M26,226Q40,212 54,226' stroke-opacity='.05'/%3E%3Cg transform='translate(40,182)' fill='%239b3347' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,6C-7,0.5 -7,-5.5 -3.5,-5.5C-1.7,-5.5 0,-4 0,-2.8C0,-4 1.7,-5.5 3.5,-5.5C7,-5.5 7,0.5 0,6Z'/%3E%3C/g%3E%3Cpath d='M-40,160L0,120L40,160L0,200Z' stroke-opacity='.075'/%3E%3Cline x1='0' y1='200' x2='-23.0' y2='165.4' stroke-opacity='.04'/%3E%3Cline x1='0' y1='200' x2='23.0' y2='165.4' stroke-opacity='.04'/%3E%3Cline x1='0' y1='200' x2='-17.3' y2='159.7' stroke-opacity='.04'/%3E%3Cline x1='0' y1='200' x2='17.3' y2='159.7' stroke-opacity='.04'/%3E%3Cline x1='0' y1='200' x2='-11.5' y2='153.9' stroke-opacity='.04'/%3E%3Cline x1='0' y1='200' x2='11.5' y2='153.9' stroke-opacity='.04'/%3E%3Cline x1='0' y1='200' x2='-5.8' y2='148.2' stroke-opacity='.04'/%3E%3Cline x1='0' y1='200' x2='5.8' y2='148.2' stroke-opacity='.04'/%3E%3Cpath d='M-14,186Q0,172 14,186' stroke-opacity='.05'/%3E%3Cg transform='translate(0,142)' fill='%23e9b949' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,-6C-7,0 -7,4.5 -3.4,4.5C-1.8,4.5 -.6,3.4 0,2.3L-1.8,7H1.8L0,2.3C.6,3.4 1.8,4.5 3.4,4.5C7,4.5 7,0 0,-6Z'/%3E%3C/g%3E%3Cpath d='M80,200L120,160L160,200L120,240Z' stroke-opacity='.075'/%3E%3Cline x1='120' y1='240' x2='97.0' y2='205.4' stroke-opacity='.04'/%3E%3Cline x1='120' y1='240' x2='143.0' y2='205.4' stroke-opacity='.04'/%3E%3Cline x1='120' y1='240' x2='102.7' y2='199.7' stroke-opacity='.04'/%3E%3Cline x1='120' y1='240' x2='137.3' y2='199.7' stroke-opacity='.04'/%3E%3Cline x1='120' y1='240' x2='108.5' y2='193.9' stroke-opacity='.04'/%3E%3Cline x1='120' y1='240' x2='131.5' y2='193.9' stroke-opacity='.04'/%3E%3Cline x1='120' y1='240' x2='114.2' y2='188.2' stroke-opacity='.04'/%3E%3Cline x1='120' y1='240' x2='125.8' y2='188.2' stroke-opacity='.04'/%3E%3Cpath d='M106,226Q120,212 134,226' stroke-opacity='.05'/%3E%3Cg transform='translate(120,182)' fill='%239b3347' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,-6.5L4.8,0L0,6.5L-4.8,0Z'/%3E%3C/g%3E%3Cpath d='M40,160L80,120L120,160L80,200Z' stroke-opacity='.075'/%3E%3Cline x1='80' y1='200' x2='57.0' y2='165.4' stroke-opacity='.04'/%3E%3Cline x1='80' y1='200' x2='103.0' y2='165.4' stroke-opacity='.04'/%3E%3Cline x1='80' y1='200' x2='62.7' y2='159.7' stroke-opacity='.04'/%3E%3Cline x1='80' y1='200' x2='97.3' y2='159.7' stroke-opacity='.04'/%3E%3Cline x1='80' y1='200' x2='68.5' y2='153.9' stroke-opacity='.04'/%3E%3Cline x1='80' y1='200' x2='91.5' y2='153.9' stroke-opacity='.04'/%3E%3Cline x1='80' y1='200' x2='74.2' y2='148.2' stroke-opacity='.04'/%3E%3Cline x1='80' y1='200' x2='85.8' y2='148.2' stroke-opacity='.04'/%3E%3Cpath d='M66,186Q80,172 94,186' stroke-opacity='.05'/%3E%3Cg transform='translate(80,142)' fill='%23e9b949' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,1.5L-1.8,7H1.8Z'/%3E%3Ccircle cx='0' cy='-3.2' r='2.6'/%3E%3Ccircle cx='-3' cy='1.2' r='2.6'/%3E%3Ccircle cx='3' cy='1.2' r='2.6'/%3E%3C/g%3E%3Cpath d='M160,200L200,160L240,200L200,240Z' stroke-opacity='.075'/%3E%3Cline x1='200' y1='240' x2='177.0' y2='205.4' stroke-opacity='.04'/%3E%3Cline x1='200' y1='240' x2='223.0' y2='205.4' stroke-opacity='.04'/%3E%3Cline x1='200' y1='240' x2='182.7' y2='199.7' stroke-opacity='.04'/%3E%3Cline x1='200' y1='240' x2='217.3' y2='199.7' stroke-opacity='.04'/%3E%3Cline x1='200' y1='240' x2='188.5' y2='193.9' stroke-opacity='.04'/%3E%3Cline x1='200' y1='240' x2='211.5' y2='193.9' stroke-opacity='.04'/%3E%3Cline x1='200' y1='240' x2='194.2' y2='188.2' stroke-opacity='.04'/%3E%3Cline x1='200' y1='240' x2='205.8' y2='188.2' stroke-opacity='.04'/%3E%3Cpath d='M186,226Q200,212 214,226' stroke-opacity='.05'/%3E%3Cg transform='translate(200,182)' fill='%239b3347' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,6C-7,0.5 -7,-5.5 -3.5,-5.5C-1.7,-5.5 0,-4 0,-2.8C0,-4 1.7,-5.5 3.5,-5.5C7,-5.5 7,0.5 0,6Z'/%3E%3C/g%3E%3Cpath d='M120,160L160,120L200,160L160,200Z' stroke-opacity='.075'/%3E%3Cline x1='160' y1='200' x2='137.0' y2='165.4' stroke-opacity='.04'/%3E%3Cline x1='160' y1='200' x2='183.0' y2='165.4' stroke-opacity='.04'/%3E%3Cline x1='160' y1='200' x2='142.7' y2='159.7' stroke-opacity='.04'/%3E%3Cline x1='160' y1='200' x2='177.3' y2='159.7' stroke-opacity='.04'/%3E%3Cline x1='160' y1='200' x2='148.5' y2='153.9' stroke-opacity='.04'/%3E%3Cline x1='160' y1='200' x2='171.5' y2='153.9' stroke-opacity='.04'/%3E%3Cline x1='160' y1='200' x2='154.2' y2='148.2' stroke-opacity='.04'/%3E%3Cline x1='160' y1='200' x2='165.8' y2='148.2' stroke-opacity='.04'/%3E%3Cpath d='M146,186Q160,172 174,186' stroke-opacity='.05'/%3E%3Cg transform='translate(160,142)' fill='%23e9b949' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,-6C-7,0 -7,4.5 -3.4,4.5C-1.8,4.5 -.6,3.4 0,2.3L-1.8,7H1.8L0,2.3C.6,3.4 1.8,4.5 3.4,4.5C7,4.5 7,0 0,-6Z'/%3E%3C/g%3E%3Cpath d='M240,200L280,160L320,200L280,240Z' stroke-opacity='.075'/%3E%3Cline x1='280' y1='240' x2='257.0' y2='205.4' stroke-opacity='.04'/%3E%3Cline x1='280' y1='240' x2='303.0' y2='205.4' stroke-opacity='.04'/%3E%3Cline x1='280' y1='240' x2='262.7' y2='199.7' stroke-opacity='.04'/%3E%3Cline x1='280' y1='240' x2='297.3' y2='199.7' stroke-opacity='.04'/%3E%3Cline x1='280' y1='240' x2='268.5' y2='193.9' stroke-opacity='.04'/%3E%3Cline x1='280' y1='240' x2='291.5' y2='193.9' stroke-opacity='.04'/%3E%3Cline x1='280' y1='240' x2='274.2' y2='188.2' stroke-opacity='.04'/%3E%3Cline x1='280' y1='240' x2='285.8' y2='188.2' stroke-opacity='.04'/%3E%3Cpath d='M266,226Q280,212 294,226' stroke-opacity='.05'/%3E%3Cg transform='translate(280,182)' fill='%239b3347' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,-6.5L4.8,0L0,6.5L-4.8,0Z'/%3E%3C/g%3E%3Cpath d='M200,160L240,120L280,160L240,200Z' stroke-opacity='.075'/%3E%3Cline x1='240' y1='200' x2='217.0' y2='165.4' stroke-opacity='.04'/%3E%3Cline x1='240' y1='200' x2='263.0' y2='165.4' stroke-opacity='.04'/%3E%3Cline x1='240' y1='200' x2='222.7' y2='159.7' stroke-opacity='.04'/%3E%3Cline x1='240' y1='200' x2='257.3' y2='159.7' stroke-opacity='.04'/%3E%3Cline x1='240' y1='200' x2='228.5' y2='153.9' stroke-opacity='.04'/%3E%3Cline x1='240' y1='200' x2='251.5' y2='153.9' stroke-opacity='.04'/%3E%3Cline x1='240' y1='200' x2='234.2' y2='148.2' stroke-opacity='.04'/%3E%3Cline x1='240' y1='200' x2='245.8' y2='148.2' stroke-opacity='.04'/%3E%3Cpath d='M226,186Q240,172 254,186' stroke-opacity='.05'/%3E%3Cg transform='translate(240,142)' fill='%23e9b949' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,1.5L-1.8,7H1.8Z'/%3E%3Ccircle cx='0' cy='-3.2' r='2.6'/%3E%3Ccircle cx='-3' cy='1.2' r='2.6'/%3E%3Ccircle cx='3' cy='1.2' r='2.6'/%3E%3C/g%3E%3Cpath d='M-80,280L-40,240L0,280L-40,320Z' stroke-opacity='.075'/%3E%3Cline x1='-40' y1='320' x2='-63.0' y2='285.4' stroke-opacity='.04'/%3E%3Cline x1='-40' y1='320' x2='-17.0' y2='285.4' stroke-opacity='.04'/%3E%3Cline x1='-40' y1='320' x2='-57.3' y2='279.7' stroke-opacity='.04'/%3E%3Cline x1='-40' y1='320' x2='-22.7' y2='279.7' stroke-opacity='.04'/%3E%3Cline x1='-40' y1='320' x2='-51.5' y2='273.9' stroke-opacity='.04'/%3E%3Cline x1='-40' y1='320' x2='-28.5' y2='273.9' stroke-opacity='.04'/%3E%3Cline x1='-40' y1='320' x2='-45.8' y2='268.2' stroke-opacity='.04'/%3E%3Cline x1='-40' y1='320' x2='-34.2' y2='268.2' stroke-opacity='.04'/%3E%3Cpath d='M-54,306Q-40,292 -26,306' stroke-opacity='.05'/%3E%3Cg transform='translate(-40,262)' fill='%239b3347' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,6C-7,0.5 -7,-5.5 -3.5,-5.5C-1.7,-5.5 0,-4 0,-2.8C0,-4 1.7,-5.5 3.5,-5.5C7,-5.5 7,0.5 0,6Z'/%3E%3C/g%3E%3Cpath d='M-120,240L-80,200L-40,240L-80,280Z' stroke-opacity='.075'/%3E%3Cline x1='-80' y1='280' x2='-103.0' y2='245.4' stroke-opacity='.04'/%3E%3Cline x1='-80' y1='280' x2='-57.0' y2='245.4' stroke-opacity='.04'/%3E%3Cline x1='-80' y1='280' x2='-97.3' y2='239.7' stroke-opacity='.04'/%3E%3Cline x1='-80' y1='280' x2='-62.7' y2='239.7' stroke-opacity='.04'/%3E%3Cline x1='-80' y1='280' x2='-91.5' y2='233.9' stroke-opacity='.04'/%3E%3Cline x1='-80' y1='280' x2='-68.5' y2='233.9' stroke-opacity='.04'/%3E%3Cline x1='-80' y1='280' x2='-85.8' y2='228.2' stroke-opacity='.04'/%3E%3Cline x1='-80' y1='280' x2='-74.2' y2='228.2' stroke-opacity='.04'/%3E%3Cpath d='M-94,266Q-80,252 -66,266' stroke-opacity='.05'/%3E%3Cg transform='translate(-80,222)' fill='%23e9b949' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,-6C-7,0 -7,4.5 -3.4,4.5C-1.8,4.5 -.6,3.4 0,2.3L-1.8,7H1.8L0,2.3C.6,3.4 1.8,4.5 3.4,4.5C7,4.5 7,0 0,-6Z'/%3E%3C/g%3E%3Cpath d='M0,280L40,240L80,280L40,320Z' stroke-opacity='.075'/%3E%3Cline x1='40' y1='320' x2='17.0' y2='285.4' stroke-opacity='.04'/%3E%3Cline x1='40' y1='320' x2='63.0' y2='285.4' stroke-opacity='.04'/%3E%3Cline x1='40' y1='320' x2='22.7' y2='279.7' stroke-opacity='.04'/%3E%3Cline x1='40' y1='320' x2='57.3' y2='279.7' stroke-opacity='.04'/%3E%3Cline x1='40' y1='320' x2='28.5' y2='273.9' stroke-opacity='.04'/%3E%3Cline x1='40' y1='320' x2='51.5' y2='273.9' stroke-opacity='.04'/%3E%3Cline x1='40' y1='320' x2='34.2' y2='268.2' stroke-opacity='.04'/%3E%3Cline x1='40' y1='320' x2='45.8' y2='268.2' stroke-opacity='.04'/%3E%3Cpath d='M26,306Q40,292 54,306' stroke-opacity='.05'/%3E%3Cg transform='translate(40,262)' fill='%239b3347' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,-6.5L4.8,0L0,6.5L-4.8,0Z'/%3E%3C/g%3E%3Cpath d='M-40,240L0,200L40,240L0,280Z' stroke-opacity='.075'/%3E%3Cline x1='0' y1='280' x2='-23.0' y2='245.4' stroke-opacity='.04'/%3E%3Cline x1='0' y1='280' x2='23.0' y2='245.4' stroke-opacity='.04'/%3E%3Cline x1='0' y1='280' x2='-17.3' y2='239.7' stroke-opacity='.04'/%3E%3Cline x1='0' y1='280' x2='17.3' y2='239.7' stroke-opacity='.04'/%3E%3Cline x1='0' y1='280' x2='-11.5' y2='233.9' stroke-opacity='.04'/%3E%3Cline x1='0' y1='280' x2='11.5' y2='233.9' stroke-opacity='.04'/%3E%3Cline x1='0' y1='280' x2='-5.8' y2='228.2' stroke-opacity='.04'/%3E%3Cline x1='0' y1='280' x2='5.8' y2='228.2' stroke-opacity='.04'/%3E%3Cpath d='M-14,266Q0,252 14,266' stroke-opacity='.05'/%3E%3Cg transform='translate(0,222)' fill='%23e9b949' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,1.5L-1.8,7H1.8Z'/%3E%3Ccircle cx='0' cy='-3.2' r='2.6'/%3E%3Ccircle cx='-3' cy='1.2' r='2.6'/%3E%3Ccircle cx='3' cy='1.2' r='2.6'/%3E%3C/g%3E%3Cpath d='M80,280L120,240L160,280L120,320Z' stroke-opacity='.075'/%3E%3Cline x1='120' y1='320' x2='97.0' y2='285.4' stroke-opacity='.04'/%3E%3Cline x1='120' y1='320' x2='143.0' y2='285.4' stroke-opacity='.04'/%3E%3Cline x1='120' y1='320' x2='102.7' y2='279.7' stroke-opacity='.04'/%3E%3Cline x1='120' y1='320' x2='137.3' y2='279.7' stroke-opacity='.04'/%3E%3Cline x1='120' y1='320' x2='108.5' y2='273.9' stroke-opacity='.04'/%3E%3Cline x1='120' y1='320' x2='131.5' y2='273.9' stroke-opacity='.04'/%3E%3Cline x1='120' y1='320' x2='114.2' y2='268.2' stroke-opacity='.04'/%3E%3Cline x1='120' y1='320' x2='125.8' y2='268.2' stroke-opacity='.04'/%3E%3Cpath d='M106,306Q120,292 134,306' stroke-opacity='.05'/%3E%3Cg transform='translate(120,262)' fill='%239b3347' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,6C-7,0.5 -7,-5.5 -3.5,-5.5C-1.7,-5.5 0,-4 0,-2.8C0,-4 1.7,-5.5 3.5,-5.5C7,-5.5 7,0.5 0,6Z'/%3E%3C/g%3E%3Cpath d='M40,240L80,200L120,240L80,280Z' stroke-opacity='.075'/%3E%3Cline x1='80' y1='280' x2='57.0' y2='245.4' stroke-opacity='.04'/%3E%3Cline x1='80' y1='280' x2='103.0' y2='245.4' stroke-opacity='.04'/%3E%3Cline x1='80' y1='280' x2='62.7' y2='239.7' stroke-opacity='.04'/%3E%3Cline x1='80' y1='280' x2='97.3' y2='239.7' stroke-opacity='.04'/%3E%3Cline x1='80' y1='280' x2='68.5' y2='233.9' stroke-opacity='.04'/%3E%3Cline x1='80' y1='280' x2='91.5' y2='233.9' stroke-opacity='.04'/%3E%3Cline x1='80' y1='280' x2='74.2' y2='228.2' stroke-opacity='.04'/%3E%3Cline x1='80' y1='280' x2='85.8' y2='228.2' stroke-opacity='.04'/%3E%3Cpath d='M66,266Q80,252 94,266' stroke-opacity='.05'/%3E%3Cg transform='translate(80,222)' fill='%23e9b949' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,-6C-7,0 -7,4.5 -3.4,4.5C-1.8,4.5 -.6,3.4 0,2.3L-1.8,7H1.8L0,2.3C.6,3.4 1.8,4.5 3.4,4.5C7,4.5 7,0 0,-6Z'/%3E%3C/g%3E%3Cpath d='M160,280L200,240L240,280L200,320Z' stroke-opacity='.075'/%3E%3Cline x1='200' y1='320' x2='177.0' y2='285.4' stroke-opacity='.04'/%3E%3Cline x1='200' y1='320' x2='223.0' y2='285.4' stroke-opacity='.04'/%3E%3Cline x1='200' y1='320' x2='182.7' y2='279.7' stroke-opacity='.04'/%3E%3Cline x1='200' y1='320' x2='217.3' y2='279.7' stroke-opacity='.04'/%3E%3Cline x1='200' y1='320' x2='188.5' y2='273.9' stroke-opacity='.04'/%3E%3Cline x1='200' y1='320' x2='211.5' y2='273.9' stroke-opacity='.04'/%3E%3Cline x1='200' y1='320' x2='194.2' y2='268.2' stroke-opacity='.04'/%3E%3Cline x1='200' y1='320' x2='205.8' y2='268.2' stroke-opacity='.04'/%3E%3Cpath d='M186,306Q200,292 214,306' stroke-opacity='.05'/%3E%3Cg transform='translate(200,262)' fill='%239b3347' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,-6.5L4.8,0L0,6.5L-4.8,0Z'/%3E%3C/g%3E%3Cpath d='M120,240L160,200L200,240L160,280Z' stroke-opacity='.075'/%3E%3Cline x1='160' y1='280' x2='137.0' y2='245.4' stroke-opacity='.04'/%3E%3Cline x1='160' y1='280' x2='183.0' y2='245.4' stroke-opacity='.04'/%3E%3Cline x1='160' y1='280' x2='142.7' y2='239.7' stroke-opacity='.04'/%3E%3Cline x1='160' y1='280' x2='177.3' y2='239.7' stroke-opacity='.04'/%3E%3Cline x1='160' y1='280' x2='148.5' y2='233.9' stroke-opacity='.04'/%3E%3Cline x1='160' y1='280' x2='171.5' y2='233.9' stroke-opacity='.04'/%3E%3Cline x1='160' y1='280' x2='154.2' y2='228.2' stroke-opacity='.04'/%3E%3Cline x1='160' y1='280' x2='165.8' y2='228.2' stroke-opacity='.04'/%3E%3Cpath d='M146,266Q160,252 174,266' stroke-opacity='.05'/%3E%3Cg transform='translate(160,222)' fill='%23e9b949' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,1.5L-1.8,7H1.8Z'/%3E%3Ccircle cx='0' cy='-3.2' r='2.6'/%3E%3Ccircle cx='-3' cy='1.2' r='2.6'/%3E%3Ccircle cx='3' cy='1.2' r='2.6'/%3E%3C/g%3E%3Cpath d='M240,280L280,240L320,280L280,320Z' stroke-opacity='.075'/%3E%3Cline x1='280' y1='320' x2='257.0' y2='285.4' stroke-opacity='.04'/%3E%3Cline x1='280' y1='320' x2='303.0' y2='285.4' stroke-opacity='.04'/%3E%3Cline x1='280' y1='320' x2='262.7' y2='279.7' stroke-opacity='.04'/%3E%3Cline x1='280' y1='320' x2='297.3' y2='279.7' stroke-opacity='.04'/%3E%3Cline x1='280' y1='320' x2='268.5' y2='273.9' stroke-opacity='.04'/%3E%3Cline x1='280' y1='320' x2='291.5' y2='273.9' stroke-opacity='.04'/%3E%3Cline x1='280' y1='320' x2='274.2' y2='268.2' stroke-opacity='.04'/%3E%3Cline x1='280' y1='320' x2='285.8' y2='268.2' stroke-opacity='.04'/%3E%3Cpath d='M266,306Q280,292 294,306' stroke-opacity='.05'/%3E%3Cg transform='translate(280,262)' fill='%239b3347' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,6C-7,0.5 -7,-5.5 -3.5,-5.5C-1.7,-5.5 0,-4 0,-2.8C0,-4 1.7,-5.5 3.5,-5.5C7,-5.5 7,0.5 0,6Z'/%3E%3C/g%3E%3Cpath d='M200,240L240,200L280,240L240,280Z' stroke-opacity='.075'/%3E%3Cline x1='240' y1='280' x2='217.0' y2='245.4' stroke-opacity='.04'/%3E%3Cline x1='240' y1='280' x2='263.0' y2='245.4' stroke-opacity='.04'/%3E%3Cline x1='240' y1='280' x2='222.7' y2='239.7' stroke-opacity='.04'/%3E%3Cline x1='240' y1='280' x2='257.3' y2='239.7' stroke-opacity='.04'/%3E%3Cline x1='240' y1='280' x2='228.5' y2='233.9' stroke-opacity='.04'/%3E%3Cline x1='240' y1='280' x2='251.5' y2='233.9' stroke-opacity='.04'/%3E%3Cline x1='240' y1='280' x2='234.2' y2='228.2' stroke-opacity='.04'/%3E%3Cline x1='240' y1='280' x2='245.8' y2='228.2' stroke-opacity='.04'/%3E%3Cpath d='M226,266Q240,252 254,266' stroke-opacity='.05'/%3E%3Cg transform='translate(240,222)' fill='%23e9b949' fill-opacity='.13' stroke='none'%3E%3Cpath d='M0,-6C-7,0 -7,4.5 -3.4,4.5C-1.8,4.5 -.6,3.4 0,2.3L-1.8,7H1.8L0,2.3C.6,3.4 1.8,4.5 3.4,4.5C7,4.5 7,0 0,-6Z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E") 0 0 / 400px 400px repeat fixed, var(--bg); }
-/* Horloge et écran TV : le papier peint passe aussi, environ deux fois plus discret (voile sombre dans le fond de l'horloge) ;
-   les blocs et la table restent pleins, rien ne passe derrière les chiffres */
-:root:not([data-theme="emerald"]) .board { background:
-    radial-gradient(ellipse 70% 60% at 50% 55%, rgba(50, 16, 25, .9) 0%, rgba(15, 14, 16, 0) 70%),
-    linear-gradient(rgba(15, 14, 16, .55), rgba(15, 14, 16, .55)); }
-/* Voile à 90 % derrière le contenu, qui s'arrête avec lui (bas en dégradé) : le papier peint revient en dessous */
-:root:not([data-theme="emerald"]) :is(.side, .main-col, .lobby, .struct-page) { background: linear-gradient(180deg, rgba(15, 14, 16, .9) calc(100% - 48px), rgba(15, 14, 16, 0)); }
-:root:not([data-theme="emerald"]) :is(.side, .main-col) { align-self: start; padding-bottom: 66px; }
-:root:not([data-theme="emerald"]) .side { border-right: 0; box-shadow: 1px 0 0 var(--line); }
-@media (max-width: 1100px) { :root:not([data-theme="emerald"]) .side { background: rgba(15, 14, 16, .9); padding-bottom: 22px; box-shadow: none; } }
+/* Écrans de gestion : fond uni. Horloge et écran TV : papier peint (pique, cœur, carreau, trèfle) en doré très léger. */
+body.on-board { background: radial-gradient(ellipse 65% 72% at 50% 48%, var(--board-glow), var(--bg) 70%) fixed; }
+:root:not([data-theme="emerald"]) body.on-board { background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='400' viewBox='0 0 160 160'%3E%3Cg fill='none' stroke='%23cda862' stroke-width='0.40'%3E%3Cpath d='M-80,-40L-40,-80L0,-40L-40,0Z' stroke-opacity='.054'/%3E%3Cline x1='-40' y1='0' x2='-63.0' y2='-34.6' stroke-opacity='.029'/%3E%3Cline x1='-40' y1='0' x2='-17.0' y2='-34.6' stroke-opacity='.029'/%3E%3Cline x1='-40' y1='0' x2='-57.3' y2='-40.3' stroke-opacity='.029'/%3E%3Cline x1='-40' y1='0' x2='-22.7' y2='-40.3' stroke-opacity='.029'/%3E%3Cline x1='-40' y1='0' x2='-51.5' y2='-46.1' stroke-opacity='.029'/%3E%3Cline x1='-40' y1='0' x2='-28.5' y2='-46.1' stroke-opacity='.029'/%3E%3Cline x1='-40' y1='0' x2='-45.8' y2='-51.8' stroke-opacity='.029'/%3E%3Cline x1='-40' y1='0' x2='-34.2' y2='-51.8' stroke-opacity='.029'/%3E%3Cpath d='M-54,-14Q-40,-28 -26,-14' stroke-opacity='.036'/%3E%3Cg transform='translate(-40,-58)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,6C-7,0.5 -7,-5.5 -3.5,-5.5C-1.7,-5.5 0,-4 0,-2.8C0,-4 1.7,-5.5 3.5,-5.5C7,-5.5 7,0.5 0,6Z'/%3E%3C/g%3E%3Cpath d='M-120,-80L-80,-120L-40,-80L-80,-40Z' stroke-opacity='.054'/%3E%3Cline x1='-80' y1='-40' x2='-103.0' y2='-74.6' stroke-opacity='.029'/%3E%3Cline x1='-80' y1='-40' x2='-57.0' y2='-74.6' stroke-opacity='.029'/%3E%3Cline x1='-80' y1='-40' x2='-97.3' y2='-80.3' stroke-opacity='.029'/%3E%3Cline x1='-80' y1='-40' x2='-62.7' y2='-80.3' stroke-opacity='.029'/%3E%3Cline x1='-80' y1='-40' x2='-91.5' y2='-86.1' stroke-opacity='.029'/%3E%3Cline x1='-80' y1='-40' x2='-68.5' y2='-86.1' stroke-opacity='.029'/%3E%3Cline x1='-80' y1='-40' x2='-85.8' y2='-91.8' stroke-opacity='.029'/%3E%3Cline x1='-80' y1='-40' x2='-74.2' y2='-91.8' stroke-opacity='.029'/%3E%3Cpath d='M-94,-54Q-80,-68 -66,-54' stroke-opacity='.036'/%3E%3Cg transform='translate(-80,-98)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,-6C-7,0 -7,4.5 -3.4,4.5C-1.8,4.5 -.6,3.4 0,2.3L-1.8,7H1.8L0,2.3C.6,3.4 1.8,4.5 3.4,4.5C7,4.5 7,0 0,-6Z'/%3E%3C/g%3E%3Cpath d='M0,-40L40,-80L80,-40L40,0Z' stroke-opacity='.054'/%3E%3Cline x1='40' y1='0' x2='17.0' y2='-34.6' stroke-opacity='.029'/%3E%3Cline x1='40' y1='0' x2='63.0' y2='-34.6' stroke-opacity='.029'/%3E%3Cline x1='40' y1='0' x2='22.7' y2='-40.3' stroke-opacity='.029'/%3E%3Cline x1='40' y1='0' x2='57.3' y2='-40.3' stroke-opacity='.029'/%3E%3Cline x1='40' y1='0' x2='28.5' y2='-46.1' stroke-opacity='.029'/%3E%3Cline x1='40' y1='0' x2='51.5' y2='-46.1' stroke-opacity='.029'/%3E%3Cline x1='40' y1='0' x2='34.2' y2='-51.8' stroke-opacity='.029'/%3E%3Cline x1='40' y1='0' x2='45.8' y2='-51.8' stroke-opacity='.029'/%3E%3Cpath d='M26,-14Q40,-28 54,-14' stroke-opacity='.036'/%3E%3Cg transform='translate(40,-58)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,-6.5L4.8,0L0,6.5L-4.8,0Z'/%3E%3C/g%3E%3Cpath d='M-40,-80L0,-120L40,-80L0,-40Z' stroke-opacity='.054'/%3E%3Cline x1='0' y1='-40' x2='-23.0' y2='-74.6' stroke-opacity='.029'/%3E%3Cline x1='0' y1='-40' x2='23.0' y2='-74.6' stroke-opacity='.029'/%3E%3Cline x1='0' y1='-40' x2='-17.3' y2='-80.3' stroke-opacity='.029'/%3E%3Cline x1='0' y1='-40' x2='17.3' y2='-80.3' stroke-opacity='.029'/%3E%3Cline x1='0' y1='-40' x2='-11.5' y2='-86.1' stroke-opacity='.029'/%3E%3Cline x1='0' y1='-40' x2='11.5' y2='-86.1' stroke-opacity='.029'/%3E%3Cline x1='0' y1='-40' x2='-5.8' y2='-91.8' stroke-opacity='.029'/%3E%3Cline x1='0' y1='-40' x2='5.8' y2='-91.8' stroke-opacity='.029'/%3E%3Cpath d='M-14,-54Q0,-68 14,-54' stroke-opacity='.036'/%3E%3Cg transform='translate(0,-98)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,1.5L-1.8,7H1.8Z'/%3E%3Ccircle cx='0' cy='-3.2' r='2.6'/%3E%3Ccircle cx='-3' cy='1.2' r='2.6'/%3E%3Ccircle cx='3' cy='1.2' r='2.6'/%3E%3C/g%3E%3Cpath d='M80,-40L120,-80L160,-40L120,0Z' stroke-opacity='.054'/%3E%3Cline x1='120' y1='0' x2='97.0' y2='-34.6' stroke-opacity='.029'/%3E%3Cline x1='120' y1='0' x2='143.0' y2='-34.6' stroke-opacity='.029'/%3E%3Cline x1='120' y1='0' x2='102.7' y2='-40.3' stroke-opacity='.029'/%3E%3Cline x1='120' y1='0' x2='137.3' y2='-40.3' stroke-opacity='.029'/%3E%3Cline x1='120' y1='0' x2='108.5' y2='-46.1' stroke-opacity='.029'/%3E%3Cline x1='120' y1='0' x2='131.5' y2='-46.1' stroke-opacity='.029'/%3E%3Cline x1='120' y1='0' x2='114.2' y2='-51.8' stroke-opacity='.029'/%3E%3Cline x1='120' y1='0' x2='125.8' y2='-51.8' stroke-opacity='.029'/%3E%3Cpath d='M106,-14Q120,-28 134,-14' stroke-opacity='.036'/%3E%3Cg transform='translate(120,-58)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,6C-7,0.5 -7,-5.5 -3.5,-5.5C-1.7,-5.5 0,-4 0,-2.8C0,-4 1.7,-5.5 3.5,-5.5C7,-5.5 7,0.5 0,6Z'/%3E%3C/g%3E%3Cpath d='M40,-80L80,-120L120,-80L80,-40Z' stroke-opacity='.054'/%3E%3Cline x1='80' y1='-40' x2='57.0' y2='-74.6' stroke-opacity='.029'/%3E%3Cline x1='80' y1='-40' x2='103.0' y2='-74.6' stroke-opacity='.029'/%3E%3Cline x1='80' y1='-40' x2='62.7' y2='-80.3' stroke-opacity='.029'/%3E%3Cline x1='80' y1='-40' x2='97.3' y2='-80.3' stroke-opacity='.029'/%3E%3Cline x1='80' y1='-40' x2='68.5' y2='-86.1' stroke-opacity='.029'/%3E%3Cline x1='80' y1='-40' x2='91.5' y2='-86.1' stroke-opacity='.029'/%3E%3Cline x1='80' y1='-40' x2='74.2' y2='-91.8' stroke-opacity='.029'/%3E%3Cline x1='80' y1='-40' x2='85.8' y2='-91.8' stroke-opacity='.029'/%3E%3Cpath d='M66,-54Q80,-68 94,-54' stroke-opacity='.036'/%3E%3Cg transform='translate(80,-98)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,-6C-7,0 -7,4.5 -3.4,4.5C-1.8,4.5 -.6,3.4 0,2.3L-1.8,7H1.8L0,2.3C.6,3.4 1.8,4.5 3.4,4.5C7,4.5 7,0 0,-6Z'/%3E%3C/g%3E%3Cpath d='M160,-40L200,-80L240,-40L200,0Z' stroke-opacity='.054'/%3E%3Cline x1='200' y1='0' x2='177.0' y2='-34.6' stroke-opacity='.029'/%3E%3Cline x1='200' y1='0' x2='223.0' y2='-34.6' stroke-opacity='.029'/%3E%3Cline x1='200' y1='0' x2='182.7' y2='-40.3' stroke-opacity='.029'/%3E%3Cline x1='200' y1='0' x2='217.3' y2='-40.3' stroke-opacity='.029'/%3E%3Cline x1='200' y1='0' x2='188.5' y2='-46.1' stroke-opacity='.029'/%3E%3Cline x1='200' y1='0' x2='211.5' y2='-46.1' stroke-opacity='.029'/%3E%3Cline x1='200' y1='0' x2='194.2' y2='-51.8' stroke-opacity='.029'/%3E%3Cline x1='200' y1='0' x2='205.8' y2='-51.8' stroke-opacity='.029'/%3E%3Cpath d='M186,-14Q200,-28 214,-14' stroke-opacity='.036'/%3E%3Cg transform='translate(200,-58)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,-6.5L4.8,0L0,6.5L-4.8,0Z'/%3E%3C/g%3E%3Cpath d='M120,-80L160,-120L200,-80L160,-40Z' stroke-opacity='.054'/%3E%3Cline x1='160' y1='-40' x2='137.0' y2='-74.6' stroke-opacity='.029'/%3E%3Cline x1='160' y1='-40' x2='183.0' y2='-74.6' stroke-opacity='.029'/%3E%3Cline x1='160' y1='-40' x2='142.7' y2='-80.3' stroke-opacity='.029'/%3E%3Cline x1='160' y1='-40' x2='177.3' y2='-80.3' stroke-opacity='.029'/%3E%3Cline x1='160' y1='-40' x2='148.5' y2='-86.1' stroke-opacity='.029'/%3E%3Cline x1='160' y1='-40' x2='171.5' y2='-86.1' stroke-opacity='.029'/%3E%3Cline x1='160' y1='-40' x2='154.2' y2='-91.8' stroke-opacity='.029'/%3E%3Cline x1='160' y1='-40' x2='165.8' y2='-91.8' stroke-opacity='.029'/%3E%3Cpath d='M146,-54Q160,-68 174,-54' stroke-opacity='.036'/%3E%3Cg transform='translate(160,-98)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,1.5L-1.8,7H1.8Z'/%3E%3Ccircle cx='0' cy='-3.2' r='2.6'/%3E%3Ccircle cx='-3' cy='1.2' r='2.6'/%3E%3Ccircle cx='3' cy='1.2' r='2.6'/%3E%3C/g%3E%3Cpath d='M240,-40L280,-80L320,-40L280,0Z' stroke-opacity='.054'/%3E%3Cline x1='280' y1='0' x2='257.0' y2='-34.6' stroke-opacity='.029'/%3E%3Cline x1='280' y1='0' x2='303.0' y2='-34.6' stroke-opacity='.029'/%3E%3Cline x1='280' y1='0' x2='262.7' y2='-40.3' stroke-opacity='.029'/%3E%3Cline x1='280' y1='0' x2='297.3' y2='-40.3' stroke-opacity='.029'/%3E%3Cline x1='280' y1='0' x2='268.5' y2='-46.1' stroke-opacity='.029'/%3E%3Cline x1='280' y1='0' x2='291.5' y2='-46.1' stroke-opacity='.029'/%3E%3Cline x1='280' y1='0' x2='274.2' y2='-51.8' stroke-opacity='.029'/%3E%3Cline x1='280' y1='0' x2='285.8' y2='-51.8' stroke-opacity='.029'/%3E%3Cpath d='M266,-14Q280,-28 294,-14' stroke-opacity='.036'/%3E%3Cg transform='translate(280,-58)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,6C-7,0.5 -7,-5.5 -3.5,-5.5C-1.7,-5.5 0,-4 0,-2.8C0,-4 1.7,-5.5 3.5,-5.5C7,-5.5 7,0.5 0,6Z'/%3E%3C/g%3E%3Cpath d='M200,-80L240,-120L280,-80L240,-40Z' stroke-opacity='.054'/%3E%3Cline x1='240' y1='-40' x2='217.0' y2='-74.6' stroke-opacity='.029'/%3E%3Cline x1='240' y1='-40' x2='263.0' y2='-74.6' stroke-opacity='.029'/%3E%3Cline x1='240' y1='-40' x2='222.7' y2='-80.3' stroke-opacity='.029'/%3E%3Cline x1='240' y1='-40' x2='257.3' y2='-80.3' stroke-opacity='.029'/%3E%3Cline x1='240' y1='-40' x2='228.5' y2='-86.1' stroke-opacity='.029'/%3E%3Cline x1='240' y1='-40' x2='251.5' y2='-86.1' stroke-opacity='.029'/%3E%3Cline x1='240' y1='-40' x2='234.2' y2='-91.8' stroke-opacity='.029'/%3E%3Cline x1='240' y1='-40' x2='245.8' y2='-91.8' stroke-opacity='.029'/%3E%3Cpath d='M226,-54Q240,-68 254,-54' stroke-opacity='.036'/%3E%3Cg transform='translate(240,-98)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,-6C-7,0 -7,4.5 -3.4,4.5C-1.8,4.5 -.6,3.4 0,2.3L-1.8,7H1.8L0,2.3C.6,3.4 1.8,4.5 3.4,4.5C7,4.5 7,0 0,-6Z'/%3E%3C/g%3E%3Cpath d='M-80,40L-40,0L0,40L-40,80Z' stroke-opacity='.054'/%3E%3Cline x1='-40' y1='80' x2='-63.0' y2='45.4' stroke-opacity='.029'/%3E%3Cline x1='-40' y1='80' x2='-17.0' y2='45.4' stroke-opacity='.029'/%3E%3Cline x1='-40' y1='80' x2='-57.3' y2='39.7' stroke-opacity='.029'/%3E%3Cline x1='-40' y1='80' x2='-22.7' y2='39.7' stroke-opacity='.029'/%3E%3Cline x1='-40' y1='80' x2='-51.5' y2='33.9' stroke-opacity='.029'/%3E%3Cline x1='-40' y1='80' x2='-28.5' y2='33.9' stroke-opacity='.029'/%3E%3Cline x1='-40' y1='80' x2='-45.8' y2='28.2' stroke-opacity='.029'/%3E%3Cline x1='-40' y1='80' x2='-34.2' y2='28.2' stroke-opacity='.029'/%3E%3Cpath d='M-54,66Q-40,52 -26,66' stroke-opacity='.036'/%3E%3Cg transform='translate(-40,22)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,-6.5L4.8,0L0,6.5L-4.8,0Z'/%3E%3C/g%3E%3Cpath d='M-120,0L-80,-40L-40,0L-80,40Z' stroke-opacity='.054'/%3E%3Cline x1='-80' y1='40' x2='-103.0' y2='5.4' stroke-opacity='.029'/%3E%3Cline x1='-80' y1='40' x2='-57.0' y2='5.4' stroke-opacity='.029'/%3E%3Cline x1='-80' y1='40' x2='-97.3' y2='-0.3' stroke-opacity='.029'/%3E%3Cline x1='-80' y1='40' x2='-62.7' y2='-0.3' stroke-opacity='.029'/%3E%3Cline x1='-80' y1='40' x2='-91.5' y2='-6.1' stroke-opacity='.029'/%3E%3Cline x1='-80' y1='40' x2='-68.5' y2='-6.1' stroke-opacity='.029'/%3E%3Cline x1='-80' y1='40' x2='-85.8' y2='-11.8' stroke-opacity='.029'/%3E%3Cline x1='-80' y1='40' x2='-74.2' y2='-11.8' stroke-opacity='.029'/%3E%3Cpath d='M-94,26Q-80,12 -66,26' stroke-opacity='.036'/%3E%3Cg transform='translate(-80,-18)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,1.5L-1.8,7H1.8Z'/%3E%3Ccircle cx='0' cy='-3.2' r='2.6'/%3E%3Ccircle cx='-3' cy='1.2' r='2.6'/%3E%3Ccircle cx='3' cy='1.2' r='2.6'/%3E%3C/g%3E%3Cpath d='M0,40L40,0L80,40L40,80Z' stroke-opacity='.054'/%3E%3Cline x1='40' y1='80' x2='17.0' y2='45.4' stroke-opacity='.029'/%3E%3Cline x1='40' y1='80' x2='63.0' y2='45.4' stroke-opacity='.029'/%3E%3Cline x1='40' y1='80' x2='22.7' y2='39.7' stroke-opacity='.029'/%3E%3Cline x1='40' y1='80' x2='57.3' y2='39.7' stroke-opacity='.029'/%3E%3Cline x1='40' y1='80' x2='28.5' y2='33.9' stroke-opacity='.029'/%3E%3Cline x1='40' y1='80' x2='51.5' y2='33.9' stroke-opacity='.029'/%3E%3Cline x1='40' y1='80' x2='34.2' y2='28.2' stroke-opacity='.029'/%3E%3Cline x1='40' y1='80' x2='45.8' y2='28.2' stroke-opacity='.029'/%3E%3Cpath d='M26,66Q40,52 54,66' stroke-opacity='.036'/%3E%3Cg transform='translate(40,22)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,6C-7,0.5 -7,-5.5 -3.5,-5.5C-1.7,-5.5 0,-4 0,-2.8C0,-4 1.7,-5.5 3.5,-5.5C7,-5.5 7,0.5 0,6Z'/%3E%3C/g%3E%3Cpath d='M-40,0L0,-40L40,0L0,40Z' stroke-opacity='.054'/%3E%3Cline x1='0' y1='40' x2='-23.0' y2='5.4' stroke-opacity='.029'/%3E%3Cline x1='0' y1='40' x2='23.0' y2='5.4' stroke-opacity='.029'/%3E%3Cline x1='0' y1='40' x2='-17.3' y2='-0.3' stroke-opacity='.029'/%3E%3Cline x1='0' y1='40' x2='17.3' y2='-0.3' stroke-opacity='.029'/%3E%3Cline x1='0' y1='40' x2='-11.5' y2='-6.1' stroke-opacity='.029'/%3E%3Cline x1='0' y1='40' x2='11.5' y2='-6.1' stroke-opacity='.029'/%3E%3Cline x1='0' y1='40' x2='-5.8' y2='-11.8' stroke-opacity='.029'/%3E%3Cline x1='0' y1='40' x2='5.8' y2='-11.8' stroke-opacity='.029'/%3E%3Cpath d='M-14,26Q0,12 14,26' stroke-opacity='.036'/%3E%3Cg transform='translate(0,-18)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,-6C-7,0 -7,4.5 -3.4,4.5C-1.8,4.5 -.6,3.4 0,2.3L-1.8,7H1.8L0,2.3C.6,3.4 1.8,4.5 3.4,4.5C7,4.5 7,0 0,-6Z'/%3E%3C/g%3E%3Cpath d='M80,40L120,0L160,40L120,80Z' stroke-opacity='.054'/%3E%3Cline x1='120' y1='80' x2='97.0' y2='45.4' stroke-opacity='.029'/%3E%3Cline x1='120' y1='80' x2='143.0' y2='45.4' stroke-opacity='.029'/%3E%3Cline x1='120' y1='80' x2='102.7' y2='39.7' stroke-opacity='.029'/%3E%3Cline x1='120' y1='80' x2='137.3' y2='39.7' stroke-opacity='.029'/%3E%3Cline x1='120' y1='80' x2='108.5' y2='33.9' stroke-opacity='.029'/%3E%3Cline x1='120' y1='80' x2='131.5' y2='33.9' stroke-opacity='.029'/%3E%3Cline x1='120' y1='80' x2='114.2' y2='28.2' stroke-opacity='.029'/%3E%3Cline x1='120' y1='80' x2='125.8' y2='28.2' stroke-opacity='.029'/%3E%3Cpath d='M106,66Q120,52 134,66' stroke-opacity='.036'/%3E%3Cg transform='translate(120,22)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,-6.5L4.8,0L0,6.5L-4.8,0Z'/%3E%3C/g%3E%3Cpath d='M40,0L80,-40L120,0L80,40Z' stroke-opacity='.054'/%3E%3Cline x1='80' y1='40' x2='57.0' y2='5.4' stroke-opacity='.029'/%3E%3Cline x1='80' y1='40' x2='103.0' y2='5.4' stroke-opacity='.029'/%3E%3Cline x1='80' y1='40' x2='62.7' y2='-0.3' stroke-opacity='.029'/%3E%3Cline x1='80' y1='40' x2='97.3' y2='-0.3' stroke-opacity='.029'/%3E%3Cline x1='80' y1='40' x2='68.5' y2='-6.1' stroke-opacity='.029'/%3E%3Cline x1='80' y1='40' x2='91.5' y2='-6.1' stroke-opacity='.029'/%3E%3Cline x1='80' y1='40' x2='74.2' y2='-11.8' stroke-opacity='.029'/%3E%3Cline x1='80' y1='40' x2='85.8' y2='-11.8' stroke-opacity='.029'/%3E%3Cpath d='M66,26Q80,12 94,26' stroke-opacity='.036'/%3E%3Cg transform='translate(80,-18)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,1.5L-1.8,7H1.8Z'/%3E%3Ccircle cx='0' cy='-3.2' r='2.6'/%3E%3Ccircle cx='-3' cy='1.2' r='2.6'/%3E%3Ccircle cx='3' cy='1.2' r='2.6'/%3E%3C/g%3E%3Cpath d='M160,40L200,0L240,40L200,80Z' stroke-opacity='.054'/%3E%3Cline x1='200' y1='80' x2='177.0' y2='45.4' stroke-opacity='.029'/%3E%3Cline x1='200' y1='80' x2='223.0' y2='45.4' stroke-opacity='.029'/%3E%3Cline x1='200' y1='80' x2='182.7' y2='39.7' stroke-opacity='.029'/%3E%3Cline x1='200' y1='80' x2='217.3' y2='39.7' stroke-opacity='.029'/%3E%3Cline x1='200' y1='80' x2='188.5' y2='33.9' stroke-opacity='.029'/%3E%3Cline x1='200' y1='80' x2='211.5' y2='33.9' stroke-opacity='.029'/%3E%3Cline x1='200' y1='80' x2='194.2' y2='28.2' stroke-opacity='.029'/%3E%3Cline x1='200' y1='80' x2='205.8' y2='28.2' stroke-opacity='.029'/%3E%3Cpath d='M186,66Q200,52 214,66' stroke-opacity='.036'/%3E%3Cg transform='translate(200,22)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,6C-7,0.5 -7,-5.5 -3.5,-5.5C-1.7,-5.5 0,-4 0,-2.8C0,-4 1.7,-5.5 3.5,-5.5C7,-5.5 7,0.5 0,6Z'/%3E%3C/g%3E%3Cpath d='M120,0L160,-40L200,0L160,40Z' stroke-opacity='.054'/%3E%3Cline x1='160' y1='40' x2='137.0' y2='5.4' stroke-opacity='.029'/%3E%3Cline x1='160' y1='40' x2='183.0' y2='5.4' stroke-opacity='.029'/%3E%3Cline x1='160' y1='40' x2='142.7' y2='-0.3' stroke-opacity='.029'/%3E%3Cline x1='160' y1='40' x2='177.3' y2='-0.3' stroke-opacity='.029'/%3E%3Cline x1='160' y1='40' x2='148.5' y2='-6.1' stroke-opacity='.029'/%3E%3Cline x1='160' y1='40' x2='171.5' y2='-6.1' stroke-opacity='.029'/%3E%3Cline x1='160' y1='40' x2='154.2' y2='-11.8' stroke-opacity='.029'/%3E%3Cline x1='160' y1='40' x2='165.8' y2='-11.8' stroke-opacity='.029'/%3E%3Cpath d='M146,26Q160,12 174,26' stroke-opacity='.036'/%3E%3Cg transform='translate(160,-18)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,-6C-7,0 -7,4.5 -3.4,4.5C-1.8,4.5 -.6,3.4 0,2.3L-1.8,7H1.8L0,2.3C.6,3.4 1.8,4.5 3.4,4.5C7,4.5 7,0 0,-6Z'/%3E%3C/g%3E%3Cpath d='M240,40L280,0L320,40L280,80Z' stroke-opacity='.054'/%3E%3Cline x1='280' y1='80' x2='257.0' y2='45.4' stroke-opacity='.029'/%3E%3Cline x1='280' y1='80' x2='303.0' y2='45.4' stroke-opacity='.029'/%3E%3Cline x1='280' y1='80' x2='262.7' y2='39.7' stroke-opacity='.029'/%3E%3Cline x1='280' y1='80' x2='297.3' y2='39.7' stroke-opacity='.029'/%3E%3Cline x1='280' y1='80' x2='268.5' y2='33.9' stroke-opacity='.029'/%3E%3Cline x1='280' y1='80' x2='291.5' y2='33.9' stroke-opacity='.029'/%3E%3Cline x1='280' y1='80' x2='274.2' y2='28.2' stroke-opacity='.029'/%3E%3Cline x1='280' y1='80' x2='285.8' y2='28.2' stroke-opacity='.029'/%3E%3Cpath d='M266,66Q280,52 294,66' stroke-opacity='.036'/%3E%3Cg transform='translate(280,22)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,-6.5L4.8,0L0,6.5L-4.8,0Z'/%3E%3C/g%3E%3Cpath d='M200,0L240,-40L280,0L240,40Z' stroke-opacity='.054'/%3E%3Cline x1='240' y1='40' x2='217.0' y2='5.4' stroke-opacity='.029'/%3E%3Cline x1='240' y1='40' x2='263.0' y2='5.4' stroke-opacity='.029'/%3E%3Cline x1='240' y1='40' x2='222.7' y2='-0.3' stroke-opacity='.029'/%3E%3Cline x1='240' y1='40' x2='257.3' y2='-0.3' stroke-opacity='.029'/%3E%3Cline x1='240' y1='40' x2='228.5' y2='-6.1' stroke-opacity='.029'/%3E%3Cline x1='240' y1='40' x2='251.5' y2='-6.1' stroke-opacity='.029'/%3E%3Cline x1='240' y1='40' x2='234.2' y2='-11.8' stroke-opacity='.029'/%3E%3Cline x1='240' y1='40' x2='245.8' y2='-11.8' stroke-opacity='.029'/%3E%3Cpath d='M226,26Q240,12 254,26' stroke-opacity='.036'/%3E%3Cg transform='translate(240,-18)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,1.5L-1.8,7H1.8Z'/%3E%3Ccircle cx='0' cy='-3.2' r='2.6'/%3E%3Ccircle cx='-3' cy='1.2' r='2.6'/%3E%3Ccircle cx='3' cy='1.2' r='2.6'/%3E%3C/g%3E%3Cpath d='M-80,120L-40,80L0,120L-40,160Z' stroke-opacity='.054'/%3E%3Cline x1='-40' y1='160' x2='-63.0' y2='125.4' stroke-opacity='.029'/%3E%3Cline x1='-40' y1='160' x2='-17.0' y2='125.4' stroke-opacity='.029'/%3E%3Cline x1='-40' y1='160' x2='-57.3' y2='119.7' stroke-opacity='.029'/%3E%3Cline x1='-40' y1='160' x2='-22.7' y2='119.7' stroke-opacity='.029'/%3E%3Cline x1='-40' y1='160' x2='-51.5' y2='113.9' stroke-opacity='.029'/%3E%3Cline x1='-40' y1='160' x2='-28.5' y2='113.9' stroke-opacity='.029'/%3E%3Cline x1='-40' y1='160' x2='-45.8' y2='108.2' stroke-opacity='.029'/%3E%3Cline x1='-40' y1='160' x2='-34.2' y2='108.2' stroke-opacity='.029'/%3E%3Cpath d='M-54,146Q-40,132 -26,146' stroke-opacity='.036'/%3E%3Cg transform='translate(-40,102)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,6C-7,0.5 -7,-5.5 -3.5,-5.5C-1.7,-5.5 0,-4 0,-2.8C0,-4 1.7,-5.5 3.5,-5.5C7,-5.5 7,0.5 0,6Z'/%3E%3C/g%3E%3Cpath d='M-120,80L-80,40L-40,80L-80,120Z' stroke-opacity='.054'/%3E%3Cline x1='-80' y1='120' x2='-103.0' y2='85.4' stroke-opacity='.029'/%3E%3Cline x1='-80' y1='120' x2='-57.0' y2='85.4' stroke-opacity='.029'/%3E%3Cline x1='-80' y1='120' x2='-97.3' y2='79.7' stroke-opacity='.029'/%3E%3Cline x1='-80' y1='120' x2='-62.7' y2='79.7' stroke-opacity='.029'/%3E%3Cline x1='-80' y1='120' x2='-91.5' y2='73.9' stroke-opacity='.029'/%3E%3Cline x1='-80' y1='120' x2='-68.5' y2='73.9' stroke-opacity='.029'/%3E%3Cline x1='-80' y1='120' x2='-85.8' y2='68.2' stroke-opacity='.029'/%3E%3Cline x1='-80' y1='120' x2='-74.2' y2='68.2' stroke-opacity='.029'/%3E%3Cpath d='M-94,106Q-80,92 -66,106' stroke-opacity='.036'/%3E%3Cg transform='translate(-80,62)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,-6C-7,0 -7,4.5 -3.4,4.5C-1.8,4.5 -.6,3.4 0,2.3L-1.8,7H1.8L0,2.3C.6,3.4 1.8,4.5 3.4,4.5C7,4.5 7,0 0,-6Z'/%3E%3C/g%3E%3Cpath d='M0,120L40,80L80,120L40,160Z' stroke-opacity='.054'/%3E%3Cline x1='40' y1='160' x2='17.0' y2='125.4' stroke-opacity='.029'/%3E%3Cline x1='40' y1='160' x2='63.0' y2='125.4' stroke-opacity='.029'/%3E%3Cline x1='40' y1='160' x2='22.7' y2='119.7' stroke-opacity='.029'/%3E%3Cline x1='40' y1='160' x2='57.3' y2='119.7' stroke-opacity='.029'/%3E%3Cline x1='40' y1='160' x2='28.5' y2='113.9' stroke-opacity='.029'/%3E%3Cline x1='40' y1='160' x2='51.5' y2='113.9' stroke-opacity='.029'/%3E%3Cline x1='40' y1='160' x2='34.2' y2='108.2' stroke-opacity='.029'/%3E%3Cline x1='40' y1='160' x2='45.8' y2='108.2' stroke-opacity='.029'/%3E%3Cpath d='M26,146Q40,132 54,146' stroke-opacity='.036'/%3E%3Cg transform='translate(40,102)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,-6.5L4.8,0L0,6.5L-4.8,0Z'/%3E%3C/g%3E%3Cpath d='M-40,80L0,40L40,80L0,120Z' stroke-opacity='.054'/%3E%3Cline x1='0' y1='120' x2='-23.0' y2='85.4' stroke-opacity='.029'/%3E%3Cline x1='0' y1='120' x2='23.0' y2='85.4' stroke-opacity='.029'/%3E%3Cline x1='0' y1='120' x2='-17.3' y2='79.7' stroke-opacity='.029'/%3E%3Cline x1='0' y1='120' x2='17.3' y2='79.7' stroke-opacity='.029'/%3E%3Cline x1='0' y1='120' x2='-11.5' y2='73.9' stroke-opacity='.029'/%3E%3Cline x1='0' y1='120' x2='11.5' y2='73.9' stroke-opacity='.029'/%3E%3Cline x1='0' y1='120' x2='-5.8' y2='68.2' stroke-opacity='.029'/%3E%3Cline x1='0' y1='120' x2='5.8' y2='68.2' stroke-opacity='.029'/%3E%3Cpath d='M-14,106Q0,92 14,106' stroke-opacity='.036'/%3E%3Cg transform='translate(0,62)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,1.5L-1.8,7H1.8Z'/%3E%3Ccircle cx='0' cy='-3.2' r='2.6'/%3E%3Ccircle cx='-3' cy='1.2' r='2.6'/%3E%3Ccircle cx='3' cy='1.2' r='2.6'/%3E%3C/g%3E%3Cpath d='M80,120L120,80L160,120L120,160Z' stroke-opacity='.054'/%3E%3Cline x1='120' y1='160' x2='97.0' y2='125.4' stroke-opacity='.029'/%3E%3Cline x1='120' y1='160' x2='143.0' y2='125.4' stroke-opacity='.029'/%3E%3Cline x1='120' y1='160' x2='102.7' y2='119.7' stroke-opacity='.029'/%3E%3Cline x1='120' y1='160' x2='137.3' y2='119.7' stroke-opacity='.029'/%3E%3Cline x1='120' y1='160' x2='108.5' y2='113.9' stroke-opacity='.029'/%3E%3Cline x1='120' y1='160' x2='131.5' y2='113.9' stroke-opacity='.029'/%3E%3Cline x1='120' y1='160' x2='114.2' y2='108.2' stroke-opacity='.029'/%3E%3Cline x1='120' y1='160' x2='125.8' y2='108.2' stroke-opacity='.029'/%3E%3Cpath d='M106,146Q120,132 134,146' stroke-opacity='.036'/%3E%3Cg transform='translate(120,102)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,6C-7,0.5 -7,-5.5 -3.5,-5.5C-1.7,-5.5 0,-4 0,-2.8C0,-4 1.7,-5.5 3.5,-5.5C7,-5.5 7,0.5 0,6Z'/%3E%3C/g%3E%3Cpath d='M40,80L80,40L120,80L80,120Z' stroke-opacity='.054'/%3E%3Cline x1='80' y1='120' x2='57.0' y2='85.4' stroke-opacity='.029'/%3E%3Cline x1='80' y1='120' x2='103.0' y2='85.4' stroke-opacity='.029'/%3E%3Cline x1='80' y1='120' x2='62.7' y2='79.7' stroke-opacity='.029'/%3E%3Cline x1='80' y1='120' x2='97.3' y2='79.7' stroke-opacity='.029'/%3E%3Cline x1='80' y1='120' x2='68.5' y2='73.9' stroke-opacity='.029'/%3E%3Cline x1='80' y1='120' x2='91.5' y2='73.9' stroke-opacity='.029'/%3E%3Cline x1='80' y1='120' x2='74.2' y2='68.2' stroke-opacity='.029'/%3E%3Cline x1='80' y1='120' x2='85.8' y2='68.2' stroke-opacity='.029'/%3E%3Cpath d='M66,106Q80,92 94,106' stroke-opacity='.036'/%3E%3Cg transform='translate(80,62)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,-6C-7,0 -7,4.5 -3.4,4.5C-1.8,4.5 -.6,3.4 0,2.3L-1.8,7H1.8L0,2.3C.6,3.4 1.8,4.5 3.4,4.5C7,4.5 7,0 0,-6Z'/%3E%3C/g%3E%3Cpath d='M160,120L200,80L240,120L200,160Z' stroke-opacity='.054'/%3E%3Cline x1='200' y1='160' x2='177.0' y2='125.4' stroke-opacity='.029'/%3E%3Cline x1='200' y1='160' x2='223.0' y2='125.4' stroke-opacity='.029'/%3E%3Cline x1='200' y1='160' x2='182.7' y2='119.7' stroke-opacity='.029'/%3E%3Cline x1='200' y1='160' x2='217.3' y2='119.7' stroke-opacity='.029'/%3E%3Cline x1='200' y1='160' x2='188.5' y2='113.9' stroke-opacity='.029'/%3E%3Cline x1='200' y1='160' x2='211.5' y2='113.9' stroke-opacity='.029'/%3E%3Cline x1='200' y1='160' x2='194.2' y2='108.2' stroke-opacity='.029'/%3E%3Cline x1='200' y1='160' x2='205.8' y2='108.2' stroke-opacity='.029'/%3E%3Cpath d='M186,146Q200,132 214,146' stroke-opacity='.036'/%3E%3Cg transform='translate(200,102)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,-6.5L4.8,0L0,6.5L-4.8,0Z'/%3E%3C/g%3E%3Cpath d='M120,80L160,40L200,80L160,120Z' stroke-opacity='.054'/%3E%3Cline x1='160' y1='120' x2='137.0' y2='85.4' stroke-opacity='.029'/%3E%3Cline x1='160' y1='120' x2='183.0' y2='85.4' stroke-opacity='.029'/%3E%3Cline x1='160' y1='120' x2='142.7' y2='79.7' stroke-opacity='.029'/%3E%3Cline x1='160' y1='120' x2='177.3' y2='79.7' stroke-opacity='.029'/%3E%3Cline x1='160' y1='120' x2='148.5' y2='73.9' stroke-opacity='.029'/%3E%3Cline x1='160' y1='120' x2='171.5' y2='73.9' stroke-opacity='.029'/%3E%3Cline x1='160' y1='120' x2='154.2' y2='68.2' stroke-opacity='.029'/%3E%3Cline x1='160' y1='120' x2='165.8' y2='68.2' stroke-opacity='.029'/%3E%3Cpath d='M146,106Q160,92 174,106' stroke-opacity='.036'/%3E%3Cg transform='translate(160,62)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,1.5L-1.8,7H1.8Z'/%3E%3Ccircle cx='0' cy='-3.2' r='2.6'/%3E%3Ccircle cx='-3' cy='1.2' r='2.6'/%3E%3Ccircle cx='3' cy='1.2' r='2.6'/%3E%3C/g%3E%3Cpath d='M240,120L280,80L320,120L280,160Z' stroke-opacity='.054'/%3E%3Cline x1='280' y1='160' x2='257.0' y2='125.4' stroke-opacity='.029'/%3E%3Cline x1='280' y1='160' x2='303.0' y2='125.4' stroke-opacity='.029'/%3E%3Cline x1='280' y1='160' x2='262.7' y2='119.7' stroke-opacity='.029'/%3E%3Cline x1='280' y1='160' x2='297.3' y2='119.7' stroke-opacity='.029'/%3E%3Cline x1='280' y1='160' x2='268.5' y2='113.9' stroke-opacity='.029'/%3E%3Cline x1='280' y1='160' x2='291.5' y2='113.9' stroke-opacity='.029'/%3E%3Cline x1='280' y1='160' x2='274.2' y2='108.2' stroke-opacity='.029'/%3E%3Cline x1='280' y1='160' x2='285.8' y2='108.2' stroke-opacity='.029'/%3E%3Cpath d='M266,146Q280,132 294,146' stroke-opacity='.036'/%3E%3Cg transform='translate(280,102)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,6C-7,0.5 -7,-5.5 -3.5,-5.5C-1.7,-5.5 0,-4 0,-2.8C0,-4 1.7,-5.5 3.5,-5.5C7,-5.5 7,0.5 0,6Z'/%3E%3C/g%3E%3Cpath d='M200,80L240,40L280,80L240,120Z' stroke-opacity='.054'/%3E%3Cline x1='240' y1='120' x2='217.0' y2='85.4' stroke-opacity='.029'/%3E%3Cline x1='240' y1='120' x2='263.0' y2='85.4' stroke-opacity='.029'/%3E%3Cline x1='240' y1='120' x2='222.7' y2='79.7' stroke-opacity='.029'/%3E%3Cline x1='240' y1='120' x2='257.3' y2='79.7' stroke-opacity='.029'/%3E%3Cline x1='240' y1='120' x2='228.5' y2='73.9' stroke-opacity='.029'/%3E%3Cline x1='240' y1='120' x2='251.5' y2='73.9' stroke-opacity='.029'/%3E%3Cline x1='240' y1='120' x2='234.2' y2='68.2' stroke-opacity='.029'/%3E%3Cline x1='240' y1='120' x2='245.8' y2='68.2' stroke-opacity='.029'/%3E%3Cpath d='M226,106Q240,92 254,106' stroke-opacity='.036'/%3E%3Cg transform='translate(240,62)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,-6C-7,0 -7,4.5 -3.4,4.5C-1.8,4.5 -.6,3.4 0,2.3L-1.8,7H1.8L0,2.3C.6,3.4 1.8,4.5 3.4,4.5C7,4.5 7,0 0,-6Z'/%3E%3C/g%3E%3Cpath d='M-80,200L-40,160L0,200L-40,240Z' stroke-opacity='.054'/%3E%3Cline x1='-40' y1='240' x2='-63.0' y2='205.4' stroke-opacity='.029'/%3E%3Cline x1='-40' y1='240' x2='-17.0' y2='205.4' stroke-opacity='.029'/%3E%3Cline x1='-40' y1='240' x2='-57.3' y2='199.7' stroke-opacity='.029'/%3E%3Cline x1='-40' y1='240' x2='-22.7' y2='199.7' stroke-opacity='.029'/%3E%3Cline x1='-40' y1='240' x2='-51.5' y2='193.9' stroke-opacity='.029'/%3E%3Cline x1='-40' y1='240' x2='-28.5' y2='193.9' stroke-opacity='.029'/%3E%3Cline x1='-40' y1='240' x2='-45.8' y2='188.2' stroke-opacity='.029'/%3E%3Cline x1='-40' y1='240' x2='-34.2' y2='188.2' stroke-opacity='.029'/%3E%3Cpath d='M-54,226Q-40,212 -26,226' stroke-opacity='.036'/%3E%3Cg transform='translate(-40,182)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,-6.5L4.8,0L0,6.5L-4.8,0Z'/%3E%3C/g%3E%3Cpath d='M-120,160L-80,120L-40,160L-80,200Z' stroke-opacity='.054'/%3E%3Cline x1='-80' y1='200' x2='-103.0' y2='165.4' stroke-opacity='.029'/%3E%3Cline x1='-80' y1='200' x2='-57.0' y2='165.4' stroke-opacity='.029'/%3E%3Cline x1='-80' y1='200' x2='-97.3' y2='159.7' stroke-opacity='.029'/%3E%3Cline x1='-80' y1='200' x2='-62.7' y2='159.7' stroke-opacity='.029'/%3E%3Cline x1='-80' y1='200' x2='-91.5' y2='153.9' stroke-opacity='.029'/%3E%3Cline x1='-80' y1='200' x2='-68.5' y2='153.9' stroke-opacity='.029'/%3E%3Cline x1='-80' y1='200' x2='-85.8' y2='148.2' stroke-opacity='.029'/%3E%3Cline x1='-80' y1='200' x2='-74.2' y2='148.2' stroke-opacity='.029'/%3E%3Cpath d='M-94,186Q-80,172 -66,186' stroke-opacity='.036'/%3E%3Cg transform='translate(-80,142)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,1.5L-1.8,7H1.8Z'/%3E%3Ccircle cx='0' cy='-3.2' r='2.6'/%3E%3Ccircle cx='-3' cy='1.2' r='2.6'/%3E%3Ccircle cx='3' cy='1.2' r='2.6'/%3E%3C/g%3E%3Cpath d='M0,200L40,160L80,200L40,240Z' stroke-opacity='.054'/%3E%3Cline x1='40' y1='240' x2='17.0' y2='205.4' stroke-opacity='.029'/%3E%3Cline x1='40' y1='240' x2='63.0' y2='205.4' stroke-opacity='.029'/%3E%3Cline x1='40' y1='240' x2='22.7' y2='199.7' stroke-opacity='.029'/%3E%3Cline x1='40' y1='240' x2='57.3' y2='199.7' stroke-opacity='.029'/%3E%3Cline x1='40' y1='240' x2='28.5' y2='193.9' stroke-opacity='.029'/%3E%3Cline x1='40' y1='240' x2='51.5' y2='193.9' stroke-opacity='.029'/%3E%3Cline x1='40' y1='240' x2='34.2' y2='188.2' stroke-opacity='.029'/%3E%3Cline x1='40' y1='240' x2='45.8' y2='188.2' stroke-opacity='.029'/%3E%3Cpath d='M26,226Q40,212 54,226' stroke-opacity='.036'/%3E%3Cg transform='translate(40,182)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,6C-7,0.5 -7,-5.5 -3.5,-5.5C-1.7,-5.5 0,-4 0,-2.8C0,-4 1.7,-5.5 3.5,-5.5C7,-5.5 7,0.5 0,6Z'/%3E%3C/g%3E%3Cpath d='M-40,160L0,120L40,160L0,200Z' stroke-opacity='.054'/%3E%3Cline x1='0' y1='200' x2='-23.0' y2='165.4' stroke-opacity='.029'/%3E%3Cline x1='0' y1='200' x2='23.0' y2='165.4' stroke-opacity='.029'/%3E%3Cline x1='0' y1='200' x2='-17.3' y2='159.7' stroke-opacity='.029'/%3E%3Cline x1='0' y1='200' x2='17.3' y2='159.7' stroke-opacity='.029'/%3E%3Cline x1='0' y1='200' x2='-11.5' y2='153.9' stroke-opacity='.029'/%3E%3Cline x1='0' y1='200' x2='11.5' y2='153.9' stroke-opacity='.029'/%3E%3Cline x1='0' y1='200' x2='-5.8' y2='148.2' stroke-opacity='.029'/%3E%3Cline x1='0' y1='200' x2='5.8' y2='148.2' stroke-opacity='.029'/%3E%3Cpath d='M-14,186Q0,172 14,186' stroke-opacity='.036'/%3E%3Cg transform='translate(0,142)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,-6C-7,0 -7,4.5 -3.4,4.5C-1.8,4.5 -.6,3.4 0,2.3L-1.8,7H1.8L0,2.3C.6,3.4 1.8,4.5 3.4,4.5C7,4.5 7,0 0,-6Z'/%3E%3C/g%3E%3Cpath d='M80,200L120,160L160,200L120,240Z' stroke-opacity='.054'/%3E%3Cline x1='120' y1='240' x2='97.0' y2='205.4' stroke-opacity='.029'/%3E%3Cline x1='120' y1='240' x2='143.0' y2='205.4' stroke-opacity='.029'/%3E%3Cline x1='120' y1='240' x2='102.7' y2='199.7' stroke-opacity='.029'/%3E%3Cline x1='120' y1='240' x2='137.3' y2='199.7' stroke-opacity='.029'/%3E%3Cline x1='120' y1='240' x2='108.5' y2='193.9' stroke-opacity='.029'/%3E%3Cline x1='120' y1='240' x2='131.5' y2='193.9' stroke-opacity='.029'/%3E%3Cline x1='120' y1='240' x2='114.2' y2='188.2' stroke-opacity='.029'/%3E%3Cline x1='120' y1='240' x2='125.8' y2='188.2' stroke-opacity='.029'/%3E%3Cpath d='M106,226Q120,212 134,226' stroke-opacity='.036'/%3E%3Cg transform='translate(120,182)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,-6.5L4.8,0L0,6.5L-4.8,0Z'/%3E%3C/g%3E%3Cpath d='M40,160L80,120L120,160L80,200Z' stroke-opacity='.054'/%3E%3Cline x1='80' y1='200' x2='57.0' y2='165.4' stroke-opacity='.029'/%3E%3Cline x1='80' y1='200' x2='103.0' y2='165.4' stroke-opacity='.029'/%3E%3Cline x1='80' y1='200' x2='62.7' y2='159.7' stroke-opacity='.029'/%3E%3Cline x1='80' y1='200' x2='97.3' y2='159.7' stroke-opacity='.029'/%3E%3Cline x1='80' y1='200' x2='68.5' y2='153.9' stroke-opacity='.029'/%3E%3Cline x1='80' y1='200' x2='91.5' y2='153.9' stroke-opacity='.029'/%3E%3Cline x1='80' y1='200' x2='74.2' y2='148.2' stroke-opacity='.029'/%3E%3Cline x1='80' y1='200' x2='85.8' y2='148.2' stroke-opacity='.029'/%3E%3Cpath d='M66,186Q80,172 94,186' stroke-opacity='.036'/%3E%3Cg transform='translate(80,142)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,1.5L-1.8,7H1.8Z'/%3E%3Ccircle cx='0' cy='-3.2' r='2.6'/%3E%3Ccircle cx='-3' cy='1.2' r='2.6'/%3E%3Ccircle cx='3' cy='1.2' r='2.6'/%3E%3C/g%3E%3Cpath d='M160,200L200,160L240,200L200,240Z' stroke-opacity='.054'/%3E%3Cline x1='200' y1='240' x2='177.0' y2='205.4' stroke-opacity='.029'/%3E%3Cline x1='200' y1='240' x2='223.0' y2='205.4' stroke-opacity='.029'/%3E%3Cline x1='200' y1='240' x2='182.7' y2='199.7' stroke-opacity='.029'/%3E%3Cline x1='200' y1='240' x2='217.3' y2='199.7' stroke-opacity='.029'/%3E%3Cline x1='200' y1='240' x2='188.5' y2='193.9' stroke-opacity='.029'/%3E%3Cline x1='200' y1='240' x2='211.5' y2='193.9' stroke-opacity='.029'/%3E%3Cline x1='200' y1='240' x2='194.2' y2='188.2' stroke-opacity='.029'/%3E%3Cline x1='200' y1='240' x2='205.8' y2='188.2' stroke-opacity='.029'/%3E%3Cpath d='M186,226Q200,212 214,226' stroke-opacity='.036'/%3E%3Cg transform='translate(200,182)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,6C-7,0.5 -7,-5.5 -3.5,-5.5C-1.7,-5.5 0,-4 0,-2.8C0,-4 1.7,-5.5 3.5,-5.5C7,-5.5 7,0.5 0,6Z'/%3E%3C/g%3E%3Cpath d='M120,160L160,120L200,160L160,200Z' stroke-opacity='.054'/%3E%3Cline x1='160' y1='200' x2='137.0' y2='165.4' stroke-opacity='.029'/%3E%3Cline x1='160' y1='200' x2='183.0' y2='165.4' stroke-opacity='.029'/%3E%3Cline x1='160' y1='200' x2='142.7' y2='159.7' stroke-opacity='.029'/%3E%3Cline x1='160' y1='200' x2='177.3' y2='159.7' stroke-opacity='.029'/%3E%3Cline x1='160' y1='200' x2='148.5' y2='153.9' stroke-opacity='.029'/%3E%3Cline x1='160' y1='200' x2='171.5' y2='153.9' stroke-opacity='.029'/%3E%3Cline x1='160' y1='200' x2='154.2' y2='148.2' stroke-opacity='.029'/%3E%3Cline x1='160' y1='200' x2='165.8' y2='148.2' stroke-opacity='.029'/%3E%3Cpath d='M146,186Q160,172 174,186' stroke-opacity='.036'/%3E%3Cg transform='translate(160,142)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,-6C-7,0 -7,4.5 -3.4,4.5C-1.8,4.5 -.6,3.4 0,2.3L-1.8,7H1.8L0,2.3C.6,3.4 1.8,4.5 3.4,4.5C7,4.5 7,0 0,-6Z'/%3E%3C/g%3E%3Cpath d='M240,200L280,160L320,200L280,240Z' stroke-opacity='.054'/%3E%3Cline x1='280' y1='240' x2='257.0' y2='205.4' stroke-opacity='.029'/%3E%3Cline x1='280' y1='240' x2='303.0' y2='205.4' stroke-opacity='.029'/%3E%3Cline x1='280' y1='240' x2='262.7' y2='199.7' stroke-opacity='.029'/%3E%3Cline x1='280' y1='240' x2='297.3' y2='199.7' stroke-opacity='.029'/%3E%3Cline x1='280' y1='240' x2='268.5' y2='193.9' stroke-opacity='.029'/%3E%3Cline x1='280' y1='240' x2='291.5' y2='193.9' stroke-opacity='.029'/%3E%3Cline x1='280' y1='240' x2='274.2' y2='188.2' stroke-opacity='.029'/%3E%3Cline x1='280' y1='240' x2='285.8' y2='188.2' stroke-opacity='.029'/%3E%3Cpath d='M266,226Q280,212 294,226' stroke-opacity='.036'/%3E%3Cg transform='translate(280,182)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,-6.5L4.8,0L0,6.5L-4.8,0Z'/%3E%3C/g%3E%3Cpath d='M200,160L240,120L280,160L240,200Z' stroke-opacity='.054'/%3E%3Cline x1='240' y1='200' x2='217.0' y2='165.4' stroke-opacity='.029'/%3E%3Cline x1='240' y1='200' x2='263.0' y2='165.4' stroke-opacity='.029'/%3E%3Cline x1='240' y1='200' x2='222.7' y2='159.7' stroke-opacity='.029'/%3E%3Cline x1='240' y1='200' x2='257.3' y2='159.7' stroke-opacity='.029'/%3E%3Cline x1='240' y1='200' x2='228.5' y2='153.9' stroke-opacity='.029'/%3E%3Cline x1='240' y1='200' x2='251.5' y2='153.9' stroke-opacity='.029'/%3E%3Cline x1='240' y1='200' x2='234.2' y2='148.2' stroke-opacity='.029'/%3E%3Cline x1='240' y1='200' x2='245.8' y2='148.2' stroke-opacity='.029'/%3E%3Cpath d='M226,186Q240,172 254,186' stroke-opacity='.036'/%3E%3Cg transform='translate(240,142)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,1.5L-1.8,7H1.8Z'/%3E%3Ccircle cx='0' cy='-3.2' r='2.6'/%3E%3Ccircle cx='-3' cy='1.2' r='2.6'/%3E%3Ccircle cx='3' cy='1.2' r='2.6'/%3E%3C/g%3E%3Cpath d='M-80,280L-40,240L0,280L-40,320Z' stroke-opacity='.054'/%3E%3Cline x1='-40' y1='320' x2='-63.0' y2='285.4' stroke-opacity='.029'/%3E%3Cline x1='-40' y1='320' x2='-17.0' y2='285.4' stroke-opacity='.029'/%3E%3Cline x1='-40' y1='320' x2='-57.3' y2='279.7' stroke-opacity='.029'/%3E%3Cline x1='-40' y1='320' x2='-22.7' y2='279.7' stroke-opacity='.029'/%3E%3Cline x1='-40' y1='320' x2='-51.5' y2='273.9' stroke-opacity='.029'/%3E%3Cline x1='-40' y1='320' x2='-28.5' y2='273.9' stroke-opacity='.029'/%3E%3Cline x1='-40' y1='320' x2='-45.8' y2='268.2' stroke-opacity='.029'/%3E%3Cline x1='-40' y1='320' x2='-34.2' y2='268.2' stroke-opacity='.029'/%3E%3Cpath d='M-54,306Q-40,292 -26,306' stroke-opacity='.036'/%3E%3Cg transform='translate(-40,262)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,6C-7,0.5 -7,-5.5 -3.5,-5.5C-1.7,-5.5 0,-4 0,-2.8C0,-4 1.7,-5.5 3.5,-5.5C7,-5.5 7,0.5 0,6Z'/%3E%3C/g%3E%3Cpath d='M-120,240L-80,200L-40,240L-80,280Z' stroke-opacity='.054'/%3E%3Cline x1='-80' y1='280' x2='-103.0' y2='245.4' stroke-opacity='.029'/%3E%3Cline x1='-80' y1='280' x2='-57.0' y2='245.4' stroke-opacity='.029'/%3E%3Cline x1='-80' y1='280' x2='-97.3' y2='239.7' stroke-opacity='.029'/%3E%3Cline x1='-80' y1='280' x2='-62.7' y2='239.7' stroke-opacity='.029'/%3E%3Cline x1='-80' y1='280' x2='-91.5' y2='233.9' stroke-opacity='.029'/%3E%3Cline x1='-80' y1='280' x2='-68.5' y2='233.9' stroke-opacity='.029'/%3E%3Cline x1='-80' y1='280' x2='-85.8' y2='228.2' stroke-opacity='.029'/%3E%3Cline x1='-80' y1='280' x2='-74.2' y2='228.2' stroke-opacity='.029'/%3E%3Cpath d='M-94,266Q-80,252 -66,266' stroke-opacity='.036'/%3E%3Cg transform='translate(-80,222)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,-6C-7,0 -7,4.5 -3.4,4.5C-1.8,4.5 -.6,3.4 0,2.3L-1.8,7H1.8L0,2.3C.6,3.4 1.8,4.5 3.4,4.5C7,4.5 7,0 0,-6Z'/%3E%3C/g%3E%3Cpath d='M0,280L40,240L80,280L40,320Z' stroke-opacity='.054'/%3E%3Cline x1='40' y1='320' x2='17.0' y2='285.4' stroke-opacity='.029'/%3E%3Cline x1='40' y1='320' x2='63.0' y2='285.4' stroke-opacity='.029'/%3E%3Cline x1='40' y1='320' x2='22.7' y2='279.7' stroke-opacity='.029'/%3E%3Cline x1='40' y1='320' x2='57.3' y2='279.7' stroke-opacity='.029'/%3E%3Cline x1='40' y1='320' x2='28.5' y2='273.9' stroke-opacity='.029'/%3E%3Cline x1='40' y1='320' x2='51.5' y2='273.9' stroke-opacity='.029'/%3E%3Cline x1='40' y1='320' x2='34.2' y2='268.2' stroke-opacity='.029'/%3E%3Cline x1='40' y1='320' x2='45.8' y2='268.2' stroke-opacity='.029'/%3E%3Cpath d='M26,306Q40,292 54,306' stroke-opacity='.036'/%3E%3Cg transform='translate(40,262)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,-6.5L4.8,0L0,6.5L-4.8,0Z'/%3E%3C/g%3E%3Cpath d='M-40,240L0,200L40,240L0,280Z' stroke-opacity='.054'/%3E%3Cline x1='0' y1='280' x2='-23.0' y2='245.4' stroke-opacity='.029'/%3E%3Cline x1='0' y1='280' x2='23.0' y2='245.4' stroke-opacity='.029'/%3E%3Cline x1='0' y1='280' x2='-17.3' y2='239.7' stroke-opacity='.029'/%3E%3Cline x1='0' y1='280' x2='17.3' y2='239.7' stroke-opacity='.029'/%3E%3Cline x1='0' y1='280' x2='-11.5' y2='233.9' stroke-opacity='.029'/%3E%3Cline x1='0' y1='280' x2='11.5' y2='233.9' stroke-opacity='.029'/%3E%3Cline x1='0' y1='280' x2='-5.8' y2='228.2' stroke-opacity='.029'/%3E%3Cline x1='0' y1='280' x2='5.8' y2='228.2' stroke-opacity='.029'/%3E%3Cpath d='M-14,266Q0,252 14,266' stroke-opacity='.036'/%3E%3Cg transform='translate(0,222)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,1.5L-1.8,7H1.8Z'/%3E%3Ccircle cx='0' cy='-3.2' r='2.6'/%3E%3Ccircle cx='-3' cy='1.2' r='2.6'/%3E%3Ccircle cx='3' cy='1.2' r='2.6'/%3E%3C/g%3E%3Cpath d='M80,280L120,240L160,280L120,320Z' stroke-opacity='.054'/%3E%3Cline x1='120' y1='320' x2='97.0' y2='285.4' stroke-opacity='.029'/%3E%3Cline x1='120' y1='320' x2='143.0' y2='285.4' stroke-opacity='.029'/%3E%3Cline x1='120' y1='320' x2='102.7' y2='279.7' stroke-opacity='.029'/%3E%3Cline x1='120' y1='320' x2='137.3' y2='279.7' stroke-opacity='.029'/%3E%3Cline x1='120' y1='320' x2='108.5' y2='273.9' stroke-opacity='.029'/%3E%3Cline x1='120' y1='320' x2='131.5' y2='273.9' stroke-opacity='.029'/%3E%3Cline x1='120' y1='320' x2='114.2' y2='268.2' stroke-opacity='.029'/%3E%3Cline x1='120' y1='320' x2='125.8' y2='268.2' stroke-opacity='.029'/%3E%3Cpath d='M106,306Q120,292 134,306' stroke-opacity='.036'/%3E%3Cg transform='translate(120,262)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,6C-7,0.5 -7,-5.5 -3.5,-5.5C-1.7,-5.5 0,-4 0,-2.8C0,-4 1.7,-5.5 3.5,-5.5C7,-5.5 7,0.5 0,6Z'/%3E%3C/g%3E%3Cpath d='M40,240L80,200L120,240L80,280Z' stroke-opacity='.054'/%3E%3Cline x1='80' y1='280' x2='57.0' y2='245.4' stroke-opacity='.029'/%3E%3Cline x1='80' y1='280' x2='103.0' y2='245.4' stroke-opacity='.029'/%3E%3Cline x1='80' y1='280' x2='62.7' y2='239.7' stroke-opacity='.029'/%3E%3Cline x1='80' y1='280' x2='97.3' y2='239.7' stroke-opacity='.029'/%3E%3Cline x1='80' y1='280' x2='68.5' y2='233.9' stroke-opacity='.029'/%3E%3Cline x1='80' y1='280' x2='91.5' y2='233.9' stroke-opacity='.029'/%3E%3Cline x1='80' y1='280' x2='74.2' y2='228.2' stroke-opacity='.029'/%3E%3Cline x1='80' y1='280' x2='85.8' y2='228.2' stroke-opacity='.029'/%3E%3Cpath d='M66,266Q80,252 94,266' stroke-opacity='.036'/%3E%3Cg transform='translate(80,222)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,-6C-7,0 -7,4.5 -3.4,4.5C-1.8,4.5 -.6,3.4 0,2.3L-1.8,7H1.8L0,2.3C.6,3.4 1.8,4.5 3.4,4.5C7,4.5 7,0 0,-6Z'/%3E%3C/g%3E%3Cpath d='M160,280L200,240L240,280L200,320Z' stroke-opacity='.054'/%3E%3Cline x1='200' y1='320' x2='177.0' y2='285.4' stroke-opacity='.029'/%3E%3Cline x1='200' y1='320' x2='223.0' y2='285.4' stroke-opacity='.029'/%3E%3Cline x1='200' y1='320' x2='182.7' y2='279.7' stroke-opacity='.029'/%3E%3Cline x1='200' y1='320' x2='217.3' y2='279.7' stroke-opacity='.029'/%3E%3Cline x1='200' y1='320' x2='188.5' y2='273.9' stroke-opacity='.029'/%3E%3Cline x1='200' y1='320' x2='211.5' y2='273.9' stroke-opacity='.029'/%3E%3Cline x1='200' y1='320' x2='194.2' y2='268.2' stroke-opacity='.029'/%3E%3Cline x1='200' y1='320' x2='205.8' y2='268.2' stroke-opacity='.029'/%3E%3Cpath d='M186,306Q200,292 214,306' stroke-opacity='.036'/%3E%3Cg transform='translate(200,262)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,-6.5L4.8,0L0,6.5L-4.8,0Z'/%3E%3C/g%3E%3Cpath d='M120,240L160,200L200,240L160,280Z' stroke-opacity='.054'/%3E%3Cline x1='160' y1='280' x2='137.0' y2='245.4' stroke-opacity='.029'/%3E%3Cline x1='160' y1='280' x2='183.0' y2='245.4' stroke-opacity='.029'/%3E%3Cline x1='160' y1='280' x2='142.7' y2='239.7' stroke-opacity='.029'/%3E%3Cline x1='160' y1='280' x2='177.3' y2='239.7' stroke-opacity='.029'/%3E%3Cline x1='160' y1='280' x2='148.5' y2='233.9' stroke-opacity='.029'/%3E%3Cline x1='160' y1='280' x2='171.5' y2='233.9' stroke-opacity='.029'/%3E%3Cline x1='160' y1='280' x2='154.2' y2='228.2' stroke-opacity='.029'/%3E%3Cline x1='160' y1='280' x2='165.8' y2='228.2' stroke-opacity='.029'/%3E%3Cpath d='M146,266Q160,252 174,266' stroke-opacity='.036'/%3E%3Cg transform='translate(160,222)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,1.5L-1.8,7H1.8Z'/%3E%3Ccircle cx='0' cy='-3.2' r='2.6'/%3E%3Ccircle cx='-3' cy='1.2' r='2.6'/%3E%3Ccircle cx='3' cy='1.2' r='2.6'/%3E%3C/g%3E%3Cpath d='M240,280L280,240L320,280L280,320Z' stroke-opacity='.054'/%3E%3Cline x1='280' y1='320' x2='257.0' y2='285.4' stroke-opacity='.029'/%3E%3Cline x1='280' y1='320' x2='303.0' y2='285.4' stroke-opacity='.029'/%3E%3Cline x1='280' y1='320' x2='262.7' y2='279.7' stroke-opacity='.029'/%3E%3Cline x1='280' y1='320' x2='297.3' y2='279.7' stroke-opacity='.029'/%3E%3Cline x1='280' y1='320' x2='268.5' y2='273.9' stroke-opacity='.029'/%3E%3Cline x1='280' y1='320' x2='291.5' y2='273.9' stroke-opacity='.029'/%3E%3Cline x1='280' y1='320' x2='274.2' y2='268.2' stroke-opacity='.029'/%3E%3Cline x1='280' y1='320' x2='285.8' y2='268.2' stroke-opacity='.029'/%3E%3Cpath d='M266,306Q280,292 294,306' stroke-opacity='.036'/%3E%3Cg transform='translate(280,262)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,6C-7,0.5 -7,-5.5 -3.5,-5.5C-1.7,-5.5 0,-4 0,-2.8C0,-4 1.7,-5.5 3.5,-5.5C7,-5.5 7,0.5 0,6Z'/%3E%3C/g%3E%3Cpath d='M200,240L240,200L280,240L240,280Z' stroke-opacity='.054'/%3E%3Cline x1='240' y1='280' x2='217.0' y2='245.4' stroke-opacity='.029'/%3E%3Cline x1='240' y1='280' x2='263.0' y2='245.4' stroke-opacity='.029'/%3E%3Cline x1='240' y1='280' x2='222.7' y2='239.7' stroke-opacity='.029'/%3E%3Cline x1='240' y1='280' x2='257.3' y2='239.7' stroke-opacity='.029'/%3E%3Cline x1='240' y1='280' x2='228.5' y2='233.9' stroke-opacity='.029'/%3E%3Cline x1='240' y1='280' x2='251.5' y2='233.9' stroke-opacity='.029'/%3E%3Cline x1='240' y1='280' x2='234.2' y2='228.2' stroke-opacity='.029'/%3E%3Cline x1='240' y1='280' x2='245.8' y2='228.2' stroke-opacity='.029'/%3E%3Cpath d='M226,266Q240,252 254,266' stroke-opacity='.036'/%3E%3Cg transform='translate(240,222)' fill='%23cda862' fill-opacity='.094' stroke='none'%3E%3Cpath d='M0,-6C-7,0 -7,4.5 -3.4,4.5C-1.8,4.5 -.6,3.4 0,2.3L-1.8,7H1.8L0,2.3C.6,3.4 1.8,4.5 3.4,4.5C7,4.5 7,0 0,-6Z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E") 160px 140px fixed,
+    radial-gradient(ellipse 65% 72% at 50% 48%, var(--board-glow), var(--bg) 70%) fixed; }
 
 /* ---------- Bandeau de rééquilibrage des tables (scintille doucement, sur tous les onglets du tournoi) ---------- */
 .balance-bar { position: fixed; top: 70px; left: 50%; transform: translateX(-50%); z-index: 36; display: flex; align-items: center; gap: 10px;
-  max-width: calc(100vw - 24px); padding: 8px 10px 8px 14px; border-radius: 12px; border: 1px solid var(--accent);
-  background: linear-gradient(180deg, #2b1d09, #1c1207); color: var(--text); font-weight: 600; animation: bbGlow 1.8s ease-in-out infinite; }
+  max-width: calc(100vw - 24px); padding: 8px 10px 8px 14px; border-radius: 8px; border: 1px solid var(--accent);
+  background: var(--panel); color: var(--text); font-weight: 600; animation: bbGlow 1.8s ease-in-out infinite; }
 .balance-bar[hidden] { display: none; }
 .balance-bar .bb-ico { font-size: 18px; color: var(--accent-2); animation: bbBlink 1.8s ease-in-out infinite; }
 .balance-bar .bb-txt { min-width: 0; }
 .balance-bar .btn { white-space: nowrap; }
-@keyframes bbGlow { 0%, 100% { box-shadow: 0 8px 28px rgba(0, 0, 0, .55), 0 0 0 0 rgba(233, 185, 73, 0); }
-  50% { box-shadow: 0 8px 28px rgba(0, 0, 0, .55), 0 0 20px 3px rgba(233, 185, 73, .5); border-color: var(--accent-2); } }
+@keyframes bbGlow { 0%, 100% { box-shadow: 0 8px 28px rgba(0, 0, 0, .55), 0 0 0 0 rgba(205, 168, 98, 0); }
+  50% { box-shadow: 0 8px 28px rgba(0, 0, 0, .55), 0 0 20px 3px rgba(205, 168, 98, .5); border-color: var(--accent-2); } }
 @keyframes bbBlink { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .balance-bar, .balance-bar .bb-ico { animation: none; } }
 body.in-club .balance-bar, body.display .balance-bar { display: none !important; }
@@ -1291,21 +1284,22 @@ body.in-club .balance-bar, body.display .balance-bar { display: none !important;
   .balance-bar { top: auto; bottom: 12px; left: 12px; right: 12px; transform: none; flex-wrap: wrap; justify-content: center; text-align: center; }
   .balance-bar .bb-txt { flex: 1 1 100%; }
 }
+@media (max-width: 760px) and (orientation: portrait) { .balance-bar { bottom: calc(78px + env(safe-area-inset-bottom)); } }   /* au-dessus du menu */
 /* Fenêtre « quel joueur se déplace ? » */
 .bb-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 12px 0 4px; }
-.bb-player { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--panel-2);
+.bb-player { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--panel-2);
   color: var(--text); font: inherit; font-weight: 700; cursor: pointer; text-align: left; }
 .bb-player:hover { border-color: var(--accent); background: var(--accent-soft); }
 .bb-player .ap-seat { font-family: var(--num); color: var(--muted); font-size: .8em; min-width: 16px; }
 
 /* ---------- « Bruno → Table 3, siège 1 » : en haut de l'horloge et de l'écran TV pendant 1 minute ---------- */
 .b-move { flex: 1 1 280px; min-width: 0; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 12px; padding: 10px 16px;
-  border-radius: 14px; border: 1px solid var(--accent); background: linear-gradient(180deg, #2b1d09, #1c1207);
+  border-radius: 8px; border: 1px solid var(--accent); background: var(--panel);
   font-size: clamp(15px, 1.6vw, 30px); font-weight: 600; color: var(--text); text-align: center; animation: bbGlow 1.8s ease-in-out infinite; }
 .b-move[hidden] { display: none; }
 .b-move b { color: var(--accent-2); }
 .b-move .mn-ico { font-size: 1.1em; }
-.b-move .mn-item { max-width: 100%; overflow-wrap: anywhere; padding: 3px 14px; border-radius: 10px; border: 1px solid rgba(233, 185, 73, .5); background: rgba(255, 255, 255, .06); }
+.b-move .mn-item { max-width: 100%; overflow-wrap: anywhere; padding: 3px 14px; border-radius: 8px; border: 1px solid rgba(205, 168, 98, .5); background: rgba(255, 255, 255, .06); }
 /* Un seul déplacement : pas de cadre, la phrase suffit */
 .b-move .mn-item:only-child { padding: 0; border: 0; background: none; }
 .b-move.ann-in { animation: annIn .6s ease, bbGlow 1.8s ease-in-out .6s infinite; }
@@ -1332,8 +1326,8 @@ body.display .rank-sub { font-size: clamp(12px, .85vw, 15px); }
 /* ---------- Disposition de l'horloge (PC à partir de 1101 px, plein écran, TV) ----------
    Le nom du tournoi au centre, au-dessus de la table, et les annonces juste dessous. Les colonnes de côté montent
    jusqu'en haut : pas de bande vide à gauche et à droite de l'annonce. À gauche, en haut : les infos (PC) ou la marque (TV). */
-.b-title { display: none; min-width: 0; text-align: center; font-family: var(--title); font-weight: 700;
-  font-size: clamp(20px, 2.2vw, 40px); letter-spacing: 1.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.b-title { display: none; min-width: 0; text-align: center; font-weight: 700;
+  font-size: clamp(20px, 2.2vw, 40px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 :is(body.display, body.fs.on-board) .b-title { display: block; }
 :is(body.display, body.fs.on-board) .plate-name { display: none; }
 @media (min-width: 1101px) {
@@ -1347,14 +1341,12 @@ body.display .rank-sub { font-size: clamp(12px, .85vw, 15px); }
   :is(body.display, body.fs.on-board) .b-head > .plate { display: flex; grid-area: plate; align-self: start; }
 }
 /* Titres des blocs plus gros sur la TV : au-dessus des sous-titres (« Table 2 », nom de la saison), sous le contenu */
-:is(body.display, body.fs.on-board) .card-panel h3 { font-size: clamp(17px, 1.35vw, 26px); letter-spacing: 4px; margin-bottom: 12px; }
+:is(body.display, body.fs.on-board) .card-panel h3 { font-size: clamp(17px, 1.35vw, 26px); margin-bottom: 12px; }
 .b-times .time-tag span { white-space: nowrap; }   /* « Pause dans » sur une seule ligne */
 /* Écran TV : pas de barre de défilement (personne ne fait défiler une TV ; le défilement automatique continue) */
 body.display .board .scroll { scrollbar-width: none; }
 body.display .board .scroll::-webkit-scrollbar { display: none; }
 
-/* Tapis de l'horloge environ 18 % plus sombre (moins éblouissant sur une TV ; les blindes dorées ressortent mieux) */
-:root:not([data-theme="emerald"]) .felt-main { --felt: #501724; --felt-hi: #641f2d; --felt-2: #2a0810; }
 /* Écran TV et plein écran : les 3 étiquettes du haut à gauche remplissent leur cadre (lues de loin) */
 :is(body.display, body.fs.on-board) .stat-tags .time-tag span { font-size: clamp(10px, .7vw, 13px); }
 :is(body.display, body.fs.on-board) .stat-tags .time-tag b { font-size: clamp(18px, 1.75vw, 34px); line-height: 1.15; }
@@ -1364,19 +1356,8 @@ body.display .board .scroll::-webkit-scrollbar { display: none; }
 /* Accueil : le logo en grand et le nom complet (l'écran de bienvenue a déjà le sien) */
 .home-brand { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 4px 0 28px; }
 .home-brand img { height: clamp(64px, 7vw, 104px); width: auto; }
-.home-brand span { font-family: var(--title); font-size: clamp(12px, 1.1vw, 16px); letter-spacing: 4px; text-transform: uppercase; color: var(--accent-2); }
+.home-brand span { font-size: clamp(12px, 1.1vw, 16px); color: var(--accent-2); }
 .lobby.home:has(.home-welcome) .home-brand { display: none; }
-/* Pages du club (accueil, tournois, joueurs, saisons, modèles) : pas de « bloc » noir à bords nets. Le voile qui rend le contenu
-   lisible s'efface sur les côtés et en bas, le papier peint revient en fondu. Sur l'accueil, une lueur (bordeaux, ou verte en
-   émeraude) éclaire le logo comme une lampe au-dessus de la table. */
-:root:not([data-theme="emerald"]) .tab > .lobby { background: none; }
-:root:not([data-theme="emerald"]) .tab:has(> .lobby) {
-  background: linear-gradient(90deg, rgba(15, 14, 16, 0) calc(50% - 840px), rgba(15, 14, 16, .9) calc(50% - 580px), rgba(15, 14, 16, .9) calc(50% + 580px), rgba(15, 14, 16, 0) calc(50% + 840px));
-  -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 70px), transparent); mask-image: linear-gradient(180deg, #000 calc(100% - 70px), transparent); }
-.home-brand { --halo: rgba(140, 30, 54, .62); position: relative; isolation: isolate; }
-:root[data-theme="emerald"] .home-brand { --halo: rgba(34, 137, 90, .4); }
-.home-brand::before { content: ""; position: absolute; z-index: -1; left: 50%; top: 58%; width: min(780px, 100%); height: 165%; transform: translate(-50%, -50%);
-  background: radial-gradient(closest-side, var(--halo), color-mix(in srgb, var(--halo) 55%, transparent) 40%, color-mix(in srgb, var(--halo) 18%, transparent) 72%, transparent); pointer-events: none; }
 /* Inscrits sur téléphone : le tableau tient dans la largeur */
 @media (max-width: 640px) {
   .ent-table .num { display: none; }
@@ -1395,7 +1376,7 @@ body.display .board .scroll::-webkit-scrollbar { display: none; }
 .side > :first-child { margin-top: 0; }   /* plus de titre de page : le premier bloc remonte */
 #payTitle { margin-bottom: 12px; }
 #tab-payouts .side > #payTitle + .form { margin-top: 0; }
-#dbList .db-sep { list-style: none; color: var(--muted); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: 10px 12px 4px; background: var(--panel-2, transparent); }
+#dbList .db-sep { list-style: none; color: var(--muted); font-size: 12px; font-weight: 700; padding: 10px 12px 4px; background: var(--panel-2, transparent); }
 
 /* ---------- Écran de fin de tournoi ---------- */
 .end-screen { position: fixed; inset: 0; z-index: 45; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: 3vh 3vw;
@@ -1412,14 +1393,14 @@ body.display .board .scroll::-webkit-scrollbar { display: none; }
 @keyframes esRise { from { opacity: 0; transform: scaleY(0); } to { opacity: 1; transform: none; } }
 @keyframes esUp { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 @keyframes esShine { from { background-position: 150% 0; } to { background-position: -50% 0; } }
-.es-kicker { text-align: center; font-family: var(--title); letter-spacing: .25em; text-transform: uppercase; color: var(--accent-2); font-size: clamp(13px, 1.6vw, 26px); }
+.es-kicker { text-align: center; color: var(--accent-2); font-size: clamp(13px, 1.6vw, 26px); }
 .es-head { text-align: center; }
 .es-winner { white-space: nowrap; overflow: hidden; }
 .es-main { display: grid; gap: 2.2vw; align-items: center; }
 .es-main.with-rank { grid-template-columns: minmax(0, 1.2fr) minmax(min-content, 1fr); }   /* le classement prend la place dont ses noms ont besoin */
 .es-left { display: flex; flex-direction: column; align-items: center; text-align: center; }
 .es-main:not(.with-rank) .es-left { width: min(860px, 100%); margin: 0 auto; }
-.es-winner { font-family: var(--title); font-weight: 700; color: var(--accent-2); font-size: clamp(34px, min(5.5vw, 9vh), 110px); line-height: 1.05; filter: drop-shadow(0 4px 18px rgba(0,0,0,.5));
+.es-winner { font-weight: 700; color: var(--accent-2); font-size: clamp(34px, min(5.5vw, 9vh), 110px); line-height: 1.05; filter: drop-shadow(0 4px 18px rgba(0,0,0,.5));
   background: linear-gradient(100deg, var(--accent-2) 40%, #fff8dc 50%, var(--accent-2) 60%) 0 0 / 250% 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
   animation: esUp .6s ease-out 1.8s both, esShine 1.6s ease-in-out 2.4s both; }
 .es-sub { color: #fff; font-weight: 700; font-size: clamp(14px, 1.6vw, 28px); margin-top: .4em; }
@@ -1427,8 +1408,8 @@ body.display .board .scroll::-webkit-scrollbar { display: none; }
 .es-step { flex: 0 1 31%; display: flex; flex-direction: column; align-items: center; gap: .3em; min-width: 0; }
 .es-pname { color: #fff; font-weight: 800; font-size: clamp(14px, 1.5vw, 26px); width: 100%; line-height: 1.15; }
 .es-gain { color: var(--good); font-family: var(--num); font-weight: 700; font-size: clamp(13px, 1.5vw, 26px); min-height: 1.2em; }
-.es-block { width: 100%; display: grid; place-items: center; font-family: var(--num); font-weight: 800; color: #1c1503; font-size: clamp(22px, 3vw, 54px);
-  background: linear-gradient(180deg, var(--accent-2), var(--accent)); border-radius: 10px 10px 0 0; box-shadow: 0 8px 24px rgba(0,0,0,.4); }
+.es-block { width: 100%; display: grid; place-items: center; font-family: var(--num); font-weight: 800; color: var(--on-accent); font-size: clamp(22px, 3vw, 54px);
+  background: var(--accent); border-radius: 8px 10px 0 0; box-shadow: 0 8px 24px rgba(0,0,0,.4); }
 .es-step.p1 .es-block { height: clamp(90px, 16vh, 200px); }
 .es-step.p2 .es-block { height: clamp(65px, 11vh, 140px); background: linear-gradient(180deg, #eef0f2, #b9bec4); }
 .es-step.p3 .es-block { height: clamp(45px, 8vh, 100px); background: linear-gradient(180deg, #e6b48a, #b27a4c); }
@@ -1436,12 +1417,12 @@ body.display .board .scroll::-webkit-scrollbar { display: none; }
 .es-rest li { display: grid; grid-template-columns: 3.2em 1fr auto; gap: .6em; padding: .35em .2em; border-bottom: 1px solid rgba(255,255,255,.12); color: #fff; font-size: clamp(13px, 1.25vw, 22px); text-align: left; }
 .es-rest span { color: var(--accent-2); font-weight: 700; }
 .es-rest em { font-style: normal; color: var(--good); font-family: var(--num); }
-.es-right { background: rgba(0,0,0,.28); border: 1px solid rgba(246,215,126,.3); border-radius: 16px; padding: 2.2vh 1.6vw; }
-.es-rh { color: var(--muted); font-family: var(--title); letter-spacing: .14em; text-transform: uppercase; font-size: clamp(11px, .9vw, 16px); margin-bottom: 1.2vh; }
-.es-rh b { display: block; color: var(--accent-2); letter-spacing: .06em; text-transform: none; font-size: 1.6em; line-height: 1.2; margin-top: .15em; }
+.es-right { background: rgba(0,0,0,.28); border: 1px solid rgba(224,189,122,.3); border-radius: 8px; padding: 2.2vh 1.6vw; }
+.es-rh { color: var(--muted); font-size: clamp(11px, .9vw, 16px); margin-bottom: 1.2vh; }
+.es-rh b { display: block; color: var(--accent-2); font-size: 1.6em; line-height: 1.2; margin-top: .15em; }
 .es-wline { color: var(--good); font-weight: 700; font-size: clamp(13px, 1.25vw, 22px); margin-top: .5em; text-shadow: 0 2px 10px rgba(0, 0, 0, .7); animation: esUp .5s ease-out 2.2s both; }
 .es-stats { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 12px; margin-top: 3vh; animation: esUp .5s ease-out 2.4s both; }
-.es-stats span { background: rgba(0, 0, 0, .3); border: 1px solid rgba(246, 215, 126, .3); border-radius: 99px; padding: .35em 1em; color: var(--text-2); font-size: clamp(12px, 1.05vw, 19px); }
+.es-stats span { background: rgba(0, 0, 0, .3); border: 1px solid rgba(224, 189, 122, .3); border-radius: 99px; padding: .35em 1em; color: var(--text-2); font-size: clamp(12px, 1.05vw, 19px); }
 .es-stats b { color: #fff; }
 .es-rank { list-style: none; margin: 0; padding: 0; }
 .es-rank li { display: grid; grid-template-columns: 1.6em 3.4em minmax(max-content, 1fr) 2.6em 4.4em; grid-template-areas: "rk mv nm tn pt"; column-gap: .6em; align-items: baseline;
@@ -1455,7 +1436,8 @@ body.display .board .scroll::-webkit-scrollbar { display: none; }
 .es-pts { grid-area: pt; text-align: right; font-family: var(--num); font-weight: 700; color: var(--good); }
 .es-rank small { grid-area: tn; text-align: right; color: var(--muted); font-size: .8em; }
 .es-rank li.es-hd { grid-template-areas: none; padding: 0 .2em; border-bottom: 0; opacity: 1; animation-name: esUp; }
-.es-rank li.es-hd span { grid-row: 1; text-align: right; color: var(--muted); font-size: .6em; text-transform: uppercase; letter-spacing: .06em; }
+.es-rank li.es-hd span { grid-row: 1; text-align: right; color: var(--muted); font-size: .6em; }
+.es-rank li.es-hd span::first-letter { text-transform: uppercase; }
 .es-rank li.es-hd span:first-child { grid-column: 4; } .es-rank li.es-hd span:last-child { grid-column: 5; }
 .es-rank.nomv li { grid-template-columns: 2.4em minmax(max-content, 1fr) 2.6em 4.4em; grid-template-areas: "rk nm tn pt"; }
 .es-rank.nomv li.es-hd { grid-template-areas: none; }
@@ -1494,7 +1476,7 @@ body.display .board .scroll::-webkit-scrollbar { display: none; }
 #syncBox .set-btns + .set-btns { margin-top: 8px; }
 #syncMail, #syncCode { min-width: 0; flex: 1 1 200px; }
 /* Deux versions différentes : bouton permanent dans la barre du haut, et comparaison */
-.clash-btn { background: #b3261e; border-color: #e0605a; color: #fff; white-space: nowrap; }
+.clash-btn, .clash-btn:hover { background: #b3261e; border-color: #e0605a; color: #fff; white-space: nowrap; }
 .clash-btn[hidden] { display: none; }
 .only-account .set-group:not(#setData), #settingsOv:not(.only-account) #setData { display: none; }
 .acc-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; }
@@ -1503,7 +1485,7 @@ body.display .board .scroll::-webkit-scrollbar { display: none; }
 .modal.clash-box { width: min(720px, 100%); }
 .clash-item { border-top: 1px solid var(--line-2); padding-top: 12px; margin-top: 12px; }
 .clash-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.clash-side { display: flex; flex-direction: column; gap: 8px; min-width: 0; border: 1px solid var(--line-2); border-radius: 10px; padding: 12px; overflow-wrap: anywhere; }
+.clash-side { display: flex; flex-direction: column; gap: 8px; min-width: 0; border: 1px solid var(--line-2); border-radius: 8px; padding: 12px; overflow-wrap: anywhere; }
 .clash-side h4 { margin: 0; }
 .clash-side ul { margin: 0; padding-left: 18px; flex: 1; }
 @media (max-width: 560px) { .clash-cols { grid-template-columns: 1fr; } }
@@ -1521,7 +1503,6 @@ body.display .board .scroll::-webkit-scrollbar { display: none; }
 
 /* ---------- Structure : format à gauche, tableau des niveaux à droite ---------- */
 .struct-page { max-width: 1500px; padding-top: 6px; }
-:root:not([data-theme="emerald"]) :is(.struct-page, .st-box) { --panel-2: #1a0b11; }
 .struct-page .sp-grid { grid-template-columns: 370px minmax(0, 1fr); }
 .struct-page .sp-h { margin: 10px 0 6px; }
 .struct-page .fmt-cards { gap: 6px; }
@@ -1555,7 +1536,7 @@ body.display .board .scroll::-webkit-scrollbar { display: none; }
 .struct-table .acts .ibtn { padding-left: 4px; padding-right: 4px; }
 .info-i { background: none; border: 0; padding: 0 4px; margin-left: 2px; color: var(--accent-2); font: inherit; cursor: pointer; }
 .tip:not(:popover-open) { display: none !important; }
-.tip:popover-open { display: block; position: fixed; inset: auto; margin: 0; width: max-content; max-width: 280px; padding: 10px 12px; border: 1px solid var(--accent); border-radius: 10px; background: var(--panel); color: var(--text); font-size: 12.5px; line-height: 1.45; }
+.tip:popover-open { display: block; position: fixed; inset: auto; margin: 0; width: max-content; max-width: 280px; padding: 10px 12px; border: 1px solid var(--accent); border-radius: 8px; background: var(--panel); color: var(--text); font-size: 12.5px; line-height: 1.45; }
 .st-box .modal { width: min(640px, 100%); }
 .st-box .tool-panels .gen-box { border: 0; padding: 0; background: none; }
 .st-box .cp-check input { width: auto; justify-self: start; }
@@ -1565,16 +1546,6 @@ body.display .board .scroll::-webkit-scrollbar { display: none; }
 body.freeroll .not-freeroll { display: none; }
 .struct-head small { order: 9; flex-basis: 100%; }
 @media (max-width: 1100px) { .struct-page .sp-grid { grid-template-columns: minmax(0, 1fr); } }
-
-/* ---------- Aide « ? » ---------- */
-.help-btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; text-decoration: none; color: var(--text); }
-.top-actions .help-btn { width: auto; min-width: 36px; padding-inline: 10px !important; }
-.help-btn .lbl { font-size: 13px; }
-@media (max-width: 640px) { .top-actions .help-btn { padding-inline: 0 !important; } }
-@media (min-width: 1101px) { #btnHelp .lbl { display: inline !important; } }
-
-/* Petit téléphone : faire la place au « ? » sur les onglets du tournoi */
-@media (max-width: 430px) { .back-club .lbl { display: none; } .brand-logo { height: 26px; } }
 
 /* Six boutons autour de la commande de l'horloge : on resserre sur les petits écrans d'ordinateur, et on passe à la ligne plutôt que de couper */
 .controls { flex-wrap: wrap; gap: 8px 14px; }

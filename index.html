@@ -17,7 +17,7 @@ try {
 <link rel="icon" href="logo.svg" type="image/svg+xml" id="favicon">
 <!-- Appli installable sur téléphone (PWA) -->
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#0f0e10">
+<meta name="theme-color" content="#2e0a14">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -27,7 +27,7 @@ try {
 try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.documentElement.dataset.theme = 'emerald'; } catch (e) {}</script>
 <link rel="stylesheet" href="fonts/fonts.css">
 <!-- ?v= : numéro de version, à augmenter à chaque modification pour que les navigateurs rechargent les fichiers -->
-<link rel="stylesheet" href="styles.css?v=170">
+<link rel="stylesheet" href="styles.css?v=171">
 <meta http-equiv="Cache-Control" content="no-cache">
 </head>
 <body>
@@ -35,31 +35,31 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
 <header class="topbar">
   <div class="top-left">
     <a class="brand" href="#" id="brandLink" title="Accueil">
-      <img src="itm.svg" alt="ITM" class="brand-logo">
+      <img src="itm.svg?v=2" alt="ITM" class="brand-logo">
     </a>
     <button class="btn ghost back-club" id="btnBackClub" title="Retour au club (l'horloge continue de tourner)">←<span class="lbl"> Club</span></button>
   </div>
   <!-- Niveau « Club » (hors tournoi) -->
   <nav class="tabs club-tabs">
-    <button data-tab="home"><span class="ico">⌂</span>Accueil</button>
-    <button data-tab="lobby"><span class="ico">♠</span>Tournois</button>
-    <button data-tab="club-players"><span class="ico">♣</span>Joueurs</button>
-    <button data-tab="saison"><span class="ico">♛</span>Saisons</button>
-    <button data-tab="templates"><span class="ico">⧉</span>Modèles</button>
+    <button data-tab="home"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></svg>Accueil</button>
+    <button data-tab="lobby"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg>Tournois</button>
+    <button data-tab="club-players"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/></svg>Joueurs</button>
+    <button data-tab="saison"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H3.5c0 3 1.500 4.500 4 5M17 6h3.500c0 3-1.500 4.500-4 5M12 14v4M8 20h8"/></svg>Saisons</button>
+    <button data-tab="templates"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Modèles</button>
   </nav>
   <!-- Niveau « Tournoi » -->
   <nav class="tabs t-tabs">
-    <button data-tab="tournoi" class="active"><span class="ico">◷</span>Horloge</button>
-    <button data-tab="structure"><span class="ico">≡</span>Structure</button>
-    <button data-tab="joueurs"><span class="ico">⊞</span>Joueurs &amp; tables</button>
-    <button data-tab="payouts"><span class="ico">♦</span>Payout</button>
+    <button data-tab="tournoi" class="active"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg>Horloge</button>
+    <button data-tab="structure"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Structure</button>
+    <button data-tab="joueurs"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/></svg>Joueurs<span class="wide"> &amp; tables</span></button>
+    <button data-tab="payouts"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H3.5c0 3 1.500 4.500 4 5M17 6h3.500c0 3-1.500 4.500-4 5M12 14v4M8 20h8"/></svg><span>Payout</span></button>
   </nav>
   <div class="top-actions">
-    <button class="btn ghost icon-btn t-only" id="btnUndo" title="Annuler (Ctrl+Z)" disabled>↶</button>
-    <button class="btn ghost icon-btn t-only" id="btnRedo" title="Rétablir (Ctrl+Y)" disabled>↷</button>
-    <button class="btn ghost icon-btn" id="btnSettings" title="Réglages : type de club et thème">⚙</button>
-    <a class="btn ghost icon-btn help-btn" id="btnHelp" href="aide/index.html" target="_blank" rel="opener" title="Aide" aria-label="Aide">?<span class="lbl" data-en="Help" data-es="Ayuda">Aide</span></a>
-    <button class="btn primary club-only" id="btnNew" title="Créer un nouveau tournoi">＋<span class="lbl"> Nouveau tournoi</span></button>
+    <button class="btn ghost icon-btn t-only" id="btnUndo" title="Annuler (Ctrl+Z)" aria-label="Annuler" disabled><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7 4 12l5 5M4 12h10a6 6 0 0 1 6 6"/></svg></button>
+    <button class="btn ghost icon-btn t-only" id="btnRedo" title="Rétablir (Ctrl+Y)" aria-label="Rétablir" disabled><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 7 5 5-5 5M20 12H10a6 6 0 0 0-6 6"/></svg></button>
+    <button class="btn ghost icon-btn" id="btnSettings" title="Réglages : type de club et thème" aria-label="Réglages"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
+    <a class="btn ghost icon-btn" id="btnHelp" href="aide/index.html" target="_blank" rel="opener" title="Aide" aria-label="Aide"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.7.3-1 .8-1 1.700M12 16.800v.1"/></svg></a>
+    <button class="btn club-only" id="btnNew" title="Créer un nouveau tournoi">＋<span class="lbl"> Nouveau tournoi</span></button>
   </div>
 </header>
 <!-- Conseil de rééquilibrage des tables : bandeau doré qui scintille, sur tous les onglets du tournoi -->
@@ -82,7 +82,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
   <!-- ============ CLUB : ACCUEIL ============ -->
   <section id="tab-home" class="tab">
     <div class="lobby home">
-      <div class="home-brand"><img src="itm.svg" alt="ITM"><span>Instant Tournament Manager</span></div>
+      <div class="home-brand"><img src="itm.svg?v=2" alt="ITM"><span>Instant Tournament Manager</span></div>
       <div id="homeHero" class="home-hero"></div>
       <div id="homeClub" class="home-club"></div>
     </div>
@@ -146,7 +146,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
       <!-- Bandeau : identité + temps -->
       <div class="b-head">
         <div class="plate">
-          <img src="itm.svg" alt="ITM" class="plate-logo">
+          <img src="itm.svg?v=2" alt="ITM" class="plate-logo">
           <div>
             <div class="plate-name" id="infoName"></div>
           </div>
@@ -176,7 +176,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
         <div class="table-zone">
           <div class="rail" id="clockPanel">
             <div class="felt-main">
-              <img src="itm.svg" alt="" class="felt-watermark">
+              <img src="itm.svg?v=2" alt="" class="felt-watermark">
               <div class="felt-content">
                 <div class="level-label" id="levelLabel">Niveau 1</div>
                 <div class="clock" id="clock">15:00</div>
@@ -738,7 +738,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
 <button class="tv-full" id="tvFull" title="Plein écran">⛶ Plein écran</button>
 <div class="fs-hint">Bougez la souris pour afficher le menu · Échap pour quitter le plein écran</div>
 <div id="toast" class="toast"></div>
-<script src="app.js?v=155"></script>
+<script src="app.js?v=156"></script>
 <script src="sync.js?v=16"></script>
 </body>
 </html>
