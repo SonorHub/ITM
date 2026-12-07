@@ -2282,46 +2282,92 @@ function newTournament(from, name, extra = {}, keepFormat = false) {
   if (ss && ss.nightLots && isFreeroll(n)) { n.payout.places = ss.nightLots.places; n.payout.lots = [...ss.nightLots.lots]; }   // lots habituels de la saison
   if (name) n.name = name; else { n.autoName = true; n.name = autoName(n); }
   openTournament(n);
+  showTab('joueurs');   // un tournoi neuf commence par les inscriptions
 }
 
-/* Fenêtre « Nouveau tournoi » : le groupe courant (modifiable), une manche par saison en cours, hors saison,
-   comme le dernier tournoi du groupe, un modèle ou les réglages par défaut */
+/* Fenêtre « Nouveau tournoi » : avec une saison en cours, d'abord « Saison » ou « Hors saison », puis le point de départ ;
+   sans saison, directement le point de départ. « Partir d'un modèle » ouvre l'onglet Modèles, qui retient ce choix. */
 const liveNames = g => activeSeasons(readSeasons(), g).map(x => x.name).join(', ');
-function chooseNewTournament() {
-  const g = currentGroupId, live = activeSeasons(readSeasons(), g), today = isoDay(new Date());
-  const lm = readIndex().filter(m => inGroup(m, g)).sort((x, y) => (y.createdAt || 0) - (x.createdAt || 0))[0];
-  const last = lm && (lm.id === S.id && !ghost ? S : readTournament(lm.id));
-  const ss = live.length && last ? live.find(x => x.id === defaultSeasonId(g, last)) : null;   // la saison qu'il rejoindra, quand il y a le choix
-  const sameSeason = !live.length || !last ? '' : ss ? T(` · saison « ${ss.name} »`, ` · season “${ss.name}”`, ` · temporada «${ss.name}»`) : T(' · hors saison', ' · off-season', ' · fuera de temporada');
-  const opts = [
-    ...(hasGroups() ? [{ id: '__grp', label: `${groupName(g)} · ${T('changer de groupe', 'change group', 'cambiar de grupo')}`, desc: T('Le tournoi compte dans les statistiques de ce groupe', 'The tournament counts in this group’s stats', 'El torneo cuenta en las estadísticas de este grupo') }] : []),
-    ...live.map(x => ({ id: 'season:' + x.id, label: `${T('Manche de', 'Round of', 'Jornada de')} « ${x.name} »`, desc: x.template ? tplSummary(x.template) : (src => src ? T(`Reprend le format de « ${src.name} »`, `Reuses the format of “${src.name}”`, `Retoma el formato de «${src.name}»`) : T('Réglages par défaut', 'Default settings', 'Ajustes por defecto'))(roundSource(x)) })),
-    ...(live.length ? [{ id: '__off', label: `${T('Tournoi hors saison', 'Off-season tournament', 'Torneo fuera de temporada')}`, desc: T('Ne compte pas au classement', 'Does not count for the ranking', 'No cuenta para la clasificación') }] : []),
-    ...(last ? [{ id: '__same', label: T('Comme le dernier tournoi', 'Same as the last tournament', 'Como el último torneo'), desc: T(`Reprend « ${last.name} » sans les joueurs`, `Reuses “${last.name}” without the players`, `Retoma «${last.name}» sin los jugadores`) + sameSeason }] : []),
-    { id: '__tpl', label: `${T('Partir d’un modèle…', 'Start from a template…', 'Partir de una plantilla…')}`, desc: T('Modèles ITM (Turbo, Deepstack, Bounty…) et vos modèles', 'ITM templates (Turbo, Deepstack, Bounty…) and yours', 'Plantillas ITM (Turbo, Deepstack, Bounty…) y las suyas') },
-    { id: '__blank', label: T('Réglages par défaut', 'Default settings', 'Ajustes por defecto'), desc: T('Structure standard, sans recave ni modèle', 'Standard structure, no rebuy, no template', 'Estructura estándar, sin recompra ni plantilla') },
-  ];
-  chooseModal(T('Nouveau tournoi', 'New tournament', 'Nuevo torneo'), T('À partir de quoi voulez-vous créer le tournoi ?', 'What should the tournament start from?', '¿A partir de qué quiere crear el torneo?'), opts, id => {
-    if (id === '__grp') return chooseModal(T('Nouveau tournoi', 'New tournament', 'Nuevo torneo'), T('Pour quel groupe ?', 'For which group?', '¿Para qué grupo?'),
-      allGroupIds().map(x => { const n = liveNames(x); return { id: 'grp:' + x, label: `${groupName(x)}`, desc: n ? T(`En cours : ${n}`, `Current: ${n}`, `En curso: ${n}`) : T('Pas de saison en cours', 'No current season', 'Sin temporada en curso') }; }),
-      r => { setCurrentGroup(r.slice(4)); chooseNewTournament(); });
-    if (id.startsWith('season:')) { const x = live.find(y => 'season:' + y.id === id); return launchNight(x, seasonDates(x).find(d => d.date === today && !d.skipped && !d.t)); }
-    if (id === '__tpl') return showTab('templates');
-    const off = id === '__off' ? { seasonId: '' } : {};   // hors saison : on retire la saison que newTournament met d'office
-    if (id === '__blank') { newTournament(null, '', off); toast(T('Nouveau tournoi créé avec les réglages par défaut', 'New tournament created with default settings', 'Nuevo torneo creado con los ajustes por defecto')); }
-    else { newTournament(last || null, '', off); toast(id === '__off' ? T('Tournoi hors saison créé', 'Off-season tournament created', 'Torneo fuera de temporada creado') : T('Nouveau tournoi créé', 'New tournament created', 'Nuevo torneo creado')); }
-  });
+const NEW_TITLE = () => T('Nouveau tournoi', 'New tournament', 'Nuevo torneo');
+const startQuestion = () => T('À partir de quoi voulez-vous créer le tournoi ?', 'What should the tournament start from?', '¿A partir de qué quiere crear el torneo?');
+const tplChoice = () => ({ id: '__tpl', label: T('Partir d’un modèle', 'Start from a template', 'Partir de una plantilla'), desc: T('Modèles ITM (Turbo, Deepstack, Bounty…) et vos modèles', 'ITM templates (Turbo, Deepstack, Bounty…) and yours', 'Plantillas ITM (Turbo, Deepstack, Bounty…) y las suyas') });
+const groupLine = () => !hasGroups() ? '' : `<p><button type="button" class="btn small-btn" data-choice="__grp">${esc(T('Groupe', 'Group', 'Grupo'))} : ${esc(groupName(currentGroupId))} · ${esc(T('changer', 'change', 'cambiar'))}</button></p>`;
+function chooseNewGroup() {
+  chooseModal(NEW_TITLE(), T('Pour quel groupe ?', 'For which group?', '¿Para qué grupo?'),
+    allGroupIds().map(x => { const n = liveNames(x); return { id: 'grp:' + x, label: `${groupName(x)}`, desc: n ? T(`En cours : ${n}`, `Current: ${n}`, `En curso: ${n}`) : T('Pas de saison en cours', 'No current season', 'Sin temporada en curso') }; }),
+    r => { setCurrentGroup(r.slice(4)); chooseNewTournament(); }, { back: chooseNewTournament });
 }
-function chooseModal(title, sub, options, cb) {
+function chooseNewTournament() {
+  const live = activeSeasons(readSeasons(), currentGroupId);
+  if (!live.length) return chooseOffSeason();
+  const ranked = T('Compte au classement', 'Counts for the ranking', 'Cuenta para la clasificación');
+  const label = T('Saison', 'Season', 'Temporada');
+  chooseModal(NEW_TITLE(), T('Ce tournoi compte-t-il dans une saison ?', 'Does this tournament count in a season?', '¿Este torneo cuenta para una temporada?'), [
+    live.length > 1 ? { label, desc: ranked, sub: live.map(x => ({ id: 'season:' + x.id, label: x.name })) }
+      : { id: 'season:' + live[0].id, label, desc: `${ranked} : ${live[0].name}` },
+    { id: 'off', label: T('Hors saison', 'Off-season', 'Fuera de temporada'), desc: T('Ne compte pas au classement', 'Does not count for the ranking', 'No cuenta para la clasificación') },
+  ], id => id === '__grp' ? chooseNewGroup() : id === 'off' ? chooseOffSeason() : chooseSeasonStart(id.slice(7)), { top: groupLine() });
+}
+const lastOfGroup = () => {
+  const m = readIndex().filter(x => inGroup(x, currentGroupId)).sort((x, y) => (y.createdAt || 0) - (x.createdAt || 0))[0];
+  return m ? (m.id === S.id && !ghost ? S : readTournament(m.id)) : null;
+};
+function chooseSeasonStart(seasonId) {
+  const x = activeSeasons(readSeasons(), currentGroupId).find(y => y.id === seasonId);
+  if (!x) return chooseNewTournament();
+  const src = x.template ? null : roundSource(x);
+  chooseModal(NEW_TITLE(), startQuestion(), [
+    { id: 'round', label: `${T('Manche de', 'Round of', 'Jornada de')} « ${x.name} »`, desc: x.template ? tplSummary(x.template) : src ? T(`Reprend le format de « ${src.name} »`, `Reuses the format of “${src.name}”`, `Retoma el formato de «${src.name}»`) : T('Réglages par défaut', 'Default settings', 'Ajustes por defecto') },
+    tplChoice(),
+  ], id => {
+    const entry = seasonDates(x).find(d => d.date === isoDay(new Date()) && !d.skipped && !d.t);
+    if (id === 'round') return launchNight(x, entry);
+    chooseTemplate({ seasonId: x.id, seasonDate: entry ? entry.date : '', groupId: x.groupId || '' }, T(` pour la saison « ${x.name} »`, ` for the season “${x.name}”`, ` para la temporada «${x.name}»`), () => chooseSeasonStart(x.id));
+  }, { back: chooseNewTournament });
+}
+function chooseOffSeason() {
+  const hasSeason = activeSeasons(readSeasons(), currentGroupId).length > 0, last = lastOfGroup();
+  const off = { seasonId: '' };   // on retire la saison que newTournament met d'office
+  chooseModal(NEW_TITLE(), startQuestion(), [
+    { id: '__blank', label: T('Réglages par défaut', 'Default settings', 'Ajustes por defecto'), desc: T('Structure standard, sans recave ni modèle', 'Standard structure, no rebuy, no template', 'Estructura estándar, sin recompra ni plantilla') },
+    tplChoice(),
+    ...(last ? [{ id: '__same', label: T('Comme le dernier tournoi', 'Same as the last tournament', 'Como el último torneo'), desc: T(`Reprend « ${last.name} » sans les joueurs`, `Reuses “${last.name}” without the players`, `Retoma «${last.name}» sin los jugadores`) }] : []),
+  ], id => {
+    if (id === '__grp') return chooseNewGroup();
+    if (id === '__tpl') return chooseTemplate(off, hasSeason ? T(' hors saison', ' off-season', ' fuera de temporada') : '', chooseOffSeason);
+    newTournament(id === '__same' ? last : null, '', off);
+    toast(T('Tournoi créé : inscrivez les joueurs', 'Tournament created: register the players', 'Torneo creado: inscribe a los jugadores'));
+  }, hasSeason ? { back: chooseNewTournament } : { top: groupLine() });
+}
+/* Choix d'un modèle pendant une création : l'onglet Modèles garde le choix saison / hors saison jusqu'à ce qu'on le quitte */
+let creating = null;   // { extra, what, back }
+function chooseTemplate(extra, what, back) {
+  creating = { extra, what, back };
+  showTab('templates');
+  window.scrollTo(0, 0);
+}
+function renderTplPick() {
+  const el = $('#tplPick');
+  el.hidden = !creating;
+  $('#tab-templates').classList.toggle('picking', !!creating);
+  el.innerHTML = !creating ? '' : `<b>${esc(T('Nouveau tournoi', 'New tournament', 'Nuevo torneo') + creating.what)} : ${esc(T('choisissez un modèle', 'choose a template', 'elige una plantilla'))}</b><span class="spacer"></span>
+    <button type="button" class="btn small-btn" data-pick="back">← ${esc(T('Précédent', 'Back', 'Anterior'))}</button><button type="button" class="btn small-btn ghost" data-pick="cancel">${esc(T('Annuler', 'Cancel', 'Cancelar'))}</button>`;
+}
+function chooseModal(title, sub, options, cb, { back, top = '' } = {}) {
   const ov = document.createElement('div');
   ov.className = 'modal-ov';
-  ov.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><h3>${esc(title)}</h3><p class="muted">${esc(sub)}</p>
-    <div class="choice-list">${options.map(o => `<button class="btn choice" data-choice="${esc(o.id)}"><b>${esc(o.label)}</b><small>${esc(o.desc || '')}</small></button>`).join('')}</div>
-    <div class="modal-actions"><button class="btn ghost" data-cancel>Annuler</button></div></div>`;
+  const btn = (o, attr = `data-choice="${esc(o.id)}"`, mark = '') => `<button class="btn choice" ${attr}><b>${esc(o.label)}${mark}</b><small>${esc(o.desc || '')}</small></button>`;
+  // o.sub : le bouton déplie sa liste au lieu de fermer la fenêtre
+  ov.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><h3>${esc(title)}</h3><p class="muted">${esc(sub)}</p>${top}
+    <div class="choice-list">${options.map(o => o.sub ? btn(o, 'data-unfold aria-expanded="false"', ' ▾') + `<div class="choice-list choice-sub" hidden>${o.sub.map(c => btn(c)).join('')}</div>` : btn(o)).join('')}</div>
+    <div class="modal-actions">${back ? `<button class="btn ghost" data-back>← ${esc(T('Précédent', 'Back', 'Anterior'))}</button><span class="spacer"></span>` : ''}<button class="btn ghost" data-cancel>${esc(T('Annuler', 'Cancel', 'Cancelar'))}</button></div></div>`;
   const close = () => { ov.remove(); document.removeEventListener('keydown', onKey, true); };
   const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
   ov.addEventListener('click', e => {
     if (e.target === ov || e.target.closest('[data-cancel]')) return close();
+    if (e.target.closest('[data-back]')) { close(); return back(); }
+    const u = e.target.closest('[data-unfold]');
+    if (u) { const l = u.nextElementSibling; l.hidden = !l.hidden; return u.setAttribute('aria-expanded', !l.hidden); }
     const b = e.target.closest('[data-choice]'); if (!b) return;
     close(); cb(b.dataset.choice);
   });
@@ -2480,7 +2526,7 @@ function renderBuiltinTemplates() {
 function tplDefaults(t) {
   const d = t.data, st = d.settings, py = d.payout;
   return { name: `${t.name} · ${dayLabel()}`, players: (t.spec && t.spec.players) || (st.assist && st.assist.players) || 8, hours: (t.spec && t.spec.hours) || 4,
-    buyin: py.buyin || 0, ko: py.bountyMode && py.bountyMode !== 'none', bounty: py.bounty || 5, rebuy: !!st.rebuysOn, rebuyChips: st.rebuyChips || st.startStack,
+    buyin: py.buyin || 0, ko: py.bountyMode && py.bountyMode !== 'none', bounty: py.bounty || 5, reentry: !!st.reentryOn, reentryMax: st.reentryMax == null ? 1 : st.reentryMax, rebuy: !!st.rebuysOn, rebuyChips: st.rebuyChips || st.startStack,
     rebuyUntil: st.rebuyUntil || 0, addon: !!st.addonsOn, addonChips: st.addonChips || st.startStack, antes: !!st.antes, anteFrom: st.anteFrom || 5,
     regUntil: st.regUntil || 0, fee: py.fee || 0 };
 }
@@ -2498,6 +2544,7 @@ function tplDataWith(t, o) {
     let n = 0;
     d.structure.forEach(it => { if (it.type !== 'level') return; n++; it.ante = o.antes && n >= o.anteFrom ? (it.ante || it.bb) : 0; });
   }
+  Object.assign(d.settings, { reentryOn: o.reentry, reentryMax: o.reentryMax });
   Object.assign(d.payout, { buyin: o.buyin, rebuyCost: o.buyin, addonCost: o.buyin, bounty: o.bounty, fee: Math.max(0, o.fee || 0),
     bountyMode: o.ko ? (d.payout.bountyMode === 'pko' ? 'pko' : 'ko') : 'none' });
   return d;
@@ -2544,7 +2591,7 @@ function showTemplatePreview(t, data, fromCreate = null) {
       : `<button class="btn ghost" data-close>${T('Fermer', 'Close', 'Cerrar')}</button><button class="btn primary" data-tvcreate>＋ ${T('Créer ce tournoi', 'Create this tournament', 'Crear este torneo')}</button>`}</div>`);
   ov.querySelector('[data-tvcreate]').addEventListener('click', () => { close(); if (fromCreate) fromCreate(); else openCreateDialog(t); });
 }
-function openCreateDialog(t) {
+function openCreateDialog(t, extra = creating ? creating.extra : {}) {
   const o = tplDefaults(t), b = t.spec, adaptive = b && !b.levels;
   const money = !freeClub() && !t.data.payout.freeroll;
   const num0 = v => Math.max(0, Math.round(num(v)));
@@ -2559,6 +2606,7 @@ function openCreateDialog(t) {
     </div>
     <div class="tc-opts">
       ${money ? `<div class="tc-opt"><label class="tc-ck"><input type="checkbox" data-c="ko" ${o.ko ? 'checked' : ''}> <b>Knockout</b> <small>${T('une prime sur chaque tête', 'a bounty on every head', 'una recompensa por cada cabeza')}</small></label><label class="tc-f" data-for="ko">${T('Prime (€)', 'Bounty (€)', 'Recompensa (€)')}<input type="number" min="0" step="any" data-c="bounty" value="${o.bounty}"></label></div>` : ''}
+      <div class="tc-opt"><label class="tc-ck"><input type="checkbox" data-c="reentry" ${o.reentry ? 'checked' : ''}> <b>Re-entry</b> <small>${T('un joueur éliminé peut se réinscrire', 'an eliminated player can register again', 'un jugador eliminado puede volver a inscribirse')}</small></label><label class="tc-f" data-for="reentry">${T('Maximum par joueur (0 = sans limite)', 'Max per player (0 = unlimited)', 'Máximo por jugador (0 = sin límite)')}<input type="number" min="0" data-c="reentryMax" value="${o.reentryMax}"></label></div>
       <div class="tc-opt"><label class="tc-ck"><input type="checkbox" data-c="rebuy" ${o.rebuy ? 'checked' : ''}> <b>${T('Recaves', 'Rebuys', 'Recompras')}</b></label><label class="tc-f" data-for="rebuy">${T('Jetons', 'Chips', 'Fichas')}<input type="number" min="0" step="500" data-c="rebuyChips" value="${o.rebuyChips}"></label><label class="tc-f" data-for="rebuy">${T('Jusqu’au niveau', 'Until level', 'Hasta el nivel')}<input type="number" min="0" data-c="rebuyUntil" value="${o.rebuyUntil}"></label></div>
       <div class="tc-opt"><label class="tc-ck"><input type="checkbox" data-c="addon" ${o.addon ? 'checked' : ''}> <b>Addon</b></label><label class="tc-f" data-for="addon">${T('Jetons', 'Chips', 'Fichas')}<input type="number" min="0" step="500" data-c="addonChips" value="${o.addonChips}"></label></div>
       <div class="tc-opt"><label class="tc-ck"><input type="checkbox" data-c="antes" ${o.antes ? 'checked' : ''}> <b>BB Ante</b> <small>${T('une ante par table, payée par la grosse blinde', 'one ante per table, paid by the big blind', 'una ante por mesa')}</small></label><label class="tc-f" data-for="antes">${T('À partir du niveau', 'From level', 'Desde el nivel')}<input type="number" min="1" data-c="anteFrom" value="${o.anteFrom}"></label></div>
@@ -2572,9 +2620,9 @@ function openCreateDialog(t) {
     const v = k => { const el = ov.querySelector(`[data-c="${k}"]`); return el ? (el.type === 'checkbox' ? el.checked : el.value) : undefined; };
     const r = { ...o };
     if (v('players') !== undefined) r.players = Math.min(1000, num0(v('players')));
-    ['regUntil', 'rebuyChips', 'rebuyUntil', 'addonChips', 'anteFrom'].forEach(k => { if (v(k) !== undefined) r[k] = num0(v(k)); });
+    ['regUntil', 'reentryMax', 'rebuyChips', 'rebuyUntil', 'addonChips', 'anteFrom'].forEach(k => { if (v(k) !== undefined) r[k] = num0(v(k)); });
     ['buyin', 'bounty', 'fee', 'hours'].forEach(k => { if (v(k) !== undefined) r[k] = Math.max(0, num(v(k))); });
-    ['ko', 'rebuy', 'addon', 'antes'].forEach(k => { if (v(k) !== undefined) r[k] = v(k); });
+    ['ko', 'reentry', 'rebuy', 'addon', 'antes'].forEach(k => { if (v(k) !== undefined) r[k] = v(k); });
     r.name = (v('name') || '').trim() || o.name;
     return r;
   };
@@ -2590,6 +2638,7 @@ function openCreateDialog(t) {
       else if (p.tooLong) warn = T(`⚠ Avec ${r.players} joueurs, le tournoi finira sans doute avant ${fmtHours(r.hours)}.`, `⚠ With ${r.players} players, the tournament will probably end before ${fmtHours(r.hours)}.`, `⚠ Con ${r.players} jugadores, el torneo probablemente terminará antes de ${fmtHours(r.hours)}.`)
         + (p.fixHours && p.fixHours < r.hours ? ` <button type="button" class="btn small-btn" data-fixh="${p.fixHours}">⏱ ${T(`Réduire à ${fmtHours(p.fixHours)}`, `Reduce to ${fmtHours(p.fixHours)}`, `Reducir a ${fmtHours(p.fixHours)}`)}</button>` : '');
     }
+    if (r.rebuy && r.reentry) warn += `<div>⚠ ${T('Recaves et re-entry sont rarement combinées : vérifiez que c’est voulu.', 'Rebuys and re-entry are rarely combined: check this is intended.', 'Recompras y re-entry rara vez se combinan: comprueba que es intencionado.')}</div>`;
     ov.querySelector('[data-sum]').innerHTML = `<b>${esc(tplSummary(d))}</b><br><span class="muted">${T('Départ', 'Start', 'Inicio')} ${fmtChips(lv[0].sb)} / ${fmtChips(lv[0].bb)} · ${d.payout.places} ${T('places payées', 'paid places', 'puestos pagados')}${adaptive ? ' · ' + T('structure recalculée pour ce nombre de joueurs', 'structure recalculated for this number of players', 'estructura recalculada para este número de jugadores') : ''}</span>${warn ? `<div class="assist-warn">${warn}</div>` : ''}`;
   };
   ov.addEventListener('input', refresh); ov.addEventListener('change', refresh);
@@ -2598,8 +2647,7 @@ function openCreateDialog(t) {
   const create = () => {
     const r = read(), d = tplDataWith(t, r);
     close();
-    newTournament({ ...d, templateId: t.builtin ? '' : t.id }, r.name, {}, true);
-    showTab('joueurs');
+    newTournament({ ...d, templateId: t.builtin ? '' : t.id }, r.name, extra, true);
     toast(T(`« ${r.name} » créé : inscrivez les joueurs`, `“${r.name}” created: register the players`, `«${r.name}» creado: inscribe a los jugadores`));
   };
   ov.querySelector('[data-tccreate]').addEventListener('click', create);
@@ -2607,6 +2655,7 @@ function openCreateDialog(t) {
   setTimeout(() => { const f = ov.querySelector('[data-c="players"]') || ov.querySelector('[data-c="name"]'); if (f) { f.focus(); f.select && f.select(); } }, 30);
 }
 function renderTemplates() {
+  renderTplPick();
   renderBuiltinTemplates();
   const tpls = readTemplates().sort((a, b) => b.updatedAt - a.updatedAt);
   $('#tplCount').textContent = tpls.length;
@@ -2654,6 +2703,12 @@ function bindTemplateEvents() {
     ], c => { if (c === 'update') updateTemplate(linked); else saveAsNewTemplate(); });
   });
   $('#tab-templates').addEventListener('click', async e => {
+    const pick = e.target.closest('[data-pick]');
+    if (pick) {
+      const { back } = creating;
+      creating = null; renderTemplates();
+      return pick.dataset.pick === 'back' ? back() : undefined;
+    }
     const b = e.target.closest('[data-tpl]'); if (!b) return;
     const id = b.closest('.tpl').dataset.id;
     const list = readTemplates(), t = list.find(x => x.id === id) || builtinTemplate(id); if (!t) return;
@@ -4544,6 +4599,7 @@ function showTab(name) {
   // Aller sur un onglet du tournoi depuis l'accueil « vide » : le tournoi par défaut devient un vrai tournoi
   if (ghost && !DISPLAY && !CLUB_TABS.includes(name)) { ghost = false; save(); }
   activeTab = name;
+  if (name !== 'templates') creating = null;
   document.body.classList.toggle('in-club', CLUB_TABS.includes(name));
   document.body.classList.toggle('on-board', name === 'tournoi');
   $$('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === name));

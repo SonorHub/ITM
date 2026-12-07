@@ -519,6 +519,13 @@ body.no-rebuy .rebuy-row .fmt-name, body.no-reentry .reentry-row .fmt-name, body
 .pf-hist .pos { color: var(--good); font-weight: 700; }
 @media (max-width: 560px) { .pf-stat.wide { grid-column: auto; } .pf-head h3 { font-size: 20px; } .pf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .choice-list { display: grid; gap: 8px; }
+.choice-sub { margin-left: 18px; }
+.choice-sub[hidden] { display: none; }
+.tpl-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; }
+.tpl-pick[hidden] { display: none; }
+.tpl-pick .spacer { flex: 1; }
+/* « Appliquer » modifie le tournoi ouvert : masqué pendant une création */
+.picking [data-tpl="apply"] { display: none; }
 .choice { text-align: left; padding: 12px 14px; display: block; width: 100%; }
 .choice b { display: block; font-size: 15px; }
 .choice small { color: var(--muted); font-weight: 500; }
