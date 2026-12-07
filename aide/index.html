@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ITM : le guide de la soirée</title>
+<meta name="theme-color" content="#0d0406">
+<link rel="icon" href="../logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../fonts/fonts.css">
+<!-- Aide d'ITM, en français. Si un bouton cité ici change de nom dans l'appli, corriger le texte (et refaire les captures, en augmentant leur ?v=). -->
+<style>
+:root { --nuit: #0d0406; --ivoire: #f7efe2; --sable: #d8c8b4; --or: #e9b949; --or-clair: #f6d77e; --filet: rgba(233, 185, 73, .26);
+  --title: 'Cinzel', Georgia, serif; --ui: 'Manrope', system-ui, sans-serif; }
+* { box-sizing: border-box; margin: 0; }
+html { scroll-behavior: smooth; }
+body { background: var(--nuit); color: var(--ivoire); font: 17px/1.65 var(--ui); -webkit-font-smoothing: antialiased; }
+a { color: var(--or-clair); text-underline-offset: 4px; }
+a:focus-visible, summary:focus-visible { outline: 2px solid var(--or-clair); outline-offset: 3px; }
+.page { max-width: 1160px; margin: 0 auto; padding: 0 clamp(20px, 5vw, 48px); }
+
+header { background: radial-gradient(ellipse 75% 90% at 50% 0%, rgba(140, 30, 54, .55), transparent 75%); }
+.barre { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding-top: 20px; }
+.barre img { height: 38px; }
+.plaque { padding: 11px 22px; border-radius: 4px; color: #2a0a10; font-weight: 800; font-size: 15px; text-decoration: none; background: linear-gradient(175deg, #ffe7a0, #eec056 38%, #c98f2a); box-shadow: 0 8px 24px rgba(0, 0, 0, .5); }
+h1 { font: 600 clamp(32px, 5vw, 58px)/1.15 var(--title); padding-top: clamp(44px, 7vw, 84px); text-wrap: balance; }
+header p { max-width: 56ch; margin-top: 16px; color: var(--sable); }
+nav { display: flex; flex-wrap: wrap; gap: 10px; padding-block: 32px 40px; }
+nav a { padding: 8px 16px; border: 1px solid var(--filet); border-radius: 99px; background: rgba(28, 11, 16, .8); color: var(--ivoire); font-size: 15px; font-weight: 600; text-decoration: none; }
+nav a:hover { border-color: var(--or); color: var(--or-clair); }
+
+section { padding-block: clamp(44px, 6vw, 76px); border-top: 1px solid var(--filet); scroll-margin-top: 8px; }
+.tete { display: flex; align-items: center; gap: 18px; margin-bottom: 22px; }
+.jeton { flex: none; width: 54px; height: 54px; border-radius: 50%; display: grid; place-items: center; font: 700 19px var(--title); color: #fff; box-shadow: 0 8px 20px rgba(0, 0, 0, .6);
+  background: radial-gradient(circle, var(--c, #8f1d36) 0 52%, rgba(0, 0, 0, .35) 53% 55%, transparent 56%), repeating-conic-gradient(from -15deg, #f3e6cf 0 30deg, var(--c, #8f1d36) 0 60deg); }
+h2 { font: 600 clamp(24px, 3vw, 34px)/1.2 var(--title); }
+h3 { font-size: 17px; color: var(--or-clair); margin-top: 24px; }
+p, li { color: var(--sable); text-wrap: pretty; }
+p + p, ul + p, ol + p { margin-top: 12px; }
+figure a { display: block; cursor: zoom-in; }
+h3 + p, h3 + ul { margin-top: 4px; }
+ol, ul { padding-left: 20px; }
+li { margin-top: 6px; }
+li::marker { color: var(--or); }
+b { color: var(--ivoire); }
+.deux { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: clamp(28px, 4vw, 56px); align-items: start; }
+.colonnes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 clamp(28px, 4vw, 56px); }
+figure img { display: block; width: 100%; height: auto; border-radius: 10px; border: 1px solid #432f38; box-shadow: 0 26px 60px rgba(0, 0, 0, .75); }
+figcaption { margin-top: 10px; font-size: 14px; color: var(--sable); opacity: .75; text-align: center; }
+.astuce { margin-top: 24px; padding: 14px 18px; border-left: 3px solid var(--or); border-radius: 0 8px 8px 0; background: #1c0b10; font-size: 15.5px; }
+kbd { display: inline-block; min-width: 30px; padding: 1px 8px; border: 1px solid #55404a; border-bottom-width: 3px; border-radius: 6px; background: #1c0b10; color: var(--ivoire); font: 700 14px var(--ui); text-align: center; }
+
+details { border-bottom: 1px solid var(--filet); }
+summary { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 20px 0; font-weight: 700; cursor: pointer; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+summary:hover { color: var(--or-clair); }
+summary::after { content: ""; flex: none; width: 10px; height: 10px; margin-right: 4px; border: solid var(--or); border-width: 0 2px 2px 0; transform: translateY(-3px) rotate(45deg); }
+details[open] summary::after { transform: translateY(3px) rotate(225deg); }
+details p { padding-bottom: 22px; max-width: 70ch; }
+footer { display: flex; flex-wrap: wrap; gap: 14px 32px; padding-block: 36px 52px; border-top: 1px solid var(--filet); font-size: 15px; }
+
+@media (max-width: 860px) { .deux, .colonnes { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="page">
+    <div class="barre"><img src="../itm.svg" alt="ITM"><a class="plaque" href="../index.html" data-retour>Revenir à ITM</a></div>
+    <h1>Le guide de la soirée</h1>
+    <p>De la préparation au classement, dans l'ordre où vous en aurez besoin. Lisez-le une fois avant votre premier tournoi, puis revenez au chapitre qui vous manque.</p>
+    <nav aria-label="Chapitres">
+      <a href="#preparer">Préparer</a><a href="#joueurs">Joueurs et tables</a><a href="#tele">La télé</a><a href="#jouer">Pendant la partie</a><a href="#fin">La bulle et la fin</a><a href="#saison">La saison</a><a href="#donnees">Vos données</a><a href="#questions">Un souci ?</a>
+    </nav>
+  </div>
+</header>
+
+<main class="page">
+  <section id="preparer">
+    <div class="tete"><span class="jeton">1</span><h2>Préparer le tournoi</h2></div>
+    <div class="deux">
+      <div>
+        <p>Cliquez sur <b>« ＋ Nouveau tournoi »</b>. Partez des réglages par défaut, d'un modèle prêt à jouer ou de votre dernier tournoi. Si une saison est en cours, ITM vous demande d'abord si ce tournoi en fait partie.</p>
+        <h3>L'onglet Structure</h3>
+        <ul>
+          <li><b>Tapis de départ</b> : le nombre de points en jetons que chacun reçoit.</li>
+          <li><b>Fin des inscriptions</b> : le dernier niveau où un retardataire peut encore entrer.</li>
+          <li><b>Jetons</b> : indiquez votre mallette, ITM ne proposera que des blindes que vous pouvez payer. « Répartition » dit combien en donner à chacun.</li>
+          <li><b>Recalculer les blindes</b> : donnez le nombre de joueurs, la durée souhaitée et le rythme, ITM crée tous les niveaux.</li>
+        </ul>
+        <p>Chaque case du tableau des blindes se modifie à la main.</p>
+        <p class="astuce">Une soirée vous a plu ? <b>« Enregistrer comme modèle »</b> garde tout sauf les joueurs, pour la prochaine fois.</p>
+      </div>
+      <figure><a href="structure.webp?v=1" target="_blank" rel="noopener"><img src="structure.webp?v=1" width="1280" height="760" loading="lazy" alt="Onglet Structure : le format à gauche, le tableau des blindes à droite."></a><figcaption>Le format à gauche, les blindes à droite. Cliquez pour agrandir.</figcaption></figure>
+    </div>
+  </section>
+
+  <section id="joueurs">
+    <div class="tete"><span class="jeton" style="--c:#1d1719">2</span><h2>Inscrire et placer les joueurs</h2></div>
+    <div class="deux">
+      <div>
+        <p>Dans <b>« Joueurs &amp; tables »</b>, tapez un nom puis « Inscrire ». ITM le retient : la fois suivante, un clic sur ＋ suffit.</p>
+        <p>Une fois tout le monde là, réglez le nombre de joueurs par table et lancez <b>« Tirage au sort des places »</b>. La liste des places, par ordre alphabétique, se lit à voix haute.</p>
+        <h3>Les retardataires</h3>
+        <p>Inscrivez-les de la même façon, tant que les inscriptions sont ouvertes.</p>
+        <h3>Vous avez déjà une liste ?</h3>
+        <p>Dans l'onglet <b>« Joueurs »</b> du club, « Importer » accepte une liste collée ou un fichier CSV (un tableau en texte, que sait produire Excel).</p>
+      </div>
+      <figure><a href="joueurs.webp?v=1" target="_blank" rel="noopener"><img src="joueurs.webp?v=1" width="1280" height="760" loading="lazy" alt="Placement : deux tables de huit joueurs avec leurs sièges."></a><figcaption>Chacun sa table et son siège. Cliquez pour agrandir.</figcaption></figure>
+    </div>
+  </section>
+
+  <section id="tele">
+    <div class="tete"><span class="jeton" style="--c:#b98224">3</span><h2>Mettre l'horloge sur la télé</h2></div>
+    <div class="deux">
+      <div>
+        <ol>
+          <li>Reliez la télé à l'ordinateur avec un câble HDMI.</li>
+          <li>Sur Windows, faites <kbd>Windows</kbd> + <kbd>P</kbd> et choisissez <b>« Étendre »</b> : la télé devient un second écran.</li>
+          <li>Dans « Horloge », cliquez sur le bouton en forme d'écran.</li>
+          <li>Glissez la nouvelle fenêtre sur la télé, puis double-cliquez dessus pour le plein écran.</li>
+        </ol>
+        <p>La télé montre aux joueurs l'horloge, les blindes et les lots. Vous continuez à tout gérer sur l'ordinateur.</p>
+        <p class="astuce">Faites l'essai chez vous avant le jour J : câble, son et plein écran.</p>
+      </div>
+      <figure><a href="horloge.webp?v=2" target="_blank" rel="noopener"><img src="horloge.webp?v=2" width="1280" height="760" loading="lazy" alt="L'horloge d'ITM : temps restant, blindes, joueurs par table, niveaux et lots."></a><figcaption>L'horloge, telle que vous la pilotez. Cliquez pour agrandir.</figcaption></figure>
+    </div>
+  </section>
+
+  <section id="jouer">
+    <div class="tete"><span class="jeton">4</span><h2>Pendant la partie</h2></div>
+    <p>Appuyez sur ▶. Les niveaux s'enchaînent seuls, avec un son à chaque changement et une voix à partir de deux tables. Le bouton en forme de bulle de dialogue, sous l'horloge, règle cette voix.</p>
+    <div class="colonnes">
+      <div>
+        <h3>Un joueur est éliminé</h3>
+        <p>Cliquez sur ✕ à côté de son nom. ITM demande qui l'a sorti, note sa place et compte le KO.</p>
+        <h3>Équilibrer les tables</h3>
+        <p>Un bandeau doré vous prévient quand il faut déplacer un joueur ou fermer une table.</p>
+        <h3>Recave, re-entry, addon</h3>
+        <p>À activer d'abord dans « Structure ». La <b>recave</b> (racheter des jetons sans quitter sa place) et l'<b>addon</b> (un supplément proposé à tous) se notent avec ＋ dans « Joueurs &amp; tables ». La <b>re-entry</b> (un éliminé se réinscrit) a son bouton sur la ligne du joueur.</p>
+      </div>
+      <div>
+        <h3>Une erreur ?</h3>
+        <p>Le bouton ↶ annule le dernier geste. Un joueur éliminé par erreur se récupère aussi avec <b>« Réintégrer »</b>.</p>
+        <h3>Gagner ou perdre du temps</h3>
+        <p>−1′ et +1′ ajustent le niveau en cours, les flèches passent au précédent ou au suivant.</p>
+        <h3>Vos messages sur la télé</h3>
+        <p>Le bouton en forme de mégaphone fait défiler vos annonces : règles de la maison, message du jour, sponsor.</p>
+        <h3>Au clavier</h3>
+        <p><kbd>Espace</kbd> pause ou reprise · <kbd>←</kbd> <kbd>→</kbd> changer de niveau · <kbd>F</kbd> plein écran · <kbd>Ctrl</kbd> + <kbd>Z</kbd> annuler</p>
+      </div>
+    </div>
+    <p class="astuce">Pour piloter depuis votre téléphone, connectez-vous au même compte sur les deux appareils : la télé suit en direct. Il faut Internet.</p>
+  </section>
+
+  <section id="fin">
+    <div class="tete"><span class="jeton" style="--c:#1d1719">5</span><h2>La bulle et la fin</h2></div>
+    <div class="colonnes">
+      <div>
+        <h3>La bulle</h3>
+        <p>C'est le moment où la prochaine élimination est la dernière à ne rien gagner. Le bouton en forme de main lance le <b>main par main</b> : l'horloge s'arrête, toutes les tables jouent une main en même temps, puis le temps que vous avez choisi est retiré une fois.</p>
+        <h3>Les lots ou les gains</h3>
+        <p>Remplissez l'onglet « Lots » (ou « Payout » en club avec argent) avant la bulle. En club avec argent, le <b>deal ICM</b> aide les derniers joueurs à se partager les gains selon leurs tapis.</p>
+      </div>
+      <div>
+        <h3>Le vainqueur</h3>
+        <p>Quand il ne reste qu'un joueur, l'écran de fin s'affiche avec le podium et le classement de la saison.</p>
+        <h3>Partager</h3>
+        <p>Le bouton <b>« Partager »</b> fabrique une image des résultats, à envoyer à votre groupe.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="saison">
+    <div class="tete"><span class="jeton" style="--c:#b98224">6</span><h2>La saison</h2></div>
+    <p>Une saison, c'est un championnat : plusieurs tournois dont les points s'additionnent. Dans l'onglet <b>« Saisons »</b>, cliquez sur « Préparer une nouvelle saison », puis réglez quatre choses : son nom, les dates des manches, le calcul des points et les lots de fin.</p>
+    <p>Le classement se met à jour tout seul après chaque manche. Vous pouvez le copier pour WhatsApp, l'ouvrir dans Excel ou l'imprimer.</p>
+    <p class="astuce">Vous organisez pour deux cercles qui ne se mélangent pas ? Créez un <b>groupe</b> pour chacun, dans « Joueurs » ou « Saisons ».</p>
+  </section>
+
+  <section id="donnees">
+    <div class="tete"><span class="jeton">7</span><h2>Vos données</h2></div>
+    <div class="colonnes">
+      <div>
+        <h3>Sans compte</h3>
+        <p>Tout reste dans le navigateur de votre appareil. <b>Si vous effacez les données du navigateur, tout est perdu.</b> L'icône de personne, en haut, ouvre « Compte et données » : « Tout exporter » en fait une copie dans un fichier.</p>
+        <h3>Sans Internet</h3>
+        <p>Après une première ouverture, ITM fonctionne sans connexion. Vérifiez-le chez vous avant de compter dessus dans un lieu sans réseau.</p>
+      </div>
+      <div>
+        <h3>Avec un compte</h3>
+        <p>L'icône de personne, en haut : une adresse e-mail, un code reçu par mail, pas de mot de passe. Vos données sont sauvegardées en ligne et retrouvées sur vos autres appareils.</p>
+        <h3>« Deux versions »</h3>
+        <p>Deux appareils ont été modifiés chacun de leur côté. Cliquez sur le bouton rouge, comparez, puis choisissez lequel garder.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="questions">
+    <div class="tete"><span class="jeton" style="--c:#1d1719">?</span><h2>Un souci ?</h2></div>
+    <details name="q"><summary>La fenêtre de la télé ne s'ouvre pas</summary><p>Le navigateur l'a sans doute bloquée : autorisez les fenêtres surgissantes pour ITM (icône dans la barre d'adresse), puis cliquez à nouveau.</p></details>
+    <details name="q"><summary>Il n'y a pas de son</summary><p>Vérifiez le bouton haut-parleur sous l'horloge, le volume de l'ordinateur et la sortie son (télé ou ordinateur). Un navigateur ne joue aucun son avant un premier clic dans la page.</p></details>
+    <details name="q"><summary>Je ne vois pas d'argent dans l'appli, ou j'en vois et je n'en veux pas</summary><p>Le type de club se change dans ⚙, « Type de club » : avec argent, ou à lots. Rien n'est effacé.</p></details>
+    <details name="q"><summary>Je ne retrouve pas mon tournoi sur mon autre appareil</summary><p>Vérifiez que les deux appareils sont connectés avec exactement la même adresse e-mail.</p></details>
+    <p style="margin-top:28px">Toujours bloqué, ou une idée ? Écrivez à <a href="mailto:contact@itmpoker.fr">contact@itmpoker.fr</a>.</p>
+  </section>
+</main>
+
+<footer class="page">
+  <a href="../index.html" data-retour>Revenir à ITM</a>
+  <a href="../mentions.html">Mentions légales et données</a>
+</footer>
+<script>/* Ouverte depuis l'appli (nouvel onglet) : « Revenir » ferme l'onglet au lieu d'ouvrir un second ITM */
+if (window.opener && history.length === 1) document.querySelectorAll('[data-retour]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); close(); }));
+</script>
+</body>
+</html>

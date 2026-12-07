@@ -624,9 +624,8 @@ body.no-rebuy .rebuy-row .fmt-name, body.no-reentry .reentry-row .fmt-name, body
 .set-block { padding: 16px 0; border-top: 1px solid var(--line); }
 .set-block h4 { margin: 0 0 10px; font-family: var(--title); font-size: 14px; letter-spacing: 1.5px; color: var(--accent-2); }
 .set-block .help { margin: 0 0 10px; }
-/* Réglages rangés en 4 parties : Pendant le tournoi, Mon club, Mes données, Avancé */
+/* Réglages (club, thème) et « Compte et données » (#setData) : même panneau */
 .set-group { margin-top: 18px; }
-.set-group-title { margin: 0 0 2px; font-family: var(--ui); font-size: 11px; font-weight: 800; letter-spacing: 1.6px; text-transform: uppercase; color: var(--muted); }
 .set-group .set-block:first-of-type { border-top-color: var(--line-2); }
 .set-group:last-child .set-block { padding-bottom: 6px; }
 .set-line { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; cursor: pointer; color: var(--text-2); }
@@ -646,10 +645,9 @@ body.no-reentry .reentry-only, body:not(.rebuy-reentry) .rebuy-reentry-only { di
 .bty { color: var(--accent-2); font-weight: 700; }
 .rank-row .g small { color: var(--muted); font-weight: 500; font-size: .7em; }
 
-/* ---------- Mode expert ---------- */
-.expert-only { display: none !important; }
-body.expert .expert-only { display: block !important; }
-body.expert .form.expert-only { display: grid !important; }
+/* Payout : prizepool forcé, replié */
+.force-box { margin-top: 16px; }
+.force-box summary { cursor: pointer; font-weight: 700; margin-bottom: 8px; }
 
 /* ---------- Écran TV (fenêtre séparée) ---------- */
 body.display .topbar, body.display .subbar, body.display .controls, body.display .ap-row .x, body.display .toast { display: none !important; }
@@ -1048,7 +1046,6 @@ body.free-club .done-table .c-pool { display: none; }
 .sb-pick { flex-wrap: wrap; }
 .group-line { display: grid; gap: 6px; margin-bottom: 10px; }
 .group-line select { margin: 0; }
-
 
 /* Saisons > Réglages : deux colonnes thématiques (soirées / classement), sans trou */
 
@@ -1499,9 +1496,9 @@ body.display .board .scroll::-webkit-scrollbar { display: none; }
 /* Deux versions différentes : bouton permanent dans la barre du haut, et comparaison */
 .clash-btn { background: #b3261e; border-color: #e0605a; color: #fff; white-space: nowrap; }
 .clash-btn[hidden] { display: none; }
-.only-account .set-group:not(:has(#syncBox)), .only-account .set-group-title, .only-account #syncBox ~ :not(.acc-legal), #settingsOv:not(.only-account) .acc-legal { display: none; }
+.only-account .set-group:not(#setData), #settingsOv:not(.only-account) #setData { display: none; }
 .acc-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; }
-@media (max-width: 560px) { .top-actions:has(.clash-btn:not([hidden])) .acc-btn { display: none; } }   /* sur téléphone, le bouton rouge prend la place du compte */
+@media (max-width: 560px) { .top-actions:has(.clash-btn:not([hidden])) #btnSettings { display: none; } }   /* sur téléphone, le bouton rouge prend la place des réglages : l'export reste accessible */
 .acc-btn .sync-dot { position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; margin: 0; }
 .modal.clash-box { width: min(720px, 100%); }
 .clash-item { border-top: 1px solid var(--line-2); padding-top: 12px; margin-top: 12px; }
@@ -1568,3 +1565,23 @@ body.display .board .scroll::-webkit-scrollbar { display: none; }
 body.freeroll .not-freeroll { display: none; }
 .struct-head small { order: 9; flex-basis: 100%; }
 @media (max-width: 1100px) { .struct-page .sp-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- Aide « ? » ---------- */
+.help-btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; text-decoration: none; color: var(--text); }
+.top-actions .help-btn { width: auto; min-width: 36px; padding-inline: 10px !important; }
+.help-btn .lbl { font-size: 13px; }
+@media (max-width: 640px) { .top-actions .help-btn { padding-inline: 0 !important; } }
+@media (min-width: 1101px) { #btnHelp .lbl { display: inline !important; } }
+
+/* Petit téléphone : faire la place au « ? » sur les onglets du tournoi */
+@media (max-width: 430px) { .back-club .lbl { display: none; } .brand-logo { height: 26px; } }
+
+/* Six boutons autour de la commande de l'horloge : on resserre sur les petits écrans d'ordinateur, et on passe à la ligne plutôt que de couper */
+.controls { flex-wrap: wrap; gap: 8px 14px; }
+@media (min-width: 1101px) and (max-width: 1450px) and (pointer: fine) {
+  .controls { padding-inline: 0; justify-content: center; }
+  .ctl-side, .ctl-group { gap: 6px; }
+  .ctl { width: 40px; height: 40px; font-size: 16px; }
+  .ctl.play { width: 60px; height: 60px; }
+}
+.st-box h3 { margin-bottom: 12px; }

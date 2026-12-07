@@ -133,7 +133,7 @@ if (typeof module !== 'undefined') module.exports = { sideLines, otherDiffs, can
     const set = document.getElementById('btnSettings'); if (!set) return;
     let b = document.getElementById('accBtn');
     if (!b) { b = document.createElement('button'); b.id = 'accBtn'; b.type = 'button'; b.className = 'btn ghost icon-btn acc-btn'; b.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg><span></span>'; set.before(b); }
-    const label = T('Compte et sauvegarde en ligne', 'Account and online backup', 'Cuenta y copia en línea') + (user && LBL[status] ? ' : ' + LBL[status] : '');
+    const label = T('Compte et données', 'Account and data', 'Cuenta y datos') + (user && LBL[status] ? ' : ' + LBL[status] : '');
     b.title = label; b.setAttribute('aria-label', label);
     b.lastElementChild.className = user ? 'sync-dot sync-' + status : '';
   }
@@ -270,7 +270,7 @@ if (typeof module !== 'undefined') module.exports = { sideLines, otherDiffs, can
   /* Une saisie en cours ou une fenêtre ouverte ne doivent pas être bousculées ; l'horloge, elle, peut tourner */
   const calm = () => {
     const a = document.activeElement || {};
-    if (document.querySelector('.modal-ov')) return false;
+    if (document.querySelector('.modal-ov:not([hidden])')) return false;
     return !/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName || '') || /^(checkbox|radio)$/.test(a.type || '')
       || /search/.test(a.className || '') || (/^(regName|cpName)$/.test(a.id) && !a.value);   // curseur resté dans une recherche ou dans un champ « nom » vide : rien à perdre
   };
@@ -365,7 +365,7 @@ if (typeof module !== 'undefined') module.exports = { sideLines, otherDiffs, can
     const keep = side === 'local';
     const ok = await qqDialog({
       msg: keep ? T('Garder les données de cet appareil ?', 'Keep this device’s data?', '¿Quedarse con los datos de este dispositivo?') + '\n' + T('La version de votre compte sera remplacée.', 'The account version will be replaced.', 'La versión de su cuenta será reemplazada.')
-        : T('Garder les données de votre compte ?', 'Keep your account’s data?', '¿Quedarse con los datos de su cuenta?') + '\n' + T('La version de cet appareil sera remplacée. Exportez d’abord (Réglages, Tout exporter) si vous voulez la garder.', 'This device’s version will be replaced. Export first (Settings, Export all) if you want to keep it.', 'La versión de este dispositivo será reemplazada. Exporte antes (Ajustes, Exportar todo) si quiere conservarla.'),
+        : T('Garder les données de votre compte ?', 'Keep your account’s data?', '¿Quedarse con los datos de su cuenta?') + '\n' + T('La version de cet appareil sera remplacée. Exportez d’abord (Compte et données, Tout exporter) si vous voulez la garder.', 'This device’s version will be replaced. Export first (Account and data, Export all) if you want to keep it.', 'La versión de este dispositivo será reemplazada. Exporte antes (Cuenta y datos, Exportar todo) si quiere conservarla.'),
       ok: keep ? T('Garder cet appareil', 'Keep this device', 'Quedarse con este dispositivo') : T('Garder mon compte', 'Keep my account', 'Quedarse con mi cuenta'), danger: true });
     if (!ok || !clash.has(k)) return;   // réglé entre-temps
     const v = clash.get(k), after = () => setStatus(clash.size ? 'conflict' : pend.size ? 'hold' : 'ok');

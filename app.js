@@ -1772,6 +1772,12 @@ function applySameHand(ranked) {
    ========================================================= */
 const h4hPref = () => { try { return [1, 2, 3].includes(+localStorage.getItem('chipclock.h4hMin')) ? +localStorage.getItem('chipclock.h4hMin') : 1; } catch (e) { return 1; } };
 const isBubble = () => { const n = prizePlaces(); return n > 0 && S.entrants.length > n && active().length === n + 1; };
+/* Le temps retiré se choisit au lancement ; le dernier choix est proposé */
+function askH4h() {
+  openBox('#h4hDlg');
+  $$('[data-h4m]').forEach(b => b.classList.toggle('primary', +b.dataset.h4m === h4hPref()));
+  $(`[data-h4m="${h4hPref()}"]`).focus();
+}
 function startH4h() {
   if (S.h4h && S.h4h.on) return;
   checkpoint('Main par main', 'all');
@@ -3273,14 +3279,6 @@ function followOtherTabs() {
   });
 }
 
-/* =========================================================
-   Mode expert (réglages avancés : prizepool forcé…)
-   ========================================================= */
-function setExpert(on) {
-  document.body.classList.toggle('expert', on);
-  $('#expertToggle').checked = on;
-  try { localStorage.setItem('chipclock.expert', on ? '1' : '0'); } catch (e) { }
-}
 
 /* =========================================================
    Bounty : champs, affichages
@@ -4696,6 +4694,7 @@ function populateBinds() {
     if (el.type === 'checkbox') el.checked = !!v; else el.value = el.placeholder === 'sans limite' && !v ? '' : v;
   });
   $('#placesInput').value = S.payout.places;
+  $('#forceBox').open = !!S.payout.override;   // un montant forcé ne doit pas rester caché
   $('#roundStep').value = String(S.payout.roundStep);
   renderTournamentSeason();
 }
@@ -4787,10 +4786,15 @@ function bindEvents() {
   $('#btnPlay').addEventListener('click', toggleRun);
   $('#mcPlay').addEventListener('click', toggleRun);
   // Main par main
-  $('#btnH4h').addEventListener('click', () => (S.h4h && S.h4h.on ? stopH4h() : startH4h()));
+  $('#btnH4h').addEventListener('click', () => (S.h4h && S.h4h.on ? stopH4h() : askH4h()));
+  $('#h4hDlg').addEventListener('click', e => {
+    const b = e.target.closest('[data-h4m]'); if (!b) return;
+    try { localStorage.setItem('chipclock.h4hMin', b.dataset.h4m); } catch (er) { }
+    $('#h4hDlg').hidden = true; startH4h();
+  });
   // Écrans tactiles : un petit mot sous les boutons à pictogramme (l'infobulle au survol n'existe pas au doigt)
   // (⏮ ⏭ sont universels : pas de libellé)
-  [['btnSound', T('Sons', 'Sounds', 'Sonido')], ['btnVoice', T('Voix', 'Voice', 'Voz')],
+  [['btnSound', T('Sons', 'Sounds', 'Sonido')], ['btnVoice', T('Voix', 'Voice', 'Voz')], ['btnAnn', T('Annonces', 'Messages', 'Mensajes')],
    ['btnH4h', T('Bulle', 'Bubble', 'Burbuja')], ['btnTv', T('TV', 'TV', 'TV')], ['btnFull', T('Écran', 'Screen', 'Pantalla')]]
     .forEach(([id, label]) => { const b = document.getElementById(id); if (b) b.dataset.label = label; });
   // Plein écran : masqué là où le navigateur ne le permet pas (iPhone notamment)
@@ -4798,7 +4802,7 @@ function bindEvents() {
   $('#h4h').addEventListener('click', e => {
     const t = e.target.closest('[data-h4t]'); if (t) return toggleH4hTable(t.dataset.h4t);
     const b = e.target.closest('[data-h4]'); if (!b) return;
-    if (b.dataset.h4 === 'start') startH4h();
+    if (b.dataset.h4 === 'start') askH4h();
     if (b.dataset.h4 === 'next') nextH4hRound();
     if (b.dataset.h4 === 'itm') endH4hInMoney();
     if (b.dataset.h4 === 'result') setEndHidden(false);
@@ -4813,11 +4817,6 @@ function bindEvents() {
   $('#clubModeSel').addEventListener('change', e => { setClubMode(e.target.value); toast(freeClub() ? T('Club à lots : uniquement des freerolls avec lots', 'Prize club: freerolls with prizes only', 'Club de premios: solo freerolls con premios') : T('Club avec argent', 'Cash club', 'Club con dinero')); });
   // Premier lancement : choix du type de club sur l'accueil
   $('#homeHero').addEventListener('click', e => { const b = e.target.closest('[data-club]'); if (b) { setClubMode(b.dataset.club); renderHome(); } });
-  $('#h4hMin').addEventListener('change', e => {
-    try { localStorage.setItem('chipclock.h4hMin', e.target.value); } catch (er) { }
-    if (S.h4h && S.h4h.on) { S.h4h = { ...S.h4h, min: +e.target.value }; save(); renderBoard(); }
-    toast(`Main par main : −${e.target.value} min à chaque tour`);
-  });
   $('#miniClock').addEventListener('click', () => showTab('tournoi'));
   $('#btnNext').addEventListener('click', () => goTo(S.clock.index + 1));
   $('#btnPrev').addEventListener('click', () => goTo(S.clock.index - 1));
@@ -4828,11 +4827,8 @@ function bindEvents() {
     save(); renderClock(); scheduleClockSounds();
     toast(S.sound ? 'Son activé' : 'Son coupé');
   });
-  $('#btnVoice').addEventListener('click', () => {
-    setVoice(voiceOn() ? 'off' : 'on');
-    toast(voiceOn() ? T('Annonce vocale activée', 'Voice announcements on', 'Anuncios de voz activados') : T('Annonce vocale coupée', 'Voice announcements off', 'Anuncios de voz desactivados'));
-    if (voiceOn()) speak('Annonce vocale activée');
-  });
+  $('#btnVoice').addEventListener('click', () => { $('#voiceMode').value = voiceMode; renderVoiceSelect(); openBox('#voiceDlg'); });
+  $('#btnAnn').addEventListener('click', openAnn);
   $('#btnFull').addEventListener('click', toggleFullscreen);
   $('#btnTv').addEventListener('click', openTvWindow);
   $('#btnUndo').addEventListener('click', undo);
@@ -4851,7 +4847,7 @@ function bindEvents() {
       if (k === 'z' && !e.shiftKey) { e.preventDefault(); return undo(); }
       if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); return redo(); }
     }
-    if (CLUB_TABS.includes(activeTab) || inField || $('.modal-ov') || !$('#settingsOv').hidden) return;
+    if (CLUB_TABS.includes(activeTab) || inField || $('.modal-ov:not([hidden])') || !$('#settingsOv').hidden) return;
     if (e.code === 'Space') { e.preventDefault(); toggleRun(); }
     else if (e.key === 'ArrowRight') goTo(S.clock.index + 1);
     else if (e.key === 'ArrowLeft') goTo(S.clock.index - 1);
@@ -5085,8 +5081,7 @@ function bindEvents() {
   });
   $('#btnVoiceTest').addEventListener('click', () => { speechSynthesis.cancel(); speak(levelSpeech(7, 250, 500, 500), true); });
 
-  // ----- Mode expert, ICM, saisons
-  $('#expertToggle').addEventListener('change', e => setExpert(e.target.checked));
+  // ----- ICM, saisons
   $('#icmBody').addEventListener('input', e => {
     const d = e.target.dataset;
     if (d.icm !== undefined) { icmStacks[d.icm] = Math.max(0, num(e.target.value)); updateIcm(); }
@@ -5136,22 +5131,16 @@ function initTheme() {
   }));
 }
 
-/* Panneau Réglages (réglages de l'appli : thème, sons, voix, mode expert) */
+/* Panneau Réglages (type de club et thème) ; la même fenêtre sert à « Compte et données » */
 function renderSettings() {
   const theme = document.documentElement.dataset.theme === 'emerald' ? 'emerald' : 'purple';
   $$('[data-theme-set]').forEach(b => b.classList.toggle('on', b.dataset.themeSet === theme));
-  $('#voiceMode').value = voiceMode;
-  $('#expertToggle').checked = document.body.classList.contains('expert');
-  $('#h4hMin').value = String(h4hPref());
-  const ann = annData(); $('#annText').value = ann.text || ''; $('#annEvery').value = String([8, 12, 20, 30].includes(+ann.every) ? +ann.every : 12);
   $('#clubModeSel').value = clubMode || 'money';
-  renderVoiceSelect();
 }
 function openSettings() { settingsView(false); renderSettings(); $('#settingsOv').hidden = false; }
-/* La même fenêtre sert aux Réglages et au compte seul */
-function settingsView(account) { $('#settingsOv').classList.toggle('only-account', account); $('#settingsTitle').textContent = account ? T('Mon compte', 'My account', 'Mi cuenta') : T('Réglages', 'Settings', 'Ajustes'); }
+function settingsView(account) { $('#settingsOv').classList.toggle('only-account', account); $('#settingsTitle').textContent = account ? T('Compte et données', 'Account and data', 'Cuenta y datos') : T('Réglages', 'Settings', 'Ajustes'); }
 function closeSettings() { $('#settingsOv').hidden = true; }
-/* « Compte et sauvegarde en ligne » seul (icône du haut, lien de l'accueil) */
+/* Compte, import et export (icône du haut, lien de l'accueil) */
 function openAccount() { openSettings(); settingsView(true); const m = $('#syncMail'); if (m) m.focus({ preventScroll: true }); }
 const accountLink = () => Object.keys(localStorage).some(k => /^sb-.+-auth-token$/.test(k)) ? '' : `<p class="home-import">${T('Vous avez déjà un compte ?', 'Already have an account?', '¿Ya tiene una cuenta?')} <a href="#" data-home="account">${T('Se connecter', 'Sign in', 'Iniciar sesión')}</a></p>`;
 function setVoice(mode) {
@@ -5159,7 +5148,10 @@ function setVoice(mode) {
   try { localStorage.setItem('chipclock.voice', mode); } catch (e) { }
   if (!voiceOn() && 'speechSynthesis' in window) speechSynthesis.cancel();
   renderClock();
-  if (!$('#settingsOv').hidden) renderSettings();
+}
+function openAnn() {
+  const ann = annData(); $('#annText').value = ann.text || ''; $('#annEvery').value = String([8, 12, 20, 30].includes(+ann.every) ? +ann.every : 12);
+  openBox('#annDlg'); $('#annText').focus();
 }
 function initSettings() {
   $('#btnSettings').addEventListener('click', openSettings);
@@ -5167,12 +5159,12 @@ function initSettings() {
   const saveAnn = () => { try { localStorage.setItem('chipclock.ann', JSON.stringify({ text: $('#annText').value.slice(0, 2000), every: +$('#annEvery').value || 12 })); } catch (e) { } annShown = null; renderTicker(); };
   $('#annText').addEventListener('input', saveAnn);
   $('#annEvery').addEventListener('change', saveAnn);
-  $('#ticker').addEventListener('click', () => { if (DISPLAY) return; openSettings(); setTimeout(() => $('#annText').focus(), 50); });
+  $('#ticker').addEventListener('click', () => { if (!DISPLAY) openAnn(); });
   $('#settingsOv').addEventListener('click', e => { if (e.target.id === 'settingsOv') closeSettings(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#settingsOv').hidden) closeSettings(); });
   $('#voiceMode').addEventListener('change', e => { setVoice(e.target.value); if (voiceMode === 'on') speak('Annonce vocale activée'); });
   // Fiche joueur : Échap pour fermer, clic sur un nom pour l'ouvrir (partout dans l'appli)
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#profileOv') && !$('.modal-ov:not(#profileOv)')) { e.stopPropagation(); closePlayerProfile(); } }, true);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#profileOv') && !$('.modal-ov:not(#profileOv):not([hidden])')) { e.stopPropagation(); closePlayerProfile(); } }, true);
   document.addEventListener('click', e => {
     const p = e.target.closest('[data-profile]');
     if (p && !e.target.closest('button')) { e.preventDefault(); openPlayerProfile(p.dataset.profile, p.dataset.season || (p.closest('#clubPlayers') && clubPlayerGroup !== 'all' ? 'g:' + clubPlayerGroup : '')); }
@@ -5219,7 +5211,6 @@ function initFullscreen() {
   initFullscreen();
   initTheme();
   initSettings();
-  try { setExpert(localStorage.getItem('chipclock.expert') === '1'); } catch (e) { }
   applyFormat();
   renderBountyFields();
   updateUndoUI();

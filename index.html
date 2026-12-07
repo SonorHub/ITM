@@ -27,7 +27,7 @@ try {
 try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.documentElement.dataset.theme = 'emerald'; } catch (e) {}</script>
 <link rel="stylesheet" href="fonts/fonts.css">
 <!-- ?v= : numéro de version, à augmenter à chaque modification pour que les navigateurs rechargent les fichiers -->
-<link rel="stylesheet" href="styles.css?v=166">
+<link rel="stylesheet" href="styles.css?v=170">
 <meta http-equiv="Cache-Control" content="no-cache">
 </head>
 <body>
@@ -57,7 +57,8 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
   <div class="top-actions">
     <button class="btn ghost icon-btn t-only" id="btnUndo" title="Annuler (Ctrl+Z)" disabled>↶</button>
     <button class="btn ghost icon-btn t-only" id="btnRedo" title="Rétablir (Ctrl+Y)" disabled>↷</button>
-    <button class="btn ghost icon-btn" id="btnSettings" title="Réglages : sons, voix, thème, mode expert">⚙</button>
+    <button class="btn ghost icon-btn" id="btnSettings" title="Réglages : type de club et thème">⚙</button>
+    <a class="btn ghost icon-btn help-btn" id="btnHelp" href="aide/index.html" target="_blank" rel="opener" title="Aide" aria-label="Aide">?<span class="lbl" data-en="Help" data-es="Ayuda">Aide</span></a>
     <button class="btn primary club-only" id="btnNew" title="Créer un nouveau tournoi">＋<span class="lbl"> Nouveau tournoi</span></button>
   </div>
 </header>
@@ -196,7 +197,8 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
         <div class="controls">
           <div class="ctl-side">
             <button class="ctl" id="btnSound" title="Sons on/off"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></button>
-            <button class="ctl" id="btnVoice" title="Annonce vocale on/off"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.2-4.6A8 8 0 1 1 21 12z"/></svg></button>
+            <button class="ctl" id="btnVoice" title="Annonce vocale"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.2-4.6A8 8 0 1 1 21 12z"/></svg></button>
+            <button class="ctl" id="btnAnn" title="Annonces qui défilent sur l'horloge et la télé"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 11 15-6v14L3 13z"/><path d="M7 14.5V19a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-3M21 10v4"/></svg></button>
           </div>
           <div class="ctl-group">
             <button class="ctl" id="btnPrev" title="Niveau précédent (←)">⏮</button>
@@ -400,11 +402,13 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
         <p class="help freeroll-only">Écrivez le lot de chaque place : ils s'affichent sur l'horloge et l'écran TV. Sans lot, pas de bulle ni de main par main.</p>
         <div id="lotSeason" class="lot-season freeroll-only"></div>
 
-        <h3 class="expert-only money-f">Mode expert</h3>
-        <div class="form expert-only money-f">
+        <details class="money-f force-box" id="forceBox">
+        <summary>Forcer le prizepool</summary>
+        <div class="form">
           <label>Prizepool forcé (€)<input type="text" inputmode="decimal" placeholder="auto" data-bind="payout.override" data-type="text"></label>
         </div>
-        <p class="help expert-only money-f">« Prizepool forcé » remplace le calcul automatique (utile pour simuler, ex. 200). Laissez vide pour revenir au calcul normal. Le mode expert s'active dans ⚙ Réglages.</p>
+        <p class="help">Ce montant remplace le calcul automatique (utile pour simuler, ex. 200). Laissez vide pour revenir au calcul normal.</p>
+        </details>
       </aside>
 
       <div class="main-col">
@@ -597,41 +601,6 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
     <div class="settings-head"><h3 id="settingsTitle">Réglages</h3><button class="ibtn" id="btnSettingsClose" title="Fermer">✕</button></div>
 
     <div class="set-group">
-      <h5 class="set-group-title">Pendant le tournoi</h5>
-    <section class="set-block">
-      <h4>Annonce vocale</h4>
-      <label class="set-line voice-mode">Annoncer les niveaux et les pauses à voix haute :
-        <select id="voiceMode">
-          <option value="auto">Auto : à partir de 2 tables</option>
-          <option value="on">Toujours</option>
-          <option value="off">Jamais</option>
-        </select></label>
-      <p class="help">À une seule table, tout le monde voit l'écran : la voix se tait et seuls les sons restent.</p>
-      <div class="voice-row">
-        <select id="voiceSelect"></select>
-        <button class="btn small-btn" id="btnVoiceTest">▶ Tester</button>
-      </div>
-      <p class="help" id="voiceHint"></p>
-    </section>
-    <section class="set-block">
-      <h4>Annonces sur l'horloge</h4>
-      <textarea id="annText" rows="4" maxlength="2000" placeholder="Une annonce par ligne, par exemple :&#10;Pas de téléphone à la table&#10;Happy hour jusqu'à 21 h&#10;Merci à notre partenaire : Bar du Port"></textarea>
-      <label class="set-line">Changer d'annonce toutes les
-        <select id="annEvery"><option value="8">8 s</option><option value="12">12 s</option><option value="20">20 s</option><option value="30">30 s</option></select>
-      </label>
-      <p class="help">Elles défilent une à une en haut de l'horloge et sur l'écran TV : règles de la maison, message du jour, sponsor du bar… Laissez vide pour ne rien afficher.</p>
-    </section>
-    <section class="set-block">
-      <h4>Main par main (bulle)</h4>
-      <label class="set-line">Temps retiré à chaque tour complet
-        <select id="h4hMin"><option value="1">1 min</option><option value="2">2 min</option><option value="3">3 min</option></select>
-      </label>
-      <p class="help">L'horloge est en pause pendant le main par main. Le temps est retiré une seule fois par tour, quand toutes les tables ont fini leur main, sans jamais toucher au niveau suivant.</p>
-    </section>
-    </div>
-
-    <div class="set-group">
-      <h5 class="set-group-title">Mon club</h5>
     <section class="set-block">
       <h4>Type de club</h4>
       <select id="clubModeSel">
@@ -649,10 +618,8 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
     </section>
     </div>
 
-    <div class="set-group">
-      <h5 class="set-group-title">Mes données</h5>
+    <div class="set-group" id="setData">
     <section class="set-block" id="syncBox"></section>
-    <p class="help acc-legal"><a href="mentions.html" target="_blank" rel="noopener" style="color:inherit">Mentions légales et données</a></p>
     <section class="set-block">
       <h4>Importer / exporter</h4>
       <div class="set-btns">
@@ -665,16 +632,47 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
     </section>
     </div>
 
-    <div class="set-group">
-      <h5 class="set-group-title">Avancé</h5>
-    <section class="set-block">
-      <h4>Mode expert</h4>
-      <label class="set-line"><span class="fmt-switch"><input type="checkbox" id="expertToggle"><span></span></span> Afficher les réglages avancés (prizepool forcé…)</label>
-    </section>
-    </div>
   </div>
 </div>
 
+<!-- Fenêtres ouvertes depuis l'horloge -->
+<div class="modal-ov st-box" id="voiceDlg" hidden>
+  <div class="modal" role="dialog" aria-modal="true">
+    <h3 data-en="Voice announcements" data-es="Anuncios de voz">Annonce vocale</h3>
+      <label class="set-line voice-mode">Annoncer les niveaux et les pauses à voix haute :
+        <select id="voiceMode">
+          <option value="auto">Auto : à partir de 2 tables</option>
+          <option value="on">Toujours</option>
+          <option value="off">Jamais</option>
+        </select></label>
+      <p class="help">À une seule table, tout le monde voit l'écran : la voix se tait et seuls les sons restent.</p>
+      <div class="voice-row">
+        <select id="voiceSelect"></select>
+        <button class="btn small-btn" id="btnVoiceTest">▶ Tester</button>
+      </div>
+      <p class="help" id="voiceHint"></p>
+    <div class="modal-actions"><button type="button" class="btn ghost" data-close data-en="Close" data-es="Cerrar">Fermer</button></div>
+  </div>
+</div>
+<div class="modal-ov st-box" id="annDlg" hidden>
+  <div class="modal" role="dialog" aria-modal="true">
+    <h3 data-en="Messages on the clock" data-es="Mensajes en el reloj">Annonces sur l'horloge</h3>
+      <textarea id="annText" rows="4" maxlength="2000" placeholder="Une annonce par ligne, par exemple :&#10;Pas de téléphone à la table&#10;Happy hour jusqu'à 21 h&#10;Merci à notre partenaire : Bar du Port"></textarea>
+      <label class="set-line">Changer d'annonce toutes les
+        <select id="annEvery"><option value="8">8 s</option><option value="12">12 s</option><option value="20">20 s</option><option value="30">30 s</option></select>
+      </label>
+      <p class="help">Elles défilent une à une en haut de l'horloge et sur l'écran TV : règles de la maison, message du jour, sponsor du bar… Laissez vide pour ne rien afficher.</p>
+    <div class="modal-actions"><button type="button" class="btn ghost" data-close data-en="Close" data-es="Cerrar">Fermer</button></div>
+  </div>
+</div>
+<div class="modal-ov st-box" id="h4hDlg" hidden>
+  <div class="modal" role="dialog" aria-modal="true">
+    <h3 data-en="Hand for hand" data-es="Mano por mano">Main par main</h3>
+    <p class="help">L'horloge se met en pause. Quand toutes les tables ont fini leur main, on retire une seule fois ce temps, sans jamais toucher au niveau suivant.</p>
+    <div class="set-btns"><button type="button" class="btn" data-h4m="1">1 min par tour</button><button type="button" class="btn" data-h4m="2">2 min par tour</button><button type="button" class="btn" data-h4m="3">3 min par tour</button></div>
+    <div class="modal-actions"><button type="button" class="btn ghost" data-close data-en="Close" data-es="Cerrar">Fermer</button></div>
+  </div>
+</div>
 <!-- Fenêtres de l'onglet Structure -->
 <div class="modal-ov st-box" id="genDlg" hidden>
   <div class="modal" role="dialog" aria-modal="true">
@@ -740,7 +738,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
 <button class="tv-full" id="tvFull" title="Plein écran">⛶ Plein écran</button>
 <div class="fs-hint">Bougez la souris pour afficher le menu · Échap pour quitter le plein écran</div>
 <div id="toast" class="toast"></div>
-<script src="app.js?v=152"></script>
-<script src="sync.js?v=15"></script>
+<script src="app.js?v=155"></script>
+<script src="sync.js?v=16"></script>
 </body>
 </html>

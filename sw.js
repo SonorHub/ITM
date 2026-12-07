@@ -7,7 +7,8 @@
      les anciennes versions restées en cache.
    Les tournois ne passent jamais par ici : ils restent dans le stockage du navigateur (localStorage). */
 const CACHE = 'itm-v1';
-const CORE = ['./', 'index.html', 'manifest.webmanifest', 'logo.svg', 'logo-emerald.svg', 'itm.svg', 'fonts/fonts.css', 'mentions.html', 'fonts/OFL.txt', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
+const CORE = ['./', 'index.html', 'manifest.webmanifest', 'logo.svg', 'logo-emerald.svg', 'itm.svg', 'fonts/fonts.css', 'mentions.html', 'fonts/OFL.txt', 'icons/icon-192.png', 'icons/apple-touch-icon.png',
+  'aide/index.html', 'aide/structure.webp?v=1', 'aide/joueurs.webp?v=1', 'aide/horloge.webp?v=2'];
 
 /* Garde une réponse et efface les autres versions du même fichier (même adresse, « ?v= » différent) */
 function keep(req, res) {
@@ -32,10 +33,10 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
   if (req.mode === 'navigate') {
     // Chaque page a sa copie : les mentions et la vitrine ne doivent pas remplacer celle de l'appli
-    const page = /(mentions\.html|OFL\.txt|vitrine\/)(index\.html)?$/.exec(new URL(req.url).pathname),
-      name = page ? ({ 'OFL.txt': 'fonts/OFL.txt', 'vitrine/': 'vitrine/index.html' }[page[1]] || page[1]) : 'index.html';
+    const page = /(mentions\.html|OFL\.txt|vitrine\/|aide\/)(index\.html)?$/.exec(new URL(req.url).pathname),
+      name = page ? ({ 'OFL.txt': 'fonts/OFL.txt', 'vitrine/': 'vitrine/index.html', 'aide/': 'aide/index.html' }[page[1]] || page[1]) : 'index.html';
     e.respondWith(fetch(req).then(res => { if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(name, copy)); } return res; })
-      .catch(() => caches.match(name).then(r => r || (name === 'vitrine/index.html' ? Response.redirect('./') : caches.match('./')))));   // l'appli servie dans vitrine/ ne trouverait pas ses fichiers
+      .catch(() => caches.match(name).then(r => r || (name.includes('/index.html') ? Response.redirect('./') : caches.match('./')))));   // l'appli servie dans un sous-dossier ne trouverait pas ses fichiers
     return;
   }
   e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(res => {
