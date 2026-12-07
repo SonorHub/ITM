@@ -709,48 +709,46 @@ function checkRegAnnounce() {
   }
   regPrev = left;
 }
-/* Annonces qui défilent en haut de l'horloge et de la TV (règles de la maison, message du jour, sponsor).
-   L'annonce affichée dépend de l'heure : l'horloge et la fenêtre TV montrent toujours la même. */
+/* Annonces (règles de la maison, message du jour, sponsor) : une par une, à tour de rôle avec le nom du tournoi sur
+   l'horloge et avec les derniers éliminés en bas de la TV. Le tour dépend de l'heure. Pendant une pause, sa note
+   (color-up) reste affichée ; pendant le main par main, les annonces s'effacent. */
 const annData = () => { try { return { text: '', every: 12, ...JSON.parse(localStorage.getItem('chipclock.ann') || '{}') }; } catch (e) { return { text: '', every: 12 }; } };
-let annShown = null;
-function renderTicker() {
-  const el = $('#ticker'); if (!el) return;
+function annNow(alone = false) {   // alone : rien d'autre à montrer, pas de tour vide
+  const it = cur();
+  if (S.h4h && S.h4h.on) return '';
+  if (it && it.type === 'pause' && it.note && !isFinished()) return it.note;
   const a = annData(), lines = String(a.text || '').split('\n').map(l => l.trim()).filter(Boolean);
-  if (!lines.length) { if (annShown !== '') { el.hidden = true; el.textContent = ''; annShown = ''; } return; }
-  const t = lines[Math.floor(Date.now() / (Math.max(4, +a.every || 12) * 1000)) % lines.length];
-  if (t === annShown) return;
-  annShown = t; el.hidden = false; el.textContent = t;
-  el.classList.remove('ann-in'); void el.offsetWidth; el.classList.add('ann-in');
+  if (!lines.length) return '';
+  const turns = alone ? lines : ['', ...lines];
+  return turns[Math.floor(Date.now() / (Math.max(4, +a.every || 12) * 1000)) % turns.length];
 }
-/* Après un déplacement validé : « Bruno → Table 3, siège 1 » en haut de l'horloge et de l'écran TV pendant 1 minute,
+function replayIn(el) { el.classList.remove('ann-in'); void el.offsetWidth; el.classList.add('ann-in'); }
+function renderTicker() {
+  const el = $('#ticker'), t = annNow();
+  if (put(el, esc(t))) { el.hidden = !t; replayIn(t ? el : $('#infoTitle')); }
+}
+/* Après un déplacement validé : « Bruno → table 3, siège 1 » sur l'horloge et l'écran TV pendant 1 minute,
    et à voix haute si l'annonce vocale est activée (le joueur se déplace de lui-même). */
 const MOVE_NOTICE_MS = 60000;
+const brokenTxt = b => b.length > 1 ? T(`Tables ${b.join(' et ')} cassées`, `Tables ${b.join(' and ')} broken`, `Mesas ${b.join(' y ')} rotas`) : T(`Table ${b[0]} cassée`, `Table ${b[0]} broken`, `Mesa ${b[0]} rota`);
 function announceMoves(items, broken = []) {
-  S.moveNotice = { at: Date.now(), items };
+  S.moveNotice = { at: Date.now(), items, broken };
   const say = items.map(m => T(`${m.name}, table ${m.table}, siège ${m.seat}.`, `${m.name}, table ${m.table}, seat ${m.seat}.`, `${m.name}, mesa ${m.table}, asiento ${m.seat}.`)).join(' ');
-  const head = broken.length ? T(`Table ${broken.join(' et ')} cassée. `, `Table ${broken.join(' and ')} is breaking. `, `Se rompe la mesa ${broken.join(' y ')}. `) : '';
+  const head = broken.length ? `${brokenTxt(broken)}. ` : '';
   speak(head + say);
 }
-let moveShown = null;
+function movesNow() { const n = S.moveNotice; return n && n.items && n.items.length && Date.now() - n.at < MOVE_NOTICE_MS ? n : null; }
+const seatTxt = m => T(`table ${m.table}, siège ${m.seat}`, `table ${m.table}, seat ${m.seat}`, `mesa ${m.table}, asiento ${m.seat}`);
 function renderMoveNotice() {
-  const el = $('#moveNotice'); if (!el) return;
-  const n = S.moveNotice, on = n && n.items && n.items.length && Date.now() - n.at < MOVE_NOTICE_MS;
-  const key = on ? String(n.at) : '';
-  if (key === moveShown) return;
-  moveShown = key;
-  $('#ticker').classList.toggle('under-move', !!on);
-  if (!on) { el.hidden = true; el.innerHTML = ''; return; }
-  el.innerHTML = n.items.map(m => `<span class="mn-item"><b>${esc(m.name)}</b> → ${T(`Table ${m.table}, siège ${m.seat}`, `Table ${m.table}, seat ${m.seat}`, `Mesa ${m.table}, asiento ${m.seat}`)}</span>`).join('');
-  el.hidden = false;
-  el.classList.remove('ann-in'); void el.offsetWidth; el.classList.add('ann-in');
+  const el = $('#moveNotice'), n = movesNow();
+  if (put(el, n ? n.items.map(m => `<span><b>${esc(m.name)}</b> → ${seatTxt(m)}</span>`).join('') : '')) { el.hidden = !n; replayIn(el); }
 }
 function tick() {
   const now = Date.now();
   if (S.clock.running) advanceBy(now - lastTick);
   lastTick = now;
   renderClock();
-  renderTicker();
-  renderMoveNotice();
+  if (!DISPLAY) { renderTicker(); renderMoveNotice(); }
   checkRegAnnounce();
   if (S.clock.running && now - lastSave > 2000) save();
   if (S.clock.running && now - lastSchedule > 30000) scheduleClockSounds();  // recale régulièrement
@@ -844,38 +842,70 @@ function scheduleClockSounds() {
 /* =========================================================
    Rendu : onglet Tournoi
    ========================================================= */
-/* Badge « Inscriptions : encore mm:ss » sur l'horloge (rafraîchi à chaque seconde) */
-function renderRegTag() {
-  const gs = regStatus(), gt = $('#regTag');
-  if (gt && isFinished()) { gt.className = 'rebuy-tag reg-tag'; gt.textContent = ''; }
-  else if (gt) {
-    const left = regMsLeft();
-    gt.className = 'rebuy-tag reg-tag ' + (gs === 'closed' ? 'closed' : left != null && left <= 5 * 60000 ? 'last' : gs ? 'open' : '');
-    gt.textContent = gs === 'closed' ? T('Inscriptions terminées', 'Registration closed', 'Inscripciones cerradas')
-      : left != null ? T(`Inscriptions : encore ${fmtTime(left)}`, `Registration: ${fmtTime(left)} left`, `Inscripciones: quedan ${fmtTime(left)}`) : '';
-  }
+/* Réécrit un élément seulement si son contenu change (l'horloge repasse ici quatre fois par seconde) */
+function put(el, html) { if (el._html === html) return false; el._html = html; el.innerHTML = html; return true; }
+/* Rétrécit un texte (variable --f de sa taille) jusqu'à tenir dans la largeur, sans passer sous la part « min » de sa taille */
+function fitText(el, width, min) {
+  el.style.setProperty('--f', 1);
+  if (width && el.scrollWidth > width) el.style.setProperty('--f', Math.max(min, Math.floor(width / (el.scrollWidth + 3) * 100) / 100));
+  return el.scrollWidth <= width + 1;
 }
+const fitFelt = (el, width, min) => fitText(el, width * $('#clockPanel').clientWidth / 1260, min);   // largeur en unités de la table (1260 de large)
+/* Les mesures faites avant l'arrivée des polices, ou onglet caché, sont à refaire */
+function refitBoard() { $$('#board *, #tvStage *').forEach(el => { delete el._html; delete el._key; }); renderBoard(); renderClock(); }
+const fmtMin = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${pad(m % 60)}`;
+
+/* Anneau de la table : un trait par tranche de temps, éteints dans le sens des aiguilles d'une montre.
+   Jusqu'à 20 min : petit trait = 10 s, grand = 1 min ; au-delà 30 s et 5 min, puis 1 min et 5 min (niveaux de plus de 40 min).
+   Dernière minute d'un niveau : l'anneau se remplit et compte les secondes. */
+function ringState(totalMs, leftMs, isLevel) {
+  const d = Math.round(totalMs / 1000), s = Math.max(0, Math.ceil(leftMs / 1000)), last = isLevel && s <= 60;
+  const u = last ? 1 : d > 2400 ? 60 : d > 1200 ? 30 : 10, n = last ? 60 : Math.max(1, Math.round(d / u));
+  return { n, major: last ? 5 : u === 10 ? 6 : u === 30 ? 10 : 5, left: Math.min(n, Math.ceil(s / u)) };
+}
+let ringKey = '';
+function renderRing(it) {
+  const r = ringState(itemMs(it), S.clock.remaining, !!it && it.type === 'level'), g = $('#ringTicks');
+  if (ringKey !== `${r.n}/${r.major}`) {
+    const p = $('#ring'), L = p.getTotalLength();
+    g.innerHTML = Array.from({ length: r.n }, (_, i) => {
+      const at = L * i / r.n, a = p.getPointAtLength(at), b = p.getPointAtLength((at + 1) % L);
+      const q = Math.hypot(b.x - a.x, b.y - a.y) || 1, big = !i || (r.n - i) % r.major === 0, h = (big ? 16 : 7) / q, x = -(b.y - a.y) * h, y = (b.x - a.x) * h;
+      return `<line class="tick" stroke-width="${big ? 8 : 4}" x1="${a.x - x}" y1="${a.y - y}" x2="${a.x + x}" y2="${a.y + y}"/>`;
+    }).join('');
+    ringKey = `${r.n}/${r.major}`; g._left = null;
+  }
+  if (g._left === r.left) return;
+  g._left = r.left;
+  [...g.children].forEach((t, i) => t.classList.toggle('on', i >= r.n - r.left));
+}
+
+const PLAY_ICO = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>', PAUSE_ICO = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" stroke-width="4"/></svg>';
 function renderClock() {
   const it = cur();
   const rem = S.clock.remaining;
-  const clockEl = $('#clock');
-  clockEl.textContent = it ? fmtTime(rem) : '--:--';
-  clockEl.classList.toggle('warn', !!it && it.type === 'level' && rem <= 60000 && rem > 0 && S.clock.running);
-  $('#elapsed').textContent = fmtElapsed(S.clock.elapsed);
   const now = new Date(), hm = `${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')}`;
-  if ($('#nowClock').textContent !== hm) $('#nowClock').textContent = hm;
   const nb = msToNextBreak();
   const fin = isFinished();
-  $('#nextBreak').textContent = fin || nb === null ? '--:--' : nb === 0 ? 'en cours' : fmtTime(nb);
-  const total = itemMs(it);
-  $('#progressBar').style.width = total ? Math.min(100, Math.max(0, (1 - rem / total) * 100)) + '%' : '0%';
-  $('#btnPlay').textContent = S.clock.running ? '⏸' : '▶';
+  if (activeTab === 'tournoi') {
+    // Toujours en minutes, même au-delà d'une heure (89:59) ; chaque chiffre a sa case : rien ne bouge d'une seconde à l'autre
+    const s = Math.max(0, Math.ceil(rem / 1000)), txt = it ? `${pad(Math.floor(s / 60))}:${pad(s % 60)}` : '--:--';
+    if (put($('#clock'), [...txt].map(c => `<i${c === ':' ? ' class="d"' : ''}>${c}</i>`).join(''))) $('#clock').classList.toggle('long', txt.length > 5);
+    renderRing(it);
+    renderFelt(it, fin);
+    $('#clockPanel').classList.toggle('paused', !S.clock.running);
+  }
+  if (DISPLAY) { put($('#tvTime'), hm); renderTvLive(nb, fin); }
+  else {
+    put($('#elapsed'), fmtMin(Math.floor(S.clock.elapsed / 60000)));
+    put($('#nowClock'), hm);
+    put($('#nextBreak'), fin || nb === null ? '—' : nb === 0 ? T('en cours', 'now', 'ahora') : fmtMin(Math.ceil(nb / 60000)));
+    put($('#infoMore'), moreTxt(fin));
+  }
+  if (put($('#btnPlay'), S.clock.running ? PAUSE_ICO : PLAY_ICO)) $('#btnPlay').setAttribute('aria-label', S.clock.running ? T('Mettre en pause', 'Pause', 'Pausar') : T('Lancer', 'Start', 'Iniciar'));
   $('#btnPlay').disabled = fin && !S.clock.running;
-  $('#clockPanel').classList.toggle('paused', !S.clock.running);
-  $('#clockPanel').classList.toggle('on-break', !!it && it.type === 'pause');
   $('#btnSound').classList.toggle('muted-off', !S.sound);
   $('#btnVoice').classList.toggle('muted-off', !voiceOn());
-  renderRegTag();
   // Mini-horloge des autres onglets du tournoi
   const mc = $('#miniClock');
   if (mc) {
@@ -901,98 +931,195 @@ function nextLevelAfter(index) {
 }
 const blindTxt = it => `${fmtBlind(it.sb)} / ${fmtBlind(it.bb)}${S.settings.antes && it.ante ? ` <small>BB ante ${fmtBlind(it.ante)}</small>` : ''}`;
 
+/* Textes posés sur le tapis, communs à l'horloge et à la TV */
+function renderFelt(it, fin) {
+  const h = S.h4h && !fin ? S.h4h : null, on = h && h.on, brk = !!it && it.type === 'pause', ln = levelNumbers(), i = S.clock.index;
+  const after = nextLevelAfter(i), nxt = S.structure[i + 1], lvl = brk ? (after ? after.it : blindsAt(i)) : it;   // en pause : les blindes de la reprise
+  const inMoney = isFreeroll() ? T('dans les lots', 'in the prizes', 'en los premios') : T('dans l’argent', 'in the money', 'en dinero'), won = inMoney[0].toUpperCase() + inMoney.slice(1);
+  const just = h && !on && h.itmAt && Date.now() - h.itmAt < 12000;
+  const label = fin ? T('Tournoi terminé', 'Tournament over', 'Torneo terminado') : on && h.burst ? T('La bulle a éclaté', 'The bubble has burst', 'Se rompió la burbuja')
+    : on ? T('Main par main', 'Hand for hand', 'Mano por mano') : just ? T(`${won} !`, `${won}!`, `¡${won}!`)
+    : !it ? '—' : (brk ? T('Pause', 'Break', 'Pausa') : T(`Niveau ${ln[i]}`, `Level ${ln[i]}`, `Nivel ${ln[i]}`)) + (S.clock.running ? '' : T(', en attente', ', on hold', ', en espera'));
+  const w = fin && active()[0], n = active().length;
+  const next = fin ? `<b>${esc(w ? w.name : '')}</b>${S.deal && S.deal.ended ? `, ${T('deal', 'deal', 'trato')}` : ''}`
+    : on && h.burst ? T(`${n} joueurs ${inMoney}`, `${n} players ${inMoney}`, `${n} jugadores ${inMoney}`)
+    : on ? `${brk ? T('Pause', 'Break', 'Pausa') : T(`Niveau ${ln[i]}`, `Level ${ln[i]}`, `Nivel ${ln[i]}`)}, ${T(`<b>−${h.min} min</b> par tour`, `<b>−${h.min} min</b> per round`, `<b>−${h.min} min</b> por ronda`)}`
+    : brk && after ? T(`à la reprise, niveau ${ln[after.i]}`, `then level ${ln[after.i]}`, `después, nivel ${ln[after.i]}`)
+    : nxt && nxt.type === 'pause' ? T(`Ensuite <b>pause de ${nxt.min} min</b>`, `Next <b>${nxt.min} min break</b>`, `Después <b>pausa de ${nxt.min} min</b>`)
+    : nxt ? `${T('Ensuite', 'Next', 'Después')} <b>${fmtBlind(nxt.sb)} / ${fmtBlind(nxt.bb)}</b>` : T('Dernier niveau', 'Last level', 'Último nivel');
+  const lab = $('#levelLabel'), strong = !!(fin || on || just), ante = S.settings.antes && lvl && lvl.ante ? `BB Ante ${fmtBlind(lvl.ante)}` : '';
+  if (put(lab, label)) { lab.classList.toggle('strong', strong); fitFelt(lab, 860, .65); }
+  if (put($('#blinds'), lvl ? `${fmtBlind(lvl.sb)}<i>/</i>${fmtBlind(lvl.bb)}` : '—')) fitFelt($('#blinds'), 960, .55);
+  if (put($('#curAnte'), ante)) $('#curAnte').hidden = !ante;
+  if (put($('#nextLevel'), next)) fitFelt($('#nextLevel'), 800, .6);
+}
+
+/* Ligne discrète sous les chiffres de l'organisateur : inscriptions, recaves, re-entries, addons */
+function moreTxt(fin) {
+  if (fin) return '';
+  const st = stats(), left = regMsLeft(), rs = rebuyStatus(), it = cur(), out = [];
+  if (regStatus() === 'closed') out.push(T('Inscriptions terminées', 'Registration closed', 'Inscripciones cerradas'));
+  else if (left != null) out.push(T(`Inscriptions encore ${fmtMin(Math.ceil(left / 60000))}`, `Registration ${fmtMin(Math.ceil(left / 60000))} left`, `Inscripciones ${fmtMin(Math.ceil(left / 60000))} más`));
+  if (rs === 'open') out.push(T(`Recaves jusqu’au niveau ${S.settings.rebuyUntil}`, `Rebuys until level ${S.settings.rebuyUntil}`, `Recompras hasta el nivel ${S.settings.rebuyUntil}`));
+  else if (rs === 'last') out.push(`<b>${it && it.type === 'pause' ? T('Dernières recaves pendant la pause', 'Last rebuys during the break', 'Últimas recompras en la pausa') : T('Dernier niveau de recave', 'Last rebuy level', 'Último nivel de recompra')}</b>`);
+  else if (rs === 'closed') out.push(T('Recaves terminées', 'Rebuys closed', 'Recompras cerradas'));
+  if (S.settings.rebuysOn && st.rebuys) out.push(T(`${st.rebuys} recave${st.rebuys > 1 ? 's' : ''}`, `${st.rebuys} rebuy${st.rebuys > 1 ? 's' : ''}`, `${st.rebuys} recompra${st.rebuys > 1 ? 's' : ''}`));
+  if (st.reentries) out.push(T(`${st.reentries} re-entr${st.reentries > 1 ? 'ies' : 'y'}`, `${st.reentries} re-entr${st.reentries > 1 ? 'ies' : 'y'}`, `${st.reentries} re-entr${st.reentries > 1 ? 'ies' : 'y'}`));
+  if (S.settings.addonsOn && st.addons) out.push(T(`${st.addons} addon${st.addons > 1 ? 's' : ''}`, `${st.addons} add-on${st.addons > 1 ? 's' : ''}`, `${st.addons} addon${st.addons > 1 ? 's' : ''}`));
+  return out.map(x => `<span>${x}</span>`).join('');
+}
+const avgBB = st => { const l = blindsAt(S.clock.index); return l && l.bb && st.active ? `${Math.round(st.chips / st.active / l.bb)} BB` : ''; };
+
 function renderBoard() {
   renderedIndex = S.clock.index;
+  renderBoardSeats();
+  renderEndScreen();
+  if (DISPLAY) { put($('#tvName'), esc(S.name)); fitText($('#tvName'), $('#tvName').clientWidth, .7); renderTvRight(); return; }
   renderBalanceBar();
-  const it = cur(), ln = levelNumbers(), st = stats();
+  const ln = levelNumbers(), st = stats();
+  $('#infoTitle').textContent = S.name;
+  $('#infoPlayers').textContent = st.active;
+  $('#infoEntries').textContent = T(`sur ${st.entries}`, `of ${st.entries}`, `de ${st.entries}`);
+  $('#infoAvg').textContent = st.active ? fmtChips(st.chips / st.active) : '—';
+  $('#infoAvgBB').textContent = avgBB(st);
 
-  // Infos
-  $('#infoName').textContent = S.name; $('#infoTitle').textContent = S.name;   // écran TV / plein écran : le nom au centre
-  $('#infoPlayers').textContent = `${st.active}/${st.entries}`;
-  const lvl = blindsAt(S.clock.index);
-  if (st.active) {
-    const avg = st.chips / st.active;
-    $('#infoAvg').textContent = fmtChips(avg);
-    $('#infoAvgBB').textContent = lvl ? `${(avg / lvl.bb).toFixed(1).replace('.', ',')} BB` : '';
-  } else { $('#infoAvg').textContent = '—'; $('#infoAvgBB').textContent = ''; }
-  const poolTag = $('#infoPool').parentElement; poolTag.hidden = false;
-  if (isFreeroll() && !nightLots()) {   // manche sans lot : la manche de la saison à la place d'un « 0 »
-    const bsn = boardSeason();
-    if (bsn && bsn.night) { $('#infoPoolK').textContent = T('Manche', 'Round', 'Jornada'); $('#infoPool').textContent = bsn.night; }
-    else poolTag.hidden = true;
-  }
-  else if (isFreeroll()) { $('#infoPoolK').textContent = T('Lots', 'Prizes', 'Premios'); $('#infoPool').textContent = prizePlaces(); }
-  else { $('#infoPoolK').textContent = 'Prizepool'; $('#infoPool').textContent = fmtMoney(Math.round(st.pool * 100)); }
-  const extra = [];
-  if (st.reentries) extra.push(`${st.reentries} re-entr${st.reentries > 1 ? 'ies' : 'y'}`);
-  if (S.settings.rebuysOn && st.rebuys) extra.push(`${st.rebuys} rec.`);
-  if (S.settings.addonsOn && st.addons) extra.push(`${st.addons} add.`);
-  $('#infoExtra').textContent = extra.join(' · ');
-
-  // Niveau & blindes
-  const bp = $('#blindsPanel');
-  if (!it) {
-    $('#levelLabel').textContent = '—'; $('#curSB').textContent = '—'; $('#curBB').textContent = '—'; $('#curAnte').textContent = '';
-  } else if (it.type === 'pause') {
-    $('#levelLabel').textContent = 'Pause';
-    bp.classList.add('is-break');
-    $('#curSB').textContent = 'PAUSE';
-    $('#curBB').textContent = '';
-    $('#curAnte').textContent = it.note || '';
-  } else {
-    bp.classList.remove('is-break');
-    $('#levelLabel').textContent = `Niveau ${ln[S.clock.index]}`;
-    $('#curSB').textContent = fmtBlind(it.sb);
-    $('#curBB').textContent = fmtBlind(it.bb);
-    $('#curAnte').textContent = S.settings.antes && it.ante ? `BB Ante ${fmtBlind(it.ante)}` : '';
-  }
-
-  // Prochain niveau
-  const nxt = S.structure[S.clock.index + 1];
-  let nextHtml = 'Dernier niveau';
-  if (nxt && nxt.type === 'pause') {
-    const after = nextLevelAfter(S.clock.index + 1);
-    nextHtml = `Ensuite : <b>Pause ${nxt.min} min</b>${nxt.note ? ` <small>(${esc(nxt.note)})</small>` : ''}${after ? ` · puis <b>${blindTxt(after.it)}</b>` : ''}`;
-  } else if (nxt) nextHtml = `Niveau suivant : <b>${blindTxt(nxt)}</b>`;
-  $('#nextLevel').innerHTML = isFinished() ? `${T('Tournoi terminé', 'Tournament over', 'Torneo terminado')}` : nextHtml;
-
-  // Fin des recaves
-  const rs = rebuyStatus(), rt = $('#rebuyTag');
-  rt.className = 'rebuy-tag ' + (rs || '');
-  rt.textContent = rs === 'open' ? `Recaves jusqu'au niveau ${S.settings.rebuyUntil}`
-    : rs === 'last' ? (it && it.type === 'pause' ? 'Dernières recaves pendant la pause !' : 'Dernier niveau de recave !')
-    : rs === 'closed' ? 'Recaves terminées' : '';
-
-  renderRegTag();
-
-  // Structure (liste)
+  // Niveaux : la liste s'ouvre sur le niveau en cours, les précédents sont au-dessus
   const bs = $('#boardStruct');
   bs.innerHTML = S.structure.map((x, i) => {
     const cls = i < S.clock.index ? 'past' : i === S.clock.index ? 'current' : '';
-    if (x.type === 'pause') return `<div class="lvl-row brk ${cls}"><span class="n">—</span><span class="t">${x.min}′</span><span class="b">Pause${x.note ? ` <small>${esc(x.note)}</small>` : ''}</span></div>`;
-    return `<div class="lvl-row ${cls}"><span class="n">${ln[i]}</span><span class="t">${x.min}′</span><span class="b">${blindTxt(x)}</span></div>`;
+    if (x.type === 'pause') return `<div class="lvl-row brk ${cls}"><span class="n"></span><span class="t">${x.min} min</span><span class="b">Pause${x.note ? ` <small>${esc(x.note)}</small>` : ''}</span></div>`;
+    return `<div class="lvl-row ${cls}"><span class="n">${ln[i]}</span><span class="t">${x.min} min</span><span class="b">${blindTxt(x)}</span></div>`;
   }).join('') || '<div class="empty">Aucun niveau</div>';
   const curRow = bs.querySelector('.current');
-  if (curRow) bs.scrollTop = Math.max(0, curRow.offsetTop - bs.offsetTop - 40);
+  if (curRow) bs.scrollTop = Math.max(0, curRow.offsetTop - bs.offsetTop);
 
   renderBoardPayouts();
   renderBoardRank();
-  renderBoardSeats();
   renderH4h();
-  renderEndScreen();
 }
 
-/* Quand tout le monde est à une seule table, les joueurs s'affichent assis autour du tapis */
+/* Places autour de la table, en unités de la table (1260 x 819, centre à 0,0), de la place 1 à la dernière.
+   Croupier en bas au milieu (espace laissé vide), siège 1 à sa gauche, donc en bas à gauche à l'écran, puis dans le sens
+   des aiguilles d'une montre. Deux plaques dans chaque arrondi, le reste en haut et en bas, sans couvrir l'anneau. */
+function seatSpots(cap) {
+  if (cap < 4) return [[-621, 257], ...(cap === 3 ? [[0, -392]] : []), [621, 257]];
+  const low = cap > 11 ? [190, 440] : cap > 7 ? [190] : [], top = cap - 4 - 2 * low.length, gap = top > 4 ? 245 : top > 3 ? 260 : 333;
+  return [...low.map(x => [-x, 392]), [-621, 257], [-621, -257], ...Array.from({ length: top }, (_, i) => [(i - (top - 1) / 2) * gap, -392]), [621, -257], [621, 257], ...low.slice().reverse().map(x => [x, 392])];
+}
+/* « Karim Haddad » → « Karim H. » ; le nom entier si un autre joueur donnerait la même chose */
+function nameInitial(n, all = []) {
+  const f = x => { const m = x.trim().split(/\s+/); return m.length < 2 ? x : `${m[0]} ${[...m[1]][0]}.`; }, s = f(n);
+  return all.filter(x => f(x) === s).length > 1 ? n : s;
+}
+/* Quand tout le monde est à une seule table, chaque joueur a sa plaque autour du bois */
 function renderBoardSeats() {
-  const el = $('#boardSeats'), g = tableGroups(), nums = Object.keys(g);
-  if (nums.length !== 1) { el.innerHTML = ''; return; }
-  const players = g[nums[0]];
-  const cap = Math.max(capFor(1), ...players.map(p => p.seat));
-  el.innerHTML = players.map(p => {
-    const a = ((-90 + ((p.seat - 0.5) * 360) / cap) * Math.PI) / 180;
-    const x = 50 + 48.6 * Math.cos(a), y = 50 + 47 * Math.sin(a);
-    return `<div class="b-seat" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%"><b>${p.seat}</b><span>${esc(p.name)}</span></div>`;
-  }).join('');
+  const g = tableGroups(), nums = Object.keys(g), one = nums.length === 1 && !isFinished(), players = one ? g[nums[0]] : [];
+  const spots = one ? seatSpots(Math.max(capFor(1), ...players.map(p => p.seat))) : [], names = players.map(p => p.name);
+  $('#clockPanel').classList.toggle('final', one);
+  $('#tvStage').classList.toggle('final', one);
+  put($('#boardSeats'), players.filter(p => spots[p.seat - 1]).map(p => { const [x, y] = spots[p.seat - 1]; return `<div class="b-seat" style="left:${((630 + x) / 12.6).toFixed(2)}%;top:${((409.5 + y) / 8.19).toFixed(2)}%" title="${esc(p.name)}"><b>${p.seat}</b><span>${esc(nameInitial(p.name, names))}</span></div>`; }).join(''));
+}
+
+/* ---------- Écran TV (?tv) : ce qui entoure la table. Tailles en pixels d'un écran 1920 x 1080 ---------- */
+/* Places au départ : affichées tant que l'horloge n'a jamais été lancée */
+const tvPlanOn = () => !S.clock.running && !S.clock.elapsed && seatingExists() && active().length === S.entrants.length;
+const TV_PAGE_MS = 10000;   // au-delà de dix tables, ou de huit déplacements : par pages
+const tvPage = (list, size) => list.slice(Math.floor(Date.now() / TV_PAGE_MS) % Math.ceil(list.length / size) * size).slice(0, size);
+function renderTvLive(nb, fin) {
+  const st = stats(), it = cur(), h = S.h4h && S.h4h.on && !fin ? S.h4h : null, mv = movesNow(), list = mv && mv.items.length > 2, plan = tvPlanOn();
+  $('#tvStage').classList.toggle('plan', plan);
+  if (plan) return renderTvPlan();
+
+  // À gauche : les chiffres, ou la liste des joueurs à déplacer pendant une minute
+  const L = $('#tvLeft'), facts = [];
+  if (!list) {
+    const left = regMsLeft(), n = prizePlaces(), away = n > 0 && S.entrants.length > n ? st.active - n - 1 : -1, rs = rebuyStatus();
+    facts.push([T('Joueurs', 'Players', 'Jugadores'), `${st.active}<small> ${T('sur', 'of', 'de')} ${st.entries}</small>`,
+      fin ? '' : left != null ? T(`Inscriptions ${fmtMin(Math.ceil(left / 60000))}`, `Registration ${fmtMin(Math.ceil(left / 60000))}`, `Inscripción ${fmtMin(Math.ceil(left / 60000))}`)
+        : away === 0 ? T('C’est la bulle', 'On the bubble', 'En la burbuja') : away > 0 && away <= 5 ? T(`${away} avant la bulle`, `${away} to the bubble`, `${away} para la burbuja`) : '']);
+    if (st.active) facts.push([T('Tapis moyen', 'Average stack', 'Stack medio'), fmtChips(st.chips / st.active), avgBB(st)]);
+    if (nb && !fin) facts.push([T('Pause dans', 'Break in', 'Pausa en'), fmtMin(Math.ceil(nb / 60000)), '']);
+    if (S.settings.rebuysOn && rs !== 'closed' && !fin) facts.push([T('Recaves', 'Rebuys', 'Recompras'), st.rebuys,
+      rs === 'open' ? T(`jusqu’au niveau ${S.settings.rebuyUntil}`, `until level ${S.settings.rebuyUntil}`, `hasta el nivel ${S.settings.rebuyUntil}`)
+        : rs === 'last' ? (it && it.type === 'pause' ? T('fin après la pause !', 'last call!', '¡hasta el final de la pausa!') : T('dernier niveau !', 'last level!', '¡último nivel!')) : '', rs === 'last']);
+    if (bountyOn() && !fin && st.active) {
+      if (S.payout.bountyMode === 'pko') {
+        const head = bountyState().head, top = active().reduce((a, b) => head[b.id] > head[a.id] ? b : a);
+        facts.push([T('Plus gros bounty', 'Biggest bounty', 'Mayor bounty'), fmtMoney(Math.round(head[top.id] * 100)), esc(top.name)]);
+      } else facts.push(['Bounty', fmtMoney(Math.round(S.payout.bounty * 100)), T('par tête', 'per player', 'por jugador')]);
+    }
+  }
+  const page = list ? tvPage(mv.items, 8) : [], broken = list && mv.broken && mv.broken.length ? mv.broken : null, one = broken && Object.keys(tableGroups()).length === 1;
+  if (put(L, list
+    ? `<h3>${one ? T('Table finale', 'Final table', 'Mesa final') : broken ? brokenTxt(broken) : T('Changez de place', 'Change seats', 'Cambien de sitio')}</h3><ol>${page.map(m => `<li>${esc(m.name)}<span>${one ? T(`siège ${m.seat}`, `seat ${m.seat}`, `asiento ${m.seat}`) : seatTxt(m)}</span></li>`).join('')}</ol>`
+    : facts.map(f => `<div class="fact${f[3] ? ' hot' : ''}"><span>${f[0]}</span><b>${f[1]}</b>${f[2] ? `<small>${f[2]}</small>` : ''}</div>`).join(''))) {
+    L.classList.toggle('moves', !!list);
+    L.classList.toggle('tight', list ? page.length > 6 : facts.length > 4);
+    $$('.fact > b, .fact > small, h3, li', L).forEach(x => fitText(x, x.clientWidth, x.tagName === 'B' ? .44 : .8));
+  }
+
+  // En bas : déplacement, note de pause, tables du main par main, annonces ou derniers éliminés
+  const pm = placesMap(), kos = bountyOn() ? bountyState().kos : {};
+  const out = S.entrants.filter(e => e.eliminated).sort((a, b) => pm[a.id] - pm[b.id]).slice(0, 3);
+  const urgent = mv && !list, note = urgent ? mv.items.map(m => `${m.name} → ${seatTxt(m)}`).join(T(' ; ', '; ', '; ')) : annNow(!out.length), N = $('#tvNote'), O = $('#tvOut');
+  if (put(N, esc(note)) || N.classList.contains('urgent') !== !!urgent) {
+    N.hidden = !note; O.hidden = !!note;
+    N.classList.toggle('urgent', !!urgent); N.style.fontSize = '';
+    if (urgent) { let f = 50; while (N.scrollWidth > 1824 && --f >= 26) N.style.fontSize = f + 'px'; }
+    else for (let f = 46; note && N.scrollHeight > 116 && f >= 24; f--) N.style.fontSize = f + 'px';
+    replayIn(note ? N : O);
+  }
+  const tables = h && !h.burst ? Object.keys(tableGroups()).map(Number).sort((a, b) => a - b) : [];
+  const lines = tables.length > 1
+    ? [`<span>${T('Main en cours', 'Hand in play', 'Mano en juego')}</span>` + tables.map(t => `<div class="${h.done[t] ? 'done' : 'busy'}">${T('Table', 'Table', 'Mesa')} ${t}${h.done[t] ? ' ✓' : tables.length > 5 ? '' : T(' joue encore', ' still playing', ' sigue jugando')}</div>`).join('')]
+    : out.map((_, k) => out.slice(0, out.length - k)).map(l => `<span>${l.length > 1 ? T('Derniers éliminés', 'Last out', 'Últimos eliminados') : T('Dernier éliminé', 'Last out', 'Último eliminado')}</span>`
+      + l.map(e => `<div><span>${ordinal(pm[e.id])}</span> ${esc(e.name)}${kos[e.id] ? ` <span>${kos[e.id]} KO</span>` : ''}</div>`).join(''));
+  const key = lines.join('|') + O.hidden;   // autant de noms entiers qu'il en tient
+  if (O._key !== key) { O._key = key; if (!lines.length) put(O, ''); for (const l of lines) { put(O, l); if (O.hidden || fitText(O, O.clientWidth, tables.length > 1 ? .5 : .85)) break; } }
+}
+function renderTvPlan() {
+  const g = tableGroups(), all = Object.keys(g).map(Number).sort((a, b) => a - b), nums = tvPage(all, 10), n = nums.length, cols = Math.min(n, 5);
+  const seats = Math.max(...active().map(e => e.seat || 0)), size = Math.min(n <= 2 ? 58 : n === 3 ? 50 : n <= 5 ? 36 : 30, Math.floor((850 / Math.ceil(n / cols) - 18) / (seats * 1.32 + 1.8)));
+  const el = $('#tvPlan');
+  el.style.cssText = `grid-template-columns:repeat(${cols},minmax(0,1fr));font-size:${size}px;margin:0 ${n === 1 ? 600 : n === 2 ? 200 : 0}px`;
+  put(el, nums.map(t => `<section><h3>${T('Table', 'Table', 'Mesa')} ${t}</h3>${g[t].slice().sort((a, b) => a.seat - b.seat).map(e => `<p><span>${e.seat}</span>${esc(e.name)}</p>`).join('')}</section>`).join(''));
+  const l = blindsAt(S.clock.index);
+  put($('#tvStart'), l ? T(`Premier niveau <b>${fmtBlind(l.sb)} / ${fmtBlind(l.bb)}</b>, ${l.min} minutes`, `First level <b>${fmtBlind(l.sb)} / ${fmtBlind(l.bb)}</b>, ${l.min} minutes`, `Primer nivel <b>${fmtBlind(l.sb)} / ${fmtBlind(l.bb)}</b>, ${l.min} minutos`) : '');
+}
+/* À droite : les niveaux à venir, puis les lots, les gains, le deal ou la saison. On raccourcit jusqu'à tenir au-dessus du bas de l'écran */
+function renderTvRight() {
+  const el = $('#tvRight'), up = S.structure.slice(S.clock.index + 1, S.clock.index + 6), ids = new Set(S.entrants.map(e => e.pid || e.name.toLowerCase()));
+  let title = '', rows = [], cls = '', lots = false;
+  if (!nightLots()) {   // pas de lot ce soir : les premiers de la saison, en gris ceux qui ne jouent pas
+    const bsn = boardSeason();
+    if (bsn) { const l = seasonStandings(bsn.season).list.slice(0, 7), names = l.map(x => x.name); title = esc(bsn.season.name); cls = 'names'; rows = l.map((x, i) => `<li class="${ids.has(x.key) ? '' : 'away'}"><span>${i + 1}</span><em>${esc(nameInitial(x.name, names))}</em>${x.points}</li>`); }
+  } else if (isFreeroll()) {
+    title = T('Lots', 'Prizes', 'Premios'); lots = true;
+    for (let p = 1; p <= prizePlaces(); p++) if (lotOf(S, p)) rows.push(`<li><span>${ordinal(p)}</span><div>${esc(lotOf(S, p))}</div></li>`);
+  } else {
+    const c = payoutCalc(), deal = S.deal ? Object.entries(S.deal.amounts).sort((a, b) => b[1] - a[1]) : [], fin = c.final.slice(deal.length);
+    title = deal.length ? `Deal ${DEAL_NAMES[S.deal.method] || ''}` : `Prizepool ${fmtMoney(c.P)}`; cls = deal.length ? 'names' : '';
+    const who = deal.map(([id]) => (S.entrants.find(e => e.id === id) || { name: '?' }).name);
+    rows = deal.map((d, i) => `<li><em>${esc(nameInitial(who[i], who))}</em>${fmtMoney(d[1])}</li>`);
+    const single = deal.length + fin.length <= 6 ? fin.length : Math.max(0, 3 - deal.length), from = deal.length + single + 1, to = c.final.length;
+    fin.slice(0, single).forEach((x, i) => rows.push(`<li class="gain"><span>${ordinal(deal.length + i + 1)}</span>${fmtMoney(x)}</li>`));
+    if (to === from) rows.push(`<li class="gain"><span>${ordinal(to)}</span>${fmtMoney(c.final[to - 1])}</li>`);
+    else if (to > from) { const a = c.final[from - 1], b = c.final[to - 1]; rows.push(`<li class="gain range"><span>${T(`${ordinal(from)} à ${ordinal(to)}`, `${ordinal(from)} to ${ordinal(to)}`, `${ordinal(from)} a ${ordinal(to)}`)}</span>${a === b ? fmtMoney(a) : T(`de ${fmtMoney(a).replace(/\s*€$/, '')} à ${fmtMoney(b)}`, `${fmtMoney(a)} to ${fmtMoney(b)}`, `de ${fmtMoney(a)} a ${fmtMoney(b)}`)}</li>`); }
+  }
+  const key = JSON.stringify([up.map(x => [x.type, x.sb, x.bb]), title, rows, $('#tvStage').className]);
+  if (el._key === key) return;
+  el._key = key;
+  const draw = (nl, nr, small) => {
+    const more = rows.length - nr;
+    put(el, `${up.length ? `<h3>${T('Niveaux à venir', 'Next levels', 'Próximos niveles')}</h3><ol>${up.slice(0, nl).map(x => x.type === 'pause' ? `<li class="brk">${T('Pause', 'Break', 'Pausa')}</li>` : `<li>${fmtBlind(x.sb)} / ${fmtBlind(x.bb)}</li>`).join('')}</ol>` : ''}
+      ${rows.length ? `<h3>${title}</h3><ol class="${lots ? 'lots' : ''} ${small ? 'small' : ''} ${cls}">${rows.slice(0, nr).join('')}${more > 0 ? `<li class="brk">${lots ? T(`et ${more} autre${more > 1 ? 's' : ''} lot${more > 1 ? 's' : ''}`, `and ${more} more`, `y ${more} más`) : T(`et ${more} de plus`, `and ${more} more`, `y ${more} más`)}</li>` : ''}</ol>` : ''}`);
+    $$('h3, ol:first-of-type li', el).forEach(x => fitText(x, x.clientWidth, .75));
+    const z = el.lastElementChild;
+    return !z || el.offsetTop + z.offsetTop + z.offsetHeight <= 948;
+  };
+  let nl = 5, nr = rows.length, ok = draw(nl, nr, false);
+  if (!ok) while (!(ok = draw(nl, nr, true)) && nl > 2) nl--;
+  while (!ok && nr > 1) ok = draw(nl, --nr, true);
 }
 
 /* Saison du tournoi affiché, et numéro de cette manche dans la saison (« 5 », ou « 5/12 » si le nombre de manches est prévu) */
@@ -1010,14 +1137,14 @@ function renderBoardPayouts() {
   if (!nightLots()) {   // freeroll sans lot pour cette manche : on joue pour la saison, on montre donc son classement
     const bsn = boardSeason(), list = bsn ? seasonStandings(bsn.season).list.slice(0, 10) : [];
     const here = new Set(S.entrants.map(e => e.pid || e.name.toLowerCase()));
-    $('#boardPayoutsH').textContent = list.length ? T('Saison', 'Season', 'Temporada') : 'Payout';
+    $('#boardPayoutsH').textContent = list.length ? bsn.season.name : T('Lots', 'Prizes', 'Premios');
     $('#boardPayouts').innerHTML = list.length
-      ? `<div class="rank-sub">${esc(bsn.season.name)}</div>` + list.map((x, i) =>
-        `<div class="pay-row season${here.has(x.key) ? '' : ' away'}"><span class="p">${i + 1}${i ? 'e' : 'er'}</span><span class="w">${esc(x.name)}</span><span class="a">${ptsTxt(x.points)}</span></div>`).join('')
+      ? list.map((x, i) =>
+        `<div class="pay-row season${here.has(x.key) ? '' : ' away'}"><span class="p">${i + 1}${i ? 'e' : 'er'}</span><span class="w">${esc(x.name)}</span><span class="a">${x.points}</span></div>`).join('')
       : `<div class="empty">${T('Pas de lot pour cette manche : on joue pour le classement de saison', 'No prizes this round: playing for the season standings', 'Sin premios en esta jornada: se juega por la clasificación de temporada')}</div>`;
     return;
   }
-  $('#boardPayoutsH').textContent = isFreeroll() ? T('Lots', 'Prizes', 'Premios') : 'Payout';
+  $('#boardPayoutsH').textContent = isFreeroll() ? T('Lots', 'Prizes', 'Premios') : `Prizepool ${fmtMoney(c.P)}`;
   const byPlace = {};
   S.entrants.forEach(e => { if (pm[e.id]) byPlace[pm[e.id]] = e.name; });
   let banner = '';
@@ -1048,15 +1175,15 @@ function renderBoardPayouts() {
   $('#boardPayouts').innerHTML = banner + (rows || '<div class="empty">Aucune place payée</div>');
 }
 
-/* Défilement automatique du classement sur l'écran TV et l'horloge en plein écran (personne ne peut faire défiler une TV) :
+/* Défilement automatique de la liste des joueurs quand l'horloge est en plein écran :
    pause 8 s en haut (les dernières éliminations), descente lente, pause 4 s en bas, remontée lente…
-   Retour en haut à chaque nouvelle élimination. En plein écran, pause tant que la souris est sur le bloc. */
+   Retour en haut à chaque nouvelle élimination. Pause tant que la souris est sur le bloc. */
 const RANK_SCROLL = { speed: 28, topPause: 8000, bottomPause: 4000 };   // vitesse en pixels par seconde
 const rankScroll = { phase: 'top', until: 0, pos: 0, last: 0, outCount: -1, hover: false };
 function rankAutoScroll() {
   const el = $('#boardRank'); if (!el) return;
   const now = Date.now(), dt = Math.min(200, now - (rankScroll.last || now)); rankScroll.last = now;
-  const b = document.body, on = b.classList.contains('display') || (b.classList.contains('fs') && b.classList.contains('on-board'));
+  const b = document.body, on = b.classList.contains('fs') && b.classList.contains('on-board');
   const max = el.scrollHeight - el.clientHeight;
   const outCount = el.querySelectorAll('.rank-pane[data-p="out"] .rank-row').length;
   if (outCount !== rankScroll.outCount) {   // nouvelle élimination : on remonte montrer le dernier sorti
@@ -1064,7 +1191,7 @@ function rankAutoScroll() {
     rankScroll.outCount = outCount;
     if (grew && on) { rankScroll.phase = 'top'; rankScroll.until = now + RANK_SCROLL.topPause; rankScroll.pos = 0; el.scrollTop = 0; }
   }
-  if (!on || max <= 4 || (rankScroll.hover && !b.classList.contains('display'))) { rankScroll.pos = el.scrollTop; rankScroll.until = Math.max(rankScroll.until, now + 1500); return; }
+  if (!on || max <= 4 || rankScroll.hover) { rankScroll.pos = el.scrollTop; rankScroll.until = Math.max(rankScroll.until, now + 1500); return; }
   const r = rankScroll;
   if (r.phase === 'top' || r.phase === 'bottom') {
     if (!r.until) r.until = now + (r.phase === 'top' ? RANK_SCROLL.topPause : RANK_SCROLL.bottomPause);
@@ -1102,7 +1229,7 @@ function renderBoardRank() {
   const byTable = {};
   act.forEach(e => { (byTable[e.table || 0] = byTable[e.table || 0] || []).push(e); });
   const tables = Object.keys(byTable).map(Number).sort((x, y) => (x || 999) - (y || 999));
-  const apRow = e => `<div class="ap-row"><span class="ap-seat">${e.seat || '–'}</span><span class="ap-name"><span data-profile="${esc(playerKey(e))}">${esc(e.name)}</span>${tag(e)}</span><button class="x" data-act="elim" data-id="${e.id}" title="${T(`Éliminer ${esc(e.name)}`, `Eliminate ${esc(e.name)}`, `Eliminar a ${esc(e.name)}`)}">✕</button></div>`;
+  const apRow = e => `<div class="ap-row"><span class="ap-seat">${e.seat || '–'}</span><span class="ap-name"><span data-profile="${esc(playerKey(e))}">${esc(e.name)}</span>${tag(e)}</span><button class="x" data-act="elim" data-id="${e.id}" title="${T('Éliminer', 'Eliminate', 'Eliminar')}" aria-label="${T(`Éliminer ${esc(e.name)}`, `Eliminate ${esc(e.name)}`, `Eliminar a ${esc(e.name)}`)}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg></button></div>`;
   const inHtml = tables.map(t => (tables.length > 1 || t
     ? `<div class="ap-table"><span>${t ? T(`Table ${t}`, `Table ${t}`, `Mesa ${t}`) : T('Sans place', 'No seat', 'Sin asiento')}</span><small>${byTable[t].length}</small></div>` : '')
     + byTable[t].map(apRow).join('')).join('');
@@ -1111,9 +1238,8 @@ function renderBoardRank() {
       <span class="n"><span data-profile="${esc(playerKey(e))}">${esc(e.name)}</span>${bs && bs.kos[e.id] ? ` <small class="bty">${bs.kos[e.id]} KO</small>` : ''}</span>${gain(pm[e.id], e)}</div>`).join('');
 
   const tab = winner || !act.length ? 'out' : rankTab;
-  $('#boardRank').classList.toggle('show-seats', !out.length && act.some(e => e.table));   // écran TV : chacun y cherche sa place
+  $('#rankTabs').innerHTML = !S.entrants.length ? '' : `${winner ? '' : `<button type="button" data-rtab="in" aria-pressed="${tab === 'in'}">${T('En jeu', 'In play', 'En juego')}, ${act.length}</button>`}<button type="button" data-rtab="out" aria-pressed="${tab === 'out'}">${winner ? T('Classement final', 'Final standings', 'Clasificación final') : `${T('Éliminés', 'Eliminated', 'Eliminados')}, ${out.length}`}</button>`;
   $('#boardRank').innerHTML = S.entrants.length ? `
-    <div class="rank-tabs">${winner ? '' : `<button type="button" data-rtab="in" class="${tab === 'in' ? 'on' : ''}">${T('En jeu', 'In play', 'En juego')} · ${act.length}</button>`}<button type="button" data-rtab="out" class="${tab === 'out' ? 'on' : ''}">${winner ? T('Classement final', 'Final standings', 'Clasificación final') : T('Éliminés', 'Eliminated', 'Eliminados')} · ${out.length}</button></div>
     <div class="rank-pane" data-p="in"${tab === 'in' ? '' : ' hidden'}>${inHtml}</div>
     <div class="rank-pane" data-p="out"${tab === 'out' ? '' : ' hidden'}>${outHtml || `<div class="empty">${T('Aucune élimination', 'No eliminations yet', 'Ninguna eliminación')}</div>`}</div>`
     : `<div class="empty">${T('Inscrivez des joueurs dans l\'onglet « Joueurs &amp; tables »', 'Register players in the “Players &amp; tables” tab', 'Inscribe jugadores en la pestaña «Jugadores y mesas»')}</div>`;
@@ -1323,14 +1449,14 @@ function renderSeating() {
   const cap = capFor(nums.length);
   $('#tables').innerHTML = nums.map(t => {
     const players = groups[t];
-    const bySeat = {}; players.forEach(p => { bySeat[p.seat] = p; });
+    const bySeat = {}, names = players.map(p => p.name); players.forEach(p => { bySeat[p.seat] = p; });
     const c = Math.max(cap, ...players.map(p => p.seat));
     let seats = '';
     for (let s = 1; s <= c; s++) {
-      const a = ((-90 + ((s - 0.5) * 360) / c) * Math.PI) / 180;
+      const a = ((90 + (s * 360) / (c + 1)) * Math.PI) / 180;   // croupier en bas, siège 1 à sa gauche, sens des aiguilles d'une montre
       const x = 50 + 43 * Math.cos(a), y = 50 + 41 * Math.sin(a);
       const p = bySeat[s];
-      seats += `<div class="seat ${p ? '' : 'empty'}" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%"><div class="sn">${s}</div><div class="nm">${p ? esc(p.name) : 'libre'}</div></div>`;
+      seats += `<div class="seat ${p ? '' : 'empty'}" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%"><div class="sn">${s}</div><div class="nm">${p ? esc(nameInitial(p.name, names)) : 'libre'}</div></div>`;
     }
     const list = players.slice().sort((a, b) => a.seat - b.seat).map(p => `<div><b>${p.seat}</b>${esc(p.name)}</div>`).join('');
     return `<div class="table-card"><h4>Table ${t}<span>${players.length} / ${c} joueurs</span></h4>
@@ -1439,18 +1565,18 @@ function balanceAdvice() {
 }
 let balanceSnooze = '';   // « Plus tard » : masqué jusqu'au prochain changement (élimination, inscription…)
 function renderBalanceBar() {
-  const el = $('#balanceBar'); if (!el) return;
+  const els = $$('#balanceBar, #boardAdvice');   // bandeau des autres onglets ; sur l'horloge, à la place du titre
   const a = balanceAdvice();
-  if (!a || a.sig === balanceSnooze) { el.hidden = true; el.innerHTML = ''; return; }
+  if (!a || a.sig === balanceSnooze) { els.forEach(el => { el.hidden = true; el.innerHTML = ''; }); return; }
   const txt = a.kind === 'break'
     ? (a.final ? T(`Table finale : réunissez tout le monde (la table ${a.table} est cassée)`, `Final table: bring everyone together (table ${a.table} breaks)`, `Mesa final: reúna a todos (se rompe la mesa ${a.table})`)
                : T(`Table ${a.table} à casser : ses joueurs vont sur les places libres`, `Break table ${a.table}: its players go to the empty seats`, `Romper la mesa ${a.table}: sus jugadores van a los asientos libres`))
     : T(`Déplacer 1 joueur : Table ${a.from} → Table ${a.to}, siège ${a.seat}`, `Move 1 player: Table ${a.from} → Table ${a.to}, seat ${a.seat}`, `Mover 1 jugador: Mesa ${a.from} → Mesa ${a.to}, asiento ${a.seat}`);
   const go = a.kind === 'break' ? T('Répartir les joueurs', 'Reseat the players', 'Repartir a los jugadores') : T('Choisir le joueur', 'Pick the player', 'Elegir al jugador');
-  el.innerHTML = `<span class="bb-ico">⚖</span><span class="bb-txt">${esc(txt)}</span>
+  const html = `<span class="bb-ico">⚖</span><span class="bb-txt">${esc(txt)}</span>
     <button type="button" class="btn primary small-btn" data-bb="go">${go}</button>
     <button type="button" class="btn ghost small-btn" data-bb="later">${T('Plus tard', 'Later', 'Más tarde')}</button>`;
-  el.hidden = false;
+  els.forEach(el => { el.innerHTML = html; el.hidden = false; });
 }
 function movePlayer(e, to, seat) {
   checkpoint(T('Déplacement de joueur', 'Player move', 'Cambio de jugador'));
@@ -1802,7 +1928,6 @@ function endH4hInMoney() {
   S.clock.running = true; lastTick = Date.now();
   save(); renderClock(); renderBoard(); scheduleClockSounds(); updateWakeLock();
   toast(isFreeroll() ? T('Dans les lots ! L\'horloge repart.', 'In the prizes! The clock restarts.', '¡En los premios! El reloj sigue.') : "Dans l'argent ! L'horloge repart.");
-  setTimeout(renderBoard, 12000);
 }
 /* Un tour complet de main par main est joué : on retire le temps une seule fois */
 function nextH4hRound() {
@@ -2066,41 +2191,26 @@ function shareResult() {
   fallback();
 }
 
+/* Messages de la bulle à l'organisateur, à la place du titre de l'horloge (les joueurs lisent la table et le bas de la TV) */
 function renderH4h() {
-  const el = $('#h4h'); if (!el) return;
-  const h = S.h4h;
-  $('#btnH4h') && $('#btnH4h').classList.toggle('on', !!(h && h.on && !isFinished()));
-  el.className = 'h4h';
-  if (isFinished()) {   // tournoi terminé (vainqueur ou deal) : plus de bulle, plus de « Reprendre l'horloge »
-    const w = active()[0];
-    el.classList.add('itm');
-    el.innerHTML = `<div class="h4h-title">${T('Tournoi terminé', 'Tournament over', 'Torneo terminado')}</div><div class="h4h-rule">${esc(w ? w.name : '')}${S.deal && S.deal.ended ? ' · ' + T('deal', 'deal', 'trato') : ''}</div>`
-      + (DISPLAY || !S.endHidden ? '' : `<button type="button" class="h4h-next" data-h4="result">${T('Voir le résultat', 'Show the result', 'Ver el resultado')}</button>`);
-    return;
-  }
-  if (h && h.on && h.burst) {
-    el.classList.add('on', 'burst');
-    el.innerHTML = `<div class="h4h-title">La bulle a éclaté</div>
-      ${DISPLAY ? '<div class="h4h-rule">Tous les joueurs restants sont dans l’argent</div>'
-        : `<div class="h4h-rule">Un autre joueur a sauté sur cette main ? Éliminez-le maintenant.</div>
-      <button type="button" class="h4h-next" data-h4="itm">Reprendre l'horloge ▶</button>`}`;
+  const el = $('#h4h'), h = S.h4h, fin = isFinished();
+  $('#btnH4h').classList.toggle('on', !!(h && h.on && !fin));
+  const btn = (act, txt, cls = '') => `<button type="button" class="btn ${cls}" data-h4="${act}">${txt}</button>`;
+  let html = '';
+  if (fin) {   // tournoi terminé (vainqueur ou deal) : plus de bulle, plus de « Reprendre l'horloge »
+    if (S.endHidden) html = `<span>${T('Tournoi terminé', 'Tournament over', 'Torneo terminado')}</span>${btn('result', T('Voir le résultat', 'Show the result', 'Ver el resultado'))}`;
+  } else if (h && h.on && h.burst) {
+    html = `<span>${T('La bulle a éclaté. Un autre joueur a sauté sur cette main ? Éliminez-le d’abord', 'The bubble has burst. Another player out on this hand? Eliminate them first', 'Se rompió la burbuja. ¿Otro jugador cayó en esta mano? Elimínelo primero')}</span>${btn('itm', T('Reprendre l’horloge', 'Restart the clock', 'Reanudar el reloj'))}`;
   } else if (h && h.on) {
-    el.classList.add('on');
-    const tables = Object.keys(tableGroups()).map(Number).sort((a, b) => a - b);
-    const many = tables.length > 1;
-    const chips = many ? tables.map(t => DISPLAY
-      ? `<span class="h4h-t ${h.done[t] ? 'ok' : ''}">Table ${t} ${h.done[t] ? '✓' : '…'}</span>`
-      : `<button type="button" class="h4h-t ${h.done[t] ? 'ok' : ''}" data-h4t="${t}">Table ${t} ${h.done[t] ? '✓' : '…'}</button>`).join('') : '';
-    el.innerHTML = `<div class="h4h-title">Main par main</div>
-      <div class="h4h-rule">−${h.min} min à chaque tour · tour n°${h.hands + 1}</div>
-      ${many ? `<div class="h4h-tables">${chips}</div>${DISPLAY ? '' : '<div class="h4h-help">Cochez chaque table quand sa main est finie</div>'}`
-        : DISPLAY ? '' : `<button type="button" class="h4h-next" data-h4="next">Main terminée · −${h.min} min</button>`}`;
-  } else if (h && h.itmAt && Date.now() - h.itmAt < 12000) {
-    el.classList.add('itm'); el.innerHTML = `<div class="h4h-title">${isFreeroll() ? T('Dans les lots !', 'In the prizes!', '¡En los premios!') : 'Dans l\'argent !'}</div>`;
-  } else if (!DISPLAY && isBubble() && Object.keys(tableGroups()).length > 1) {   // à une seule table, le main par main ne sert à rien
-    el.classList.add('offer');
-    el.innerHTML = `<button type="button" class="h4h-offer" data-h4="start">Bulle ! Passer en main par main</button>`;
-  } else el.innerHTML = '';
+    const tables = Object.keys(tableGroups()).map(Number).sort((a, b) => a - b), many = tables.length > 1, n = h.hands + 1;
+    html = `<span>${many ? T(`Tour ${n} : cochez les tables finies`, `Round ${n}: tick the tables that are done`, `Ronda ${n}: marque las mesas terminadas`) : T(`Main par main, tour ${n}`, `Hand for hand, round ${n}`, `Mano por mano, ronda ${n}`)}</span>`
+      + (many ? tables.map(t => `<button type="button" class="btn ${h.done[t] ? 'done' : ''}" aria-pressed="${!!h.done[t]}" data-h4t="${t}">${T('Table', 'Table', 'Mesa')} ${t}${h.done[t] ? ' ✓' : ''}</button>`).join('')
+        : btn('next', T(`Main terminée, −${h.min} min`, `Hand over, −${h.min} min`, `Mano terminada, −${h.min} min`)))
+      + btn('stop', T('Arrêter', 'Stop', 'Detener'), 'ghost');
+  } else if (isBubble() && Object.keys(tableGroups()).length > 1) {   // à une seule table, le main par main ne sert à rien
+    html = `<span>${T('C’est la bulle', 'On the bubble', 'Es la burbuja')}</span>${btn('start', T('Passer en main par main', 'Go hand for hand', 'Pasar a mano por mano'))}`;
+  }
+  el.innerHTML = html; el.hidden = !html;
 }
 
 /* =========================================================
@@ -3217,6 +3327,10 @@ function openTvWindow() {
 }
 function initDisplayMode() {
   document.body.classList.add('display');
+  const stage = $('#tvStage'), fit = () => { const k = Math.min(innerWidth / 1920, innerHeight / 1080); stage.style.transform = `translate(${(innerWidth - 1920 * k) / 2}px, ${(innerHeight - 1080 * k) / 2}px) scale(${k})`; };
+  $('#board').hidden = true; stage.hidden = false;
+  stage.insertBefore($('#clockPanel'), $('#tvLeft'));
+  fit(); window.addEventListener('resize', fit);
   showTab('tournoi');
   window.addEventListener('storage', e => {
     if (e.key === 'chipclock.theme') { applyTheme(e.newValue === 'emerald' ? 'emerald' : 'purple'); return; }
@@ -4717,7 +4831,7 @@ function showTab(name) {
   if (name === 'structure') { renderStructure(); renderFormatSummary(); renderAssist(); renderChipPlan(); }
   if (name === 'joueurs') renderPlayers();
   if (name === 'payouts') { renderPayoutTable(); renderBountyFields(); renderIcm(); }
-  if (name === 'tournoi') renderBoard();
+  if (name === 'tournoi') refitBoard();
   if (!DISPLAY) { try { localStorage.setItem('chipclock.tab', name); } catch (e) { } updateWakeLock(); }
 }
 
@@ -4792,11 +4906,10 @@ function bindEvents() {
     try { localStorage.setItem('chipclock.h4hMin', b.dataset.h4m); } catch (er) { }
     $('#h4hDlg').hidden = true; startH4h();
   });
-  // Écrans tactiles : un petit mot sous les boutons à pictogramme (l'infobulle au survol n'existe pas au doigt)
-  // (⏮ ⏭ sont universels : pas de libellé)
+  // Un mot sous chaque bouton à pictogramme
   [['btnSound', T('Sons', 'Sounds', 'Sonido')], ['btnVoice', T('Voix', 'Voice', 'Voz')], ['btnAnn', T('Annonces', 'Messages', 'Mensajes')],
-   ['btnH4h', T('Bulle', 'Bubble', 'Burbuja')], ['btnTv', T('TV', 'TV', 'TV')], ['btnFull', T('Écran', 'Screen', 'Pantalla')]]
-    .forEach(([id, label]) => { const b = document.getElementById(id); if (b) b.dataset.label = label; });
+   ['btnH4h', T('Main par main', 'Hand for hand', 'Mano por mano')], ['btnTv', T('Écran TV', 'TV screen', 'Pantalla TV')], ['btnFull', T('Plein écran', 'Full screen', 'Pantalla completa')]]
+    .forEach(([id, label]) => $('#' + id).insertAdjacentHTML('beforeend', `<span>${label}</span>`));
   // Plein écran : masqué là où le navigateur ne le permet pas (iPhone notamment)
   if (!document.fullscreenEnabled || !document.documentElement.requestFullscreen) $('#btnFull').hidden = true;
   $('#h4h').addEventListener('click', e => {
@@ -4804,6 +4917,7 @@ function bindEvents() {
     const b = e.target.closest('[data-h4]'); if (!b) return;
     if (b.dataset.h4 === 'start') askH4h();
     if (b.dataset.h4 === 'next') nextH4hRound();
+    if (b.dataset.h4 === 'stop') stopH4h();
     if (b.dataset.h4 === 'itm') endH4hInMoney();
     if (b.dataset.h4 === 'result') setEndHidden(false);
   });
@@ -4833,11 +4947,15 @@ function bindEvents() {
   $('#btnTv').addEventListener('click', openTvWindow);
   $('#btnUndo').addEventListener('click', undo);
   $('#btnRedo').addEventListener('click', redo);
-  $('#progress').addEventListener('click', e => {
-    if (DISPLAY) return;
+  // Clic sur l'anneau (souris seulement, voir styles.css) : on se place à cet endroit du niveau
+  $('#ring').addEventListener('click', e => {
+    const p = e.currentTarget, L = p.getTotalLength(), at = new DOMPoint(e.clientX, e.clientY).matrixTransform(p.getScreenCTM().inverse());
+    let best = 0, dist = Infinity;
+    for (let i = 0; i < 720; i++) { const q = p.getPointAtLength(L * i / 720), d = Math.hypot(q.x - at.x, q.y - at.y); if (d < dist) { dist = d; best = i / 720; } }
+    const it = cur(); if (!it) return;
     checkpoint('Déplacement dans le niveau', 'clock');
-    const r = e.currentTarget.getBoundingClientRect(), f = (e.clientX - r.left) / r.width;
-    S.clock.remaining = Math.max(1000, itemMs(cur()) * (1 - f)); save(); renderClock(); scheduleClockSounds();
+    const span = it.type === 'level' && S.clock.remaining <= 60000 ? 60000 : itemMs(it);   // dernière minute : l'anneau compte les secondes
+    S.clock.remaining = Math.max(1000, span * (1 - best)); save(); renderClock(); scheduleClockSounds();
   });
   document.addEventListener('keydown', e => {
     if (DISPLAY) { if (e.key === 'f' || e.key === 'F') toggleFullscreen(); return; }
@@ -4858,9 +4976,8 @@ function bindEvents() {
   document.addEventListener('visibilitychange', () => { updateWakeLock(); if (document.visibilityState === 'visible') scheduleClockSounds(); });
 
   // Élimination rapide depuis le classement
+  $('#rankTabs').addEventListener('click', e => { const tb = e.target.closest('[data-rtab]'); if (tb) { rankTab = tb.dataset.rtab; renderBoardRank(); } });
   $('#boardRank').addEventListener('click', e => {
-    const tb = e.target.closest('[data-rtab]');
-    if (tb) { rankTab = tb.dataset.rtab; renderBoardRank(); return; }
     const b = e.target.closest('[data-act="elim"]'); if (!b) return;
     const ent = S.entrants.find(x => x.id === b.dataset.id);
     if (!ent) return;
@@ -5041,11 +5158,11 @@ function bindEvents() {
     generateSeating();
   });
   $('#btnBalance').addEventListener('click', balanceTables);
-  $('#balanceBar').addEventListener('click', e => {
+  $$('#balanceBar, #boardAdvice').forEach(el => el.addEventListener('click', e => {
     const b = e.target.closest('[data-bb]'); if (!b) return;
     if (b.dataset.bb === 'later') { const a = balanceAdvice(); balanceSnooze = a ? a.sig : ''; renderBalanceBar(); }
     else openBalanceAction();
-  });
+  }));
 
   // ----- Payouts
   $('#placesInput').addEventListener('change', e => setPlaces(num(e.target.value, 1)));
@@ -5156,10 +5273,10 @@ function openAnn() {
 function initSettings() {
   $('#btnSettings').addEventListener('click', openSettings);
   $('#btnSettingsClose').addEventListener('click', closeSettings);
-  const saveAnn = () => { try { localStorage.setItem('chipclock.ann', JSON.stringify({ text: $('#annText').value.slice(0, 2000), every: +$('#annEvery').value || 12 })); } catch (e) { } annShown = null; renderTicker(); };
+  const saveAnn = () => { try { localStorage.setItem('chipclock.ann', JSON.stringify({ text: $('#annText').value.slice(0, 2000), every: +$('#annEvery').value || 12 })); } catch (e) { } renderTicker(); };
   $('#annText').addEventListener('input', saveAnn);
   $('#annEvery').addEventListener('change', saveAnn);
-  $('#ticker').addEventListener('click', () => { if (!DISPLAY) openAnn(); });
+  $('#ticker').addEventListener('click', openAnn);
   $('#settingsOv').addEventListener('click', e => { if (e.target.id === 'settingsOv') closeSettings(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#settingsOv').hidden) closeSettings(); });
   $('#voiceMode').addEventListener('change', e => { setVoice(e.target.value); if (voiceMode === 'on') speak('Annonce vocale activée'); });
@@ -5229,7 +5346,8 @@ function initFullscreen() {
   renderClock();
   updateWakeLock();
   setInterval(tick, 250);
-  setInterval(rankAutoScroll, 40);
+  if (!DISPLAY) setInterval(rankAutoScroll, 40);
+  if (document.fonts) document.fonts.ready.then(refitBoard);
   $('#boardRank').addEventListener('mouseenter', () => { rankScroll.hover = true; });
   $('#boardRank').addEventListener('mouseleave', () => { rankScroll.hover = false; rankScroll.pos = $('#boardRank').scrollTop; });
   // Appli installable et utilisable hors connexion (seulement en ligne : pas en ouvrant le fichier depuis l'ordinateur)
