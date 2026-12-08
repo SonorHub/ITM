@@ -3688,7 +3688,7 @@ function renderLobby() {
         ${m.status === 'live' ? `<span><b>${m.active}</b>en jeu</span>` : ''}
         ${m.freeroll ? '' : `<span><b>${money(m)}</b>prizepool</span>`}
       </div>
-      ${m.seasonId && seasonNames[m.seasonId] ? `<div class="t-season">Saison : ${esc(seasonNames[m.seasonId])}</div>` : ''}
+      ${m.seasonId && seasonNames[m.seasonId] ? `<div class="t-season">${/^saison\b/i.test(seasonNames[m.seasonId]) ? '' : 'Saison : '}${esc(seasonNames[m.seasonId])}</div>` : ''}
       <div class="t-actions">
         <button class="btn primary small-btn" data-lob="open">Ouvrir</button>
         <button class="btn small-btn" data-lob="dup" title="Nouveau tournoi avec la même structure et les mêmes réglages">Dupliquer</button>
@@ -4791,7 +4791,7 @@ function seasonWizard() {
     if (step === 1) return `<h3>${T('Quand jouez-vous ?', 'When do you play?', '¿Cuándo jugáis?')}</h3>
         ${w.when === 'later' && prevOf() ? `<p class="notice">${T(`Saison à venir : elle démarrera toute seule le jour de sa première manche, et « ${esc(prevOf().name)} » se terminera alors.`, `Upcoming season: it will start by itself on its first round, and “${esc(prevOf().name)}” will then end.`, `Temporada próxima: empezará sola el día de su primera jornada y «${esc(prevOf().name)}» terminará entonces.`)}</p>` : ''}
         <div class="form">
-          <label>${T('Jour des manches', 'Round day', 'Día de las jornadas')}<select data-w="weekday"><option value="">${T('— pas de jour fixe —', '— no fixed day —', '— sin día fijo —')}</option>${days}</select></label>
+          <label>${T('Jour des manches', 'Round day', 'Día de las jornadas')}<select data-w="weekday"><option value="">${T('Variable', 'Varies', 'Variable')}</option>${days}</select></label>
           <label>${T('Heure', 'Time', 'Hora')}<input type="time" data-w="time" value="${esc(w.time)}"></label>
           <label>${T('Première manche le', 'First round on', 'Primera jornada el')}<input type="date" data-w="start" min="2000-01-01" max="2100-12-31" value="${esc(w.start)}"></label>
           <label>${T('Nombre de manches prévues', 'Planned rounds', 'Jornadas previstas')}<input type="number" data-w="planned" min="0" max="100" value="${esc(String(w.planned))}" placeholder="${esc(T('ex. 16', 'e.g. 16', 'p. ej. 16'))}"></label>

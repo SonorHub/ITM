@@ -473,6 +473,7 @@ body.no-reentry .reentry-only, body:not(.rebuy-reentry) .rebuy-reentry-only { di
 @media (max-width: 640px) {
   .main-col, .side { padding: 14px 16px; }
   .form label { grid-template-columns: 1fr 110px; }
+  .form label:has(input[type="date"]) { grid-template-columns: 1fr 140px; }
 }
 
 /* ---------- Club : page Joueurs ---------- */
