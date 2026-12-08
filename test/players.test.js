@@ -29,4 +29,12 @@ assert.strictEqual(t.csvName('=1+1')[0], "'", 'pas de formule Excel');
 const utf16 = vm.runInNewContext(src.match(/const utf16 = .*/)[0] + ' utf16', { Uint16Array, String });
 const back = 'Nom\r\nAdèle 🂡';
 assert.strictEqual(t.decodeText(utf16(back).buffer), back, 'fichier exporté relu à l’identique');
+// Tri de la page Joueurs : qui n'a rien terminé reste en bas, dans les deux sens
+const sortClubRows = vm.runInNewContext(src.slice(src.indexOf('function sortClubRows'), src.indexOf('const clubProfileScope')) + 'sortClubRows', {});
+const row = (name, played, sumPlace, wins = 0) => ({ p: { name }, st: { played, sumPlace, wins } });
+const order = (key, dir) => sortClubRows([row('Zoé', 0, 0), row('Bob', 2, 10), row('Ana', 2, 4, 1)], key, dir).map(r => r.p.name).join();
+assert.strictEqual(order('avg', 1), 'Ana,Bob,Zoé');
+assert.strictEqual(order('avg', -1), 'Bob,Ana,Zoé');
+assert.strictEqual(order('played', -1), 'Ana,Bob,Zoé', 'à égalité, les victoires');
+assert.strictEqual(order('name', -1), 'Zoé,Bob,Ana');
 console.log('players : OK');

@@ -218,8 +218,6 @@ table.grid { width: 100%; border-collapse: collapse; }
 .t-card h4 { margin: 0; font-size: 19px; font-weight: 700; cursor: pointer; overflow-wrap: anywhere; }
 .t-card h4:hover { color: var(--accent-2); }
 .t-dates { color: var(--muted); font-size: 12px; }
-.t-stats { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px; color: var(--text-2); }
-.t-stats b { font-family: var(--num); font-weight: 600; font-size: 16px; color: var(--text); margin-right: 3px; }
 .t-actions { display: flex; gap: 6px; align-items: center; border-top: 1px solid var(--line); padding-top: 10px; }
 .t-actions .spacer { flex: 1; }
 .status { font-size: 12px; font-weight: 800; padding: 3px 9px; border-radius: 99px; white-space: nowrap; }
@@ -438,7 +436,6 @@ body.no-reentry .reentry-only, body:not(.rebuy-reentry) .rebuy-reentry-only { di
 .st-t { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; font-size: 13px; }
 .st-t.in { border-color: var(--accent); background: var(--accent-soft); }
 .st-t .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.t-season { font-size: 12px; color: var(--accent-2); }
 
 /* ---------- Toast ---------- */
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(20px); background: var(--panel-2); border: 1px solid var(--accent); color: var(--text); padding: 10px 18px; border-radius: 8px; opacity: 0; pointer-events: none; transition: .25s; z-index: 50; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
@@ -477,16 +474,87 @@ body.no-reentry .reentry-only, body:not(.rebuy-reentry) .rebuy-reentry-only { di
 }
 
 /* ---------- Club : page Joueurs ---------- */
-.club-players tbody tr { cursor: pointer; }
-.club-players tbody tr:hover td { background: var(--accent-soft); }
-.club-players td b { vertical-align: middle; }
-.club-players .pos { color: var(--good); font-weight: 700; }
-.club-players .neg { color: var(--bad); font-weight: 700; }
-.club-players [data-profile]:hover, tr[data-profile]:hover { text-decoration: none; color: inherit; }
-.cp-av { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; margin-right: 10px; vertical-align: middle;
-  font-weight: 700; font-size: 12px; color: var(--accent-2); background: var(--accent-soft); border: 1px solid var(--accent); }
-@media (max-width: 640px) {
-  .club-players th:nth-child(5), .club-players td:nth-child(5), .club-players th:nth-child(7), .club-players td:nth-child(7) { display: none; }
+.club-list { width: 100%; border-collapse: collapse; }
+.club-list th { text-align: left; font-size: 12px; font-weight: 600; color: var(--muted); padding: 8px 10px; white-space: nowrap; }
+.club-list td { height: 46px; padding: 6px 10px; border-top: 1px solid var(--line); }
+.club-list tr > :first-child { padding-left: 0; }
+.club-list tr > :last-child { padding-right: 0; width: 1%; }
+.club-list .right { text-align: right; }
+.club-list tbody tr { cursor: pointer; }
+.club-list th button, .club-list .nm { all: unset; cursor: pointer; }
+.club-list th button { padding: 6px 0; }
+.club-list th button:hover, .club-list th[aria-sort] { color: var(--text); }
+.club-list button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.club-list th[aria-sort="descending"] button::after { content: " ↓"; }
+.club-list th[aria-sort="ascending"] button::after { content: " ↑"; }
+.club-list .nm { font-weight: 700; overflow-wrap: anywhere; }
+.club-list [data-profile]:hover, tr[data-profile]:hover { text-decoration: none; color: inherit; }
+@media (hover: hover) {
+  .club-list tbody tr:hover td { background: var(--panel); }
+  .club-list tbody tr:hover .nm { text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 4px; }
+}
+.club-list td.n { white-space: nowrap; font-family: var(--num); font-size: 13.5px; }
+.club-list td.z { color: color-mix(in srgb, var(--muted) 65%, transparent); }
+.club-list td.pos { color: var(--accent-2); }
+.club-list .der { white-space: nowrap; font-family: var(--num); font-size: 13px; color: var(--muted); }
+.club-list .der i { font-style: normal; display: inline-block; width: 27px; text-align: right; }
+.club-list .der i.p { color: var(--text); font-weight: 600; }
+.club-list .der i.v { color: var(--accent-2); font-weight: 700; }
+.club-list .tel { display: none; }
+.row-dots { background: none; border: 1px solid transparent; border-radius: 6px; width: 34px; height: 34px; padding: 0; cursor: pointer; font: 800 14px var(--ui); color: var(--muted); }
+.row-dots:hover { color: var(--text); background: var(--panel-2); border-color: var(--line-2); }
+.row-menu { position: fixed; inset: auto; margin: 0; padding: 6px; width: max-content; max-width: calc(100vw - 16px); min-width: 210px; background: var(--panel); color: var(--text); border: 1px solid var(--line-2); border-radius: 8px; box-shadow: 0 12px 32px rgba(0, 0, 0, .55); }
+.row-menu button { display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 5px; padding: 9px 12px; font: inherit; color: inherit; cursor: pointer; }
+.row-menu button:hover, .row-menu button:focus-visible { background: var(--panel-2); }
+.row-menu button.danger { color: var(--bad); }
+#clubPlayers .lobby-empty, #lobbyList .lobby-empty.plain { text-align: left; padding: 40px 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; }
+@media (max-width: 900px) { .club-list .moy { display: none; } }
+@media (max-width: 760px) {
+  .club-list .pc { display: none; }
+  .club-list small.tel { display: block; }
+  .club-list small.tel i { width: auto; margin-right: 9px; }
+  .club-list th, .club-list td { padding-inline: 6px; }
+  .club-list td { height: 54px; }
+  .row-dots { width: 40px; height: 44px; }
+  .row-menu button { padding: 12px; }
+}
+/* Listes du club : texte secondaire sous le nom, titres de section */
+.club-list td > small { display: block; color: var(--muted); font-size: 12px; }
+.club-list .go-cell { width: 1%; }
+.club-sub { margin: 56px 0 8px; font-size: 17px; font-weight: 700; }
+#lobbyList > .club-sub:first-child { margin-top: 0; }
+/* Tournois : le tournoi en cours, posé sur le noir sans cadre */
+.une { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 20px 40px; }
+.une h3 { margin: 0; font-size: 44px; line-height: 1.1; font-weight: 700; letter-spacing: -.025em; overflow-wrap: anywhere; }
+.une h3 button { all: unset; cursor: pointer; }
+.une h3 button:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.une p { margin: 8px 0 0; color: var(--muted); font-size: 15px; }
+.une .go { display: flex; align-items: center; gap: 20px; }
+.une .btn.primary { padding: 12px 22px; font-size: 15px; }
+.une-chif { display: flex; flex-wrap: wrap; gap: 14px 56px; margin: 28px 0 0; padding: 18px 0 0; border-top: 2px solid var(--accent); }
+.une-chif div { display: flex; flex-direction: column-reverse; }
+.une-chif dt { color: var(--muted); font-size: 13px; }
+.une-chif dd { margin: 0; font: 600 26px/1.3 var(--num); letter-spacing: -.02em; }
+.une-chif dd small { font-size: 16px; font-weight: 400; color: var(--muted); }
+/* Journal des tournois terminés, par mois */
+* + .journal { margin-top: 48px; }
+.club-list.journal .mois { cursor: default; }
+.club-list.journal .mois th { padding: 34px 0 10px; font-size: 17px; font-weight: 700; color: var(--text); }
+.club-list.journal tbody:first-of-type .mois th { padding-top: 18px; }
+.club-list .jour { width: 96px; white-space: nowrap; color: var(--muted); }
+.jour b { display: inline-block; width: 24px; margin-right: 9px; text-align: right; font: 600 17px var(--num); color: var(--text); }
+#lobbySearch { width: 290px; }
+@media (max-width: 760px) {
+  #tab-lobby .lobby-actions, #lobbySearch { width: 100%; }
+  #lobbySearch { min-height: 44px; }
+  .une { align-items: stretch; }
+  .une h3 { font-size: 34px; }
+  .une .go { width: 100%; gap: 12px; }
+  .une .go .btn { flex: 1; min-height: 48px; }
+  .une-chif { gap: 14px 36px; }
+  .une-chif dd { font-size: 22px; }
+  .club-list .jour { width: 54px; }
+  .jour b { display: block; width: auto; margin: 0; text-align: left; }
 }
 @media (min-width: 761px) { #btnNew .lbl { display: inline !important; } }
 @media (max-width: 640px) { .back-club { padding: 6px 10px; } }
@@ -534,8 +602,6 @@ body.no-reentry .reentry-only, body:not(.rebuy-reentry) .rebuy-reentry-only { di
 
 /* ---------- Tournois : en cours (blocs) / terminés (tableau) ---------- */
 #lobbyList { display: block; }
-#lobbyList .lobby-sub { margin-top: 18px; display: flex; align-items: center; gap: 8px; }
-#lobbyList .lobby-sub:first-child { margin-top: 0; }
 .lobby-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
 .lobby-empty.small { padding: 22px 16px; }
 .done-table tbody tr { cursor: pointer; }
@@ -584,7 +650,6 @@ body.freeroll .money-f { display: none !important; }
 
 /* Club sans argent : l'interrupteur Freeroll n'a plus lieu d'être (tout est freeroll), plus de prizepool nulle part */
 body.free-club .freeroll-row { display: none !important; }
-body.free-club .done-table .c-pool { display: none; }
 
 /* Saisons : total sans la règle des meilleurs résultats */
 .standings .pts-all{margin-left:4px;font-size:.75em;font-weight:400;color:var(--muted,#999)}
@@ -1099,9 +1164,15 @@ body.in-club .balance-bar, body.on-board .balance-bar { display: none !important
 .clash-side ul { margin: 0; padding-left: 18px; flex: 1; }
 @media (max-width: 560px) { .clash-cols { grid-template-columns: 1fr; } }
 
-/* Onglet Joueurs : ajout, import, aide sur les groupes */
+/* Onglet Joueurs : ajout, import */
 .cp-add { display: flex; gap: 8px; margin: 0; }
-.cp-add input { width: 190px; }
+.cp-add input { width: 290px; }
+@media (max-width: 760px) {
+  #tab-club-players .lobby-actions { width: 100%; flex-wrap: nowrap; }
+  .cp-add { flex: 1; min-width: 0; }
+  .cp-add input { flex: 1; width: auto; min-width: 0; }
+  .cp-add input, .cp-add .btn, #cpMore { min-height: 44px; }
+}
 .import-box textarea { width: 100%; box-sizing: border-box; margin-bottom: 8px; }
 .imp-file { display: inline-block; cursor: pointer; }
 .imp-file:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }

@@ -3550,7 +3550,7 @@ function planImport(names, known = DB) {
 function addPlayers(names) {
   names.forEach(name => DB.push({ id: uid(), name }));
   DB.sort((a, b) => a.name.localeCompare(b.name, 'fr')); saveDB();
-  clubPlayerGroup = 'all'; $('#clubPlayerSearch').value = '';   // sinon le nouveau venu resterait caché par un filtre
+  clubPlayerGroup = 'all'; $('#cpName').value = '';   // sinon le nouveau venu resterait caché par un filtre
   renderClubPlayers(); renderPlayers();
 }
 /* Excel enregistre souvent les CSV dans l'ancien codage Windows : sans ceci les accents sont illisibles */
@@ -3603,22 +3603,25 @@ function openImport() {
 }
 function initClubPlayerTools() {
   const form = $('#cpAdd'); if (!form) return;
-  const label = T('Nom ou pseudo', 'Name or nickname', 'Nombre o apodo');
-  form.innerHTML = `<input type="text" id="cpName" maxlength="${NAME_MAX}" autocomplete="off" placeholder="${label}" aria-label="${label}"><button class="btn primary">${T('Ajouter', 'Add', 'Añadir')}</button>`;
+  const label = T('Chercher ou ajouter', 'Search or add', 'Buscar o añadir');
+  form.innerHTML = `<input type="text" id="cpName" maxlength="${NAME_MAX}" autocomplete="off" placeholder="${label}" aria-label="${label}"><button class="btn ghost" id="cpAddBtn">${T('Ajouter', 'Add', 'Añadir')}</button>`;
+  $('#cpName').addEventListener('input', renderClubPlayers);
   form.addEventListener('submit', e => {
     e.preventDefault();
-    const inp = $('#cpName'), name = cleanName(inp.value); if (!name) return;
+    const inp = $('#cpName'), name = cleanName(inp.value); if (!name) return inp.focus();
     if (!planImport([name]).add.length) { inp.select(); return toast(T(`${name} est déjà dans la liste`, `${name} is already in the list`, `${name} ya está en la lista`)); }
     inp.value = ''; addPlayers([name]); inp.focus();
     toast(T(`${name} ajouté`, `${name} added`, `${name} añadido`));
   });
-  $('#cpImport').textContent = T('Importer', 'Import', 'Importar');
-  $('#cpImport').addEventListener('click', openImport);
-  $('#cpExport').textContent = T('Exporter', 'Export', 'Exportar');
-  $('#cpExport').addEventListener('click', exportPlayers);
-  $('#cpGroupNew').innerHTML = newGroupBtn();
-  $('#cpGroupHelp').innerHTML = `${esc(groupHelp()).replace(/\n/g, '<br>')}<br>${T('Une seule bande de joueurs ? Vous n’en avez pas besoin. Pour renommer ou supprimer un groupe : onglet Saisons.', 'Only one set of players? You do not need groups. To rename or delete a group: Seasons tab.', '¿Un solo grupo de amigos? No los necesita. Para renombrar o eliminar un grupo: pestaña Saisons.')}`;
-  addTip($('#cpGroupNew'), $('#cpGroupHelp'), T('À quoi servent les groupes ?', 'What are groups for?', '¿Para qué sirven los grupos?'));
+}
+/* Menu « ⋯ » des listes du club : posé dans la page affichée, pour que ses clics arrivent à elle */
+function openRowMenu(button, items) {
+  const m = $('#rowMenu'), r = button.getBoundingClientRect();
+  button.closest('.tab').append(m);
+  m.innerHTML = items.map(([attrs, label], i) => `<button type="button" ${attrs} ${i ? '' : 'autofocus'}>${label}</button>`).join('');
+  m.showPopover();
+  m.style.left = Math.max(8, r.right - m.offsetWidth) + 'px';
+  m.style.top = (r.bottom + m.offsetHeight + 8 > innerHeight ? r.top - m.offsetHeight - 4 : r.bottom + 4) + 'px';
 }
 
 /* Club : liste des joueurs enregistrés avec leur bilan */
@@ -3627,97 +3630,106 @@ const groupHelp = () => T('Un groupe est un cercle de joueurs qui a son propre c
   'A group is a circle of players with its own ranking, for example “Family” and “Colleagues”.\nYou choose the group of a season or a tournament (Structure tab): the players who take part then appear in that group.',
   'Un grupo es un círculo de jugadores con su propia clasificación, por ejemplo «Familia» y «Compañeros».\nElija el grupo de una temporada o de un torneo (pestaña Structure): los jugadores que participan aparecen entonces en ese grupo.');
 const newGroupBtn = () => `<button type="button" class="btn ghost" data-grp="new" title="${esc(T('Séparer vos joueurs en plusieurs groupes, chacun avec ses saisons et son classement', 'Split your players into several groups, each with its own seasons and ranking', 'Separa a tus jugadores en varios grupos, cada uno con sus temporadas y su clasificación'))}">＋ ${T('Groupe', 'Group', 'Grupo')}</button>`;
+let cpSort = { key: 'played', dir: -1 };
+/* Sans tournoi terminé, pas de moyenne, de taux ni de bilan : ces joueurs restent en bas dans les deux sens */
+function sortClubRows(rows, key, dir) {
+  const ratio = { avg: st => st.sumPlace / st.played, pay: st => st.itm / st.played, net: st => st.won - st.spent }[key];
+  const val = ({ st }) => (!ratio ? st[key] : st.played ? ratio(st) : null);
+  const byName = (a, b) => a.p.name.localeCompare(b.p.name, 'fr');
+  return rows.sort((a, b) => {
+    if (key === 'name') return byName(a, b) * dir;
+    const x = val(a), y = val(b);
+    return (x === null) - (y === null) || (x - y) * dir || b.st.wins - a.st.wins || byName(a, b);
+  });
+}
+const clubProfileScope = () => (clubPlayerGroup === 'all' ? '' : 'g:' + clubPlayerGroup);
 function renderClubPlayers() {
-  const el = $('#clubPlayers'); if (!el) return;
-  const q = $('#clubPlayerSearch').value.trim().toLowerCase();
-  const list = allTournaments();
+  const el = $('#clubPlayers'), inp = $('#cpName'); if (!el || !inp) return;
+  const raw = cleanName(inp.value), q = raw.toLowerCase(), isNew = !!raw && !DB.some(p => p.name.toLowerCase() === q);
+  $('#cpAddBtn').className = 'btn ' + (isNew ? 'primary' : 'ghost');   // doré seulement s'il y a quelqu'un à ajouter
+  $('#cpCount').textContent = DB.length ? T(`${DB.length} joueur${DB.length > 1 ? 's' : ''} dans la liste. Cliquez sur un nom pour ouvrir sa fiche.`, `${DB.length} player${DB.length > 1 ? 's' : ''} in the list. Click a name to see their results.`, `Jugadores en la lista: ${DB.length}. Haga clic en un nombre para ver su ficha.`)
+    : T('Aucun joueur dans la liste.', 'No players in the list.', 'Ningún jugador en la lista.');
+  const list = allTournaments(), money = !freeClub();
   if (!hasGroups() || (clubPlayerGroup !== 'all' && !allGroupIds().includes(clubPlayerGroup))) clubPlayerGroup = 'all';
   const fg = clubPlayerGroup, chips = $('#cpGroups');
   chips.hidden = !hasGroups();
   chips.innerHTML = [['all', T('Tous', 'All', 'Todos')], ...allGroupIds().map(g => [g, groupName(g)])]
     .map(([g, l]) => `<button type="button" class="gchip ${g === fg ? 'on' : ''}" data-cpg="${g}">${esc(l)}</button>`).join('');
-  const rows = DB.filter(p => !q || p.name.toLowerCase().includes(q)).map(p => ({ p, st: playerStats(p.id, fg === 'all' ? '' : 'g:' + fg, list) }))
-    .filter(r => fg === 'all' || r.st.played || r.st.live)
-    .sort((a, b) => b.st.played - a.st.played || b.st.wins - a.st.wins || a.p.name.localeCompare(b.p.name, 'fr'));
+  if (!money && (cpSort.key === 'pay' || cpSort.key === 'net')) cpSort = { key: 'played', dir: -1 };
+  const rows = sortClubRows(DB.filter(p => !q || p.name.toLowerCase().includes(q)).map(p => ({ p, st: playerStats(p.id, clubProfileScope(), list) }))
+    .filter(r => fg === 'all' || r.st.played || r.st.live), cpSort.key, cpSort.dir);
   if (!rows.length) {
-    el.innerHTML = `<div class="lobby-empty">${fg !== 'all' && !q ? T('Aucun joueur n’a encore joué dans ce groupe.<br>Un joueur apparaît ici dès qu’il participe à un tournoi de ce groupe. Les autres sont sous « Tous ».', 'No player has played in this group yet.<br>A player appears here after joining a tournament of this group. The others are under “All”.', 'Ningún jugador ha jugado aún en este grupo.<br>Un jugador aparece aquí cuando participa en un torneo del grupo. Los demás están en «Todos».') : DB.length ? 'Aucun joueur ne correspond à la recherche.' : T('Aucun joueur enregistré pour l’instant.<br>Ajoutez un nom ci-dessus, importez une liste, ou inscrivez des joueurs dans un tournoi.', 'No players yet.<br>Add a name above, import a list, or register players in a tournament.', 'Aún no hay jugadores.<br>Añada un nombre arriba, importe una lista o inscriba jugadores en un torneo.')}</div>`;
+    el.innerHTML = `<div class="lobby-empty">${isNew ? T(`Personne ne s’appelle « ${esc(raw)} ». Appuyez sur Ajouter pour l’inscrire dans la liste.`, `Nobody is called “${esc(raw)}”. Press Add to put them in the list.`, `Nadie se llama «${esc(raw)}». Pulse Añadir para ponerlo en la lista.`)
+      : fg !== 'all' && !q ? T('Aucun joueur n’a encore joué dans ce groupe.<br>Un joueur apparaît ici dès qu’il participe à un tournoi de ce groupe. Les autres sont sous « Tous ».', 'No player has played in this group yet.<br>A player appears here after joining a tournament of this group. The others are under “All”.', 'Ningún jugador ha jugado aún en este grupo.<br>Un jugador aparece aquí cuando participa en un torneo del grupo. Los demás están en «Todos».')
+        : DB.length ? 'Aucun joueur ne correspond à la recherche.' : T('Aucun joueur enregistré pour l’instant.<br>Tapez un nom ci-dessus, importez une liste (bouton ⋯), ou inscrivez des joueurs dans un tournoi.', 'No players yet.<br>Type a name above, import a list (⋯ button), or register players in a tournament.', 'Aún no hay jugadores.<br>Escriba un nombre arriba, importe una lista (botón ⋯) o inscriba jugadores en un torneo.')}</div>`;
     return;
   }
-  el.innerHTML = `<div class="table-wrap"><table class="grid club-players"><thead><tr>
-      <th>Joueur</th><th class="right">Tournois</th><th class="right">Victoires</th><th class="right">${freeClub() ? T('Récompensé', 'Prize', 'Premiado') : 'Payé'}</th><th class="right">Place moy.</th>${freeClub() ? '' : '<th class="right">Bilan</th>'}<th class="right">KO</th><th class="right"></th></tr></thead><tbody>
+  const cols = [['name', 'Joueur', ''], ['played', 'Tournois', 'right'], ['wins', 'Victoires', 'right'], ['podiums', 'Podiums', 'right pc'],
+    ...(money ? [['pay', 'Payé', 'right pc'], ['net', 'Bilan', 'right']] : []), ['avg', 'Place moyenne', 'right pc moy'], ['kos', 'KO', money ? 'right pc' : 'right']];
+  const cell = (v, cls = '') => `<td class="n right ${v ? '' : 'z'} ${cls}">${v || '–'}</td>`;
+  el.innerHTML = `<table class="club-list"><thead><tr>${cols.map(([k, l, c]) => `<th class="${c}" ${cpSort.key === k ? `aria-sort="${cpSort.dir < 0 ? 'descending' : 'ascending'}"` : ''}><button type="button" data-cpsort="${k}">${l}</button></th>`).join('')}
+      <th class="right pc" title="La plus récente est à droite">5 dernières places</th><th></th></tr></thead><tbody>
     ${rows.map(({ p, st }) => {
       const net = st.won - st.spent;
-      return `<tr data-profile="${p.id}" title="Voir la fiche de ${esc(p.name)}">
-        <td><span class="cp-av">${esc(initials(p.name))}</span><b>${esc(p.name)}</b>${st.live ? ' <small class="muted">· en jeu</small>' : ''}</td>
-        <td class="right">${st.played}</td><td class="right">${st.wins || '—'}</td>
-        <td class="right">${st.played ? Math.round((st.itm / st.played) * 100) + ' %' : '—'}</td>
-        <td class="right">${st.played ? (st.sumPlace / st.played).toFixed(1).replace('.', ',') : '—'}</td>
-        ${freeClub() ? '' : `<td class="right ${net > 0 ? 'pos' : net < 0 ? 'neg' : ''}">${st.played ? (net > 0 ? '+' : net < 0 ? '−' : '') + fmtMoney(Math.abs(net)) : '—'}</td>`}
-        <td class="right">${st.kos || '—'}</td>
-        <td class="acts"><button class="ibtn" data-cp="ren" data-id="${p.id}" title="Renommer (ou fusionner avec un doublon)">✎</button><button class="ibtn danger" data-cp="del" data-id="${p.id}" title="Retirer de la liste">✕</button></td></tr>`;
-    }).join('')}</tbody></table></div>`;
+      const last = st.history.slice(0, 5).reverse().map(x => `<i class="${x.place === 1 ? 'v' : x.place <= 3 ? 'p' : ''}">${x.place}</i>`).join('');
+      return `<tr data-profile="${p.id}">
+        <td><button type="button" class="nm" data-cp="open" data-id="${p.id}">${esc(p.name)}</button>${st.live ? ' <span class="muted">· en jeu</span>' : ''}${last ? `<small class="der tel" aria-label="Dernières places">${last}</small>` : ''}</td>
+        ${cell(st.played)}${cell(st.wins)}${cell(st.podiums, 'pc')}
+        ${money ? `${cell(st.played ? Math.round((st.itm / st.played) * 100) + ' %' : '', 'pc')}<td class="n right ${net > 0 ? 'pos' : 'z'}">${st.played ? (net > 0 ? '+' : net < 0 ? '−' : '') + fmtMoney(Math.abs(net)) : '–'}</td>` : ''}
+        ${cell(st.played ? (st.sumPlace / st.played).toFixed(1).replace('.', ',') : '', 'pc moy')}${cell(st.kos, money ? 'pc' : '')}
+        <td class="der right pc">${last}</td>
+        <td class="right"><button type="button" class="row-dots" data-cp="menu" data-id="${p.id}" aria-label="Actions sur ${esc(p.name)}">⋯</button></td></tr>`;
+    }).join('')}</tbody></table>`;
 }
 
 const emptyState = (lines, button) => `<div class="lobby-empty">${lines.map(l => `<p>${l}</p>`).join('')}${button}</div>`;
+const capFirst = s => s.charAt(0).toUpperCase() + s.slice(1);
 function renderLobby() {
   const q = $('#lobbySearch').value.trim().toLowerCase();
   const all = readIndex().sort((a, b) => b.updatedAt - a.updatedAt);
-  const list = all.filter(m => !q || m.name.toLowerCase().includes(q));
+  const seasonNames = Object.fromEntries(readSeasons().map(s => [s.id, s.name]));
+  const seasonOf = m => seasonNames[m.seasonId] || '';
+  const list = all.filter(m => !q || [m.name, seasonOf(m), m.winner || ''].join(' ').toLowerCase().includes(q));
   $('#lobbySearch').hidden = !all.length;
   if (!list.length) {
-    $('#lobbyList').innerHTML = all.length ? '<div class="lobby-empty">Aucun tournoi ne correspond à la recherche.</div>'
+    $('#lobbyList').innerHTML = all.length ? '<div class="lobby-empty plain">Aucun tournoi ne correspond à la recherche.</div>'
       : emptyState([T('Aucun tournoi pour l’instant.', 'No tournament yet.', 'Ningún torneo por ahora.'),
         T('Un tournoi réunit l’horloge, les blindes, les joueurs, les tables et les gains.', 'A tournament brings together the clock, blinds, players, tables and prizes.', 'Un torneo reúne el reloj, las ciegas, los jugadores, las mesas y los premios.'),
         T('Il s’enregistre tout seul : vous le retrouverez ici, en cours puis terminé.', 'It saves itself: you will find it here, in progress and then finished.', 'Se guarda solo: lo encontrará aquí, en curso y después terminado.')],
         `<button type="button" class="btn primary" data-lnew>＋ ${T('Créer mon premier tournoi', 'Create my first tournament', 'Crear mi primer torneo')}</button>`);
     return;
   }
-  const seasonNames = Object.fromEntries(readSeasons().map(s => [s.id, s.name]));
-  const money = m => (m.freeroll ? T('Freeroll', 'Freeroll', 'Freeroll') : fmtMoney(Math.round((m.pool || 0) * 100)));
-  const open = list.filter(m => m.status !== 'done');
-  const done = list.filter(m => m.status === 'done').sort((a, b) => b.createdAt - a.createdAt);
-  // En cours et à venir : un bloc par tournoi
-  const cards = open.map(m => {
-    const status = m.status === 'live' ? `<span class="status live">En cours · ${m.onBreak ? 'pause' : 'niv. ' + m.level}${m.running ? ' ⏵' : ''}</span>`
-      : `<span class="status new">Pas commencé</span>`;
-    return `<div class="t-card ${m.id === S.id ? 'current' : ''}" data-id="${m.id}">
-      <div class="t-top"><h4 data-lob="open" title="Ouvrir">${esc(m.name)}</h4>${status}</div>
-      <div class="t-dates">Créé le ${new Date(m.createdAt).toLocaleDateString('fr-FR')} · modifié ${fmtAgo(m.updatedAt)}${m.id === S.id ? ' · <b style="color:var(--accent-2)">ouvert</b>' : ''}</div>
-      <div class="t-stats">
-        <span><b>${m.entries}</b>joueur${m.entries > 1 ? 's' : ''}</span>
-        ${m.status === 'live' ? `<span><b>${m.active}</b>en jeu</span>` : ''}
-        ${m.freeroll ? '' : `<span><b>${money(m)}</b>prizepool</span>`}
-      </div>
-      ${m.seasonId && seasonNames[m.seasonId] ? `<div class="t-season">${/^saison\b/i.test(seasonNames[m.seasonId]) ? '' : 'Saison : '}${esc(seasonNames[m.seasonId])}</div>` : ''}
-      <div class="t-actions">
-        <button class="btn primary small-btn" data-lob="open">Ouvrir</button>
-        <button class="btn small-btn" data-lob="dup" title="Nouveau tournoi avec la même structure et les mêmes réglages">Dupliquer</button>
-        <button class="btn small-btn" data-lob="export" title="Télécharger ce tournoi (.json)">Exporter</button>
-        <div class="spacer"></div>
-        <button class="ibtn danger" data-lob="del" title="Supprimer">✕</button>
-      </div>
-    </div>`;
-  }).join('');
-  // Terminés : un tableau compact, une ligne par tournoi (un clic sur la ligne l'ouvre)
-  const rows = done.map(m => `<tr data-id="${m.id}" class="${m.id === S.id ? 'current' : ''}" title="Ouvrir ce tournoi">
-      <td class="dt">${new Date(m.createdAt).toLocaleDateString('fr-FR')}</td>
-      <td><b>${esc(m.name)}</b>${m.id === S.id ? ' <small class="muted">· ouvert</small>' : ''}</td>
-      <td class="right c-players">${m.entries}</td>
-      <td class="right c-pool">${money(m)}</td>
-      <td class="c-win">${m.winner ? `${esc(m.winner)}` : '—'}</td>
-      <td class="c-season muted">${m.seasonId && seasonNames[m.seasonId] ? esc(seasonNames[m.seasonId]) : '—'}</td>
-      <td class="acts">
-        <button class="ibtn" data-lob="dup" title="Dupliquer : nouveau tournoi avec la même structure">⧉</button>
-        <button class="ibtn" data-lob="export" title="Exporter (.json)">⤓</button>
-        <button class="ibtn danger" data-lob="del" title="Supprimer">✕</button>
-      </td></tr>`).join('');
-  $('#lobbyList').innerHTML = `
-    <h3 class="lobby-sub">En cours et à venir <span class="pill">${open.length}</span></h3>
-    ${open.length ? `<div class="lobby-grid">${cards}</div>` : `<div class="lobby-empty small">Aucun tournoi en cours. Cliquez sur « ＋ Nouveau tournoi » pour en lancer un.</div>`}
-    ${done.length ? `<h3 class="lobby-sub">Terminés <span class="pill">${done.length}</span></h3>
-      <div class="table-wrap"><table class="grid done-table"><thead><tr>
-        <th>Date</th><th>Tournoi</th><th class="right c-players">Joueurs</th><th class="right c-pool">Prizepool</th><th class="c-win">Vainqueur</th><th class="c-season">Saison</th><th class="right">Actions</th>
-      </tr></thead><tbody>${rows}</tbody></table></div>` : ''}`;
+  const money = !freeClub();
+  const prize = m => (m.freeroll ? 'Freeroll' : fmtMoney(Math.round((m.pool || 0) * 100)));
+  const dots = m => `<button type="button" class="row-dots" data-lob="menu" aria-label="Actions sur ${esc(m.name)}">⋯</button>`;
+  const live = list.filter(m => m.status === 'live').sort((a, b) => (b.id === S.id) - (a.id === S.id));   // le tournoi ouvert passe devant
+  const ready = list.filter(m => m.status === 'new');
+  const done = list.filter(m => m.status === 'done').sort((a, b) => playedDay(b).localeCompare(playedDay(a)) || b.createdAt - a.createdAt);
+  // Le tournoi en cours, en grand
+  const hero = m => {
+    const t = m.id === S.id ? S : readTournament(m.id); if (!t) return '';
+    const now = metaOf(t), it = t.structure[t.clock.index];
+    const stat = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
+    return `<div data-id="${m.id}"><div class="une"><div><h3><button type="button" data-lob="open">${esc(undatedName(m))}</button></h3>
+        <p>${esc(capFirst([seasonOf(m), fmtDay(playedDay(m))].filter(Boolean).join(', ')))}. Tournoi en cours.</p></div>
+        <div class="go"><button type="button" class="btn primary" data-lob="open">Reprendre le tournoi</button>${dots(m)}</div></div>
+      <dl class="une-chif">${now.entries ? stat('joueurs en jeu', `${now.active} <small>sur ${now.entries}</small>`) : ''}${!it ? '' : it.type === 'pause' ? stat('en ce moment', 'Pause') : stat('niveau ' + now.level, `${fmtChips(it.sb)} / ${fmtChips(it.bb)}`)}${money && !now.freeroll ? stat('prizepool', prize(now)) : ''}</dl></div>`;
+  };
+  const section = (title, items, sub, gold) => (items.length ? `<h3 class="club-sub">${title}</h3><table class="club-list"><tbody>${items.map((m, i) => `<tr data-id="${m.id}">
+      <td><button type="button" class="nm" data-lob="open">${esc(m.name)}</button><small>${esc(capFirst([seasonOf(m), ...sub(m)].filter(Boolean).join(', ')))}</small></td>
+      <td class="right go-cell"><button type="button" class="btn ${gold && !i ? 'primary' : ''}" data-lob="open">Ouvrir</button></td><td class="right">${dots(m)}</td></tr>`).join('')}</tbody></table>` : '');
+  // Terminés : un journal par mois, daté du jour joué
+  const journal = !done.length ? '' : `<table class="club-list journal"><thead class="pc"><tr><th>Joué le</th><th>Tournoi</th><th>Saison</th><th>Vainqueur</th><th class="right">Joueurs</th>${money ? '<th class="right">Prizepool</th>' : ''}<th></th></tr></thead>${
+    [...new Set(done.map(m => playedDay(m).slice(0, 7)))].map(month => `<tbody><tr class="mois"><th colspan="${money ? 7 : 6}" scope="rowgroup">${capFirst(dayDate(month + '-01').toLocaleDateString(LOCALE, { month: 'long', year: 'numeric' }))}</th></tr>${
+      done.filter(m => playedDay(m).startsWith(month)).map(m => `<tr data-id="${m.id}">
+        <td class="jour"><b>${dayDate(playedDay(m)).getDate()}</b>${dayDate(playedDay(m)).toLocaleDateString(LOCALE, { weekday: 'short' })}</td>
+        <td><button type="button" class="nm" data-lob="open">${esc(undatedName(m))}</button><small class="tel">${esc([seasonOf(m), 'vainqueur : ' + m.winner].filter(Boolean).join(', '))}</small></td>
+        <td class="muted pc">${esc(seasonOf(m)) || '–'}</td><td class="pc">${esc(m.winner)}</td><td class="n right pc">${m.entries}</td>${money ? `<td class="n right pc">${prize(m)}</td>` : ''}
+        <td class="right">${dots(m)}</td></tr>`).join('')}</tbody>`).join('')}</table>`;
+  $('#lobbyList').innerHTML = (live.length ? hero(live[0]) : '')
+    + section('Aussi en cours', live.slice(1), m => [m.onBreak ? 'pause' : 'niveau ' + m.level, `${m.active} en jeu`])
+    + section('Prêts à jouer', ready, m => ['pas commencé', m.entries ? `${m.entries} inscrit${m.entries > 1 ? 's' : ''}` : 'aucun inscrit'], !live.length)
+    + journal;
 }
 
 /* =========================================================
@@ -5186,10 +5198,10 @@ function playerStats(key, seasonId = '', all = null) {
       if (k.by === e.id) { res.kos++; const n = nameOf(k.victim); if (n) res.victims[n] = (res.victims[n] || 0) + 1; }
       if (k.victim === e.id && k.type === 'elim') { res.busted++; const n = nameOf(k.by); if (n) res.killers[n] = (res.killers[n] || 0) + 1; }
     });
-    res.history.push({ id: t.id, name: t.name, date: t.createdAt, place, N, rebuys: e.rebuys, addons: e.addons, spent, prize, itm: prize > 0 || place <= prizePlaces(t),
+    res.history.push({ id: t.id, name: t.name, date: t.createdAt, day: playedDay(t), place, N, rebuys: e.rebuys, addons: e.addons, spent, prize, itm: prize > 0 || place <= prizePlaces(t),
       lot: isFreeroll(t) && place <= p.places ? lotOf(t, place) : '' });
   });
-  res.history.sort((a, b) => b.date - a.date);
+  res.history.sort((a, b) => b.day.localeCompare(a.day) || b.date - a.date);
   // Série en cours (à partir du tournoi le plus récent)
   const h = res.history;
   let streak = 0; const itmNow = h.length && h[0].itm;
@@ -5266,7 +5278,7 @@ function renderPlayerProfile() {
     <div class="pf-formrow"><span class="muted">5 derniers :</span> ${form}
       ${st.streak && st.streak.n >= 2 ? `<span class="pf-streak">${st.streak.n} tournois de suite ${freeClub() ? (st.streak.itm ? T('dans les lots', 'in the prizes', 'en los premios') : T('hors des lots', 'out of the prizes', 'fuera de los premios')) : (st.streak.itm ? 'dans l\'argent' : 'hors de l\'argent')}</span>` : ''}</div>
     <div class="table-wrap pf-hist"><table class="grid"><thead><tr><th>Date</th><th>Tournoi</th><th class="right">Place</th><th class="right">Recaves</th>${freeClub() ? `<th>${T('Lot', 'Prize', 'Premio')}</th>` : '<th class="right">Misé</th><th class="right">Gagné</th>'}</tr></thead><tbody>
-      ${st.history.map(x => `<tr data-open-t="${x.id}" title="Ouvrir ce tournoi"><td>${new Date(x.date).toLocaleDateString('fr-FR')}</td><td><b>${esc(x.name)}</b></td>
+      ${st.history.map(x => `<tr data-open-t="${x.id}" title="Ouvrir ce tournoi"><td>${dayDate(x.day).toLocaleDateString('fr-FR')}</td><td><b>${esc(x.name)}</b></td>
         <td class="right">${x.place} / ${x.N}</td><td class="right">${x.rebuys || '—'}</td>${freeClub() ? `<td>${x.lot ? esc(x.lot) : '—'}</td>` : `<td class="right">${fmtMoney(x.spent)}</td>
         <td class="right ${x.prize ? 'pos' : ''}">${x.prize ? fmtMoney(x.prize) : '—'}</td>`}</tr>`).join('')}
     </tbody></table></div>
@@ -5496,15 +5508,27 @@ function bindEvents() {
   bindTemplateEvents();
   $('#btnBackClub').addEventListener('click', () => { save(); showTab('home'); });
   $('#brandLink').addEventListener('click', e => { e.preventDefault(); save(); showTab('home'); });
-  $('#clubPlayerSearch').addEventListener('input', renderClubPlayers);
   initClubPlayerTools();
   $('#tab-club-players').addEventListener('click', async e => {
     const gc = e.target.closest('[data-cpg]'); if (gc) { clubPlayerGroup = gc.dataset.cpg; return renderClubPlayers(); }
-    if (e.target.closest('[data-grp="new"]')) { await groupAction('new'); return renderClubPlayers(); }
+    if (e.target.closest('[data-grp="new"]')) { $('#rowMenu').hidePopover(); await groupAction('new'); return renderClubPlayers(); }
+    const so = e.target.closest('[data-cpsort]');
+    if (so) {
+      const key = so.dataset.cpsort;
+      cpSort = { key, dir: cpSort.key === key ? -cpSort.dir : key === 'name' || key === 'avg' ? 1 : -1 };
+      renderClubPlayers(); return $(`[data-cpsort="${key}"]`).focus();
+    }
     const b = e.target.closest('[data-cp]'); if (!b) return;
+    const act = b.dataset.cp;
+    if (act === 'more') return openRowMenu(b, [['data-cp="import"', 'Importer une liste'], ['data-cp="export"', 'Exporter la liste'], ['data-grp="new"', 'Créer un groupe de joueurs']]);
+    if (b.closest('#rowMenu')) $('#rowMenu').hidePopover();
+    if (act === 'import') return openImport();
+    if (act === 'export') return exportPlayers();
     const p = DB.find(x => x.id === b.dataset.id); if (!p) return;
-    if (b.dataset.cp === 'ren') renamePlayer(p);
-    if (b.dataset.cp === 'del' && await askConfirm(`Retirer ${p.name} de la liste des joueurs enregistrés ?\n\nSes résultats passés restent dans les tournois.`)) { DB = DB.filter(x => x.id !== p.id); saveDB(); renderClubPlayers(); renderPlayers(); }
+    if (act === 'open') openPlayerProfile(p.id, clubProfileScope());
+    if (act === 'menu') openRowMenu(b, [[`data-cp="ren" data-id="${p.id}"`, 'Renommer ou fusionner un doublon'], [`data-cp="del" data-id="${p.id}" class="danger"`, 'Retirer de la liste']]);
+    if (act === 'ren') renamePlayer(p);
+    if (act === 'del' && await askConfirm(`Retirer ${p.name} de la liste des joueurs enregistrés ?\n\nSes résultats passés restent dans les tournois.`)) { DB = DB.filter(x => x.id !== p.id); saveDB(); renderClubPlayers(); renderPlayers(); }
   });
   $('#lobbySearch').addEventListener('input', renderLobby);
   $('#tab-home').addEventListener('click', e => {
@@ -5526,13 +5550,15 @@ function bindEvents() {
     f.text().then(txt => importData(JSON.parse(txt))).catch(() => toast('Fichier invalide : choisissez un export ITM (.json)'));
     e.target.value = '';
   });
-  $('#lobbyList').addEventListener('click', e => {
+  $('#tab-lobby').addEventListener('click', e => {
     if (e.target.closest('[data-lnew]')) return chooseNewTournament();
-    const b = e.target.closest('[data-lob]') || (e.target.closest('.done-table tbody tr') && { dataset: { lob: 'open' } });
+    const b = e.target.closest('[data-lob]') || (e.target.closest('#lobbyList tr[data-id]') && { dataset: { lob: 'open' } });
     if (!b) return;
-    const id = e.target.closest('[data-id]').dataset.id;
+    const id = e.target.closest('[data-id]').dataset.id, act = b.dataset.lob;
+    if (act === 'menu') return openRowMenu(b, [['dup', 'Dupliquer'], ['export', 'Exporter'], ['del', 'Supprimer', 'danger']].map(([a, label, cls = '']) => [`data-lob="${a}" data-id="${id}" class="${cls}"`, label]));
+    if (e.target.closest('#rowMenu')) $('#rowMenu').hidePopover();
     const get = () => (id === S.id ? (save(), S) : readTournament(id));
-    switch (b.dataset.lob) {
+    switch (act) {
       case 'open': { const s = get(); if (s) openTournament(s); break; }
       case 'dup': { const s = get(); if (s) { newTournament(s, `${s.name} (copie)`, {}, true, () => toast('Tournoi dupliqué : structure et réglages repris, sans les joueurs')); } break; }
       case 'export': exportTournament(id); break;
@@ -5739,7 +5765,7 @@ function initSettings() {
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#profileOv') && !$('.modal-ov:not(#profileOv):not([hidden])')) { e.stopPropagation(); closePlayerProfile(); } }, true);
   document.addEventListener('click', e => {
     const p = e.target.closest('[data-profile]');
-    if (p && !e.target.closest('button')) { e.preventDefault(); openPlayerProfile(p.dataset.profile, p.dataset.season || (p.closest('#clubPlayers') && clubPlayerGroup !== 'all' ? 'g:' + clubPlayerGroup : '')); }
+    if (p && !e.target.closest('button')) { e.preventDefault(); openPlayerProfile(p.dataset.profile, p.dataset.season || (p.closest('#clubPlayers') ? clubProfileScope() : '')); }
   });
 }
 
