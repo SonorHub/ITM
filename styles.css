@@ -432,6 +432,8 @@ body.no-reentry .reentry-only, body:not(.rebuy-reentry) .rebuy-reentry-only { di
 .standings .st-row { cursor: pointer; }
 .standings .st-row.open td { background: var(--sel); }
 .standings .num { font-size: 18px; }
+.standings .pts { white-space: nowrap; }   /* le ⓘ reste à côté des points sur téléphone */
+.standings .tip { text-align: left; font: 400 12.5px/1.45 var(--ui); color: var(--text); white-space: normal; }
 .st-list { display: grid; gap: 4px; }
 .st-t { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; font-size: 13px; }
 .st-t.in { border-color: var(--accent); background: var(--accent-soft); }
@@ -519,6 +521,15 @@ body.no-reentry .reentry-only, body:not(.rebuy-reentry) .rebuy-reentry-only { di
 /* Petits écrans : la colonne unique ne doit jamais dépasser la largeur de l écran (les tableaux défilent dans leur cadre) */
 @media (max-width: 1100px) { .split, #tab-structure .split { grid-template-columns: minmax(0, 1fr); } .split > * { min-width: 0; } }
 .pick-grid .pick { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.pick-more { margin-top: 12px; }
+.pick-more summary { cursor: pointer; padding: 6px 0; font-weight: 600; color: var(--muted); }
+.bb-player { min-width: 0; }
+.bb-n { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick-grid ~ .modal-actions { flex-wrap: wrap; }   /* téléphone : trois boutons ne tiennent pas sur une ligne */
+.pick-grid + .pick-sep { margin-top: 12px; }
+.seat-tabs { margin-top: 10px; flex-wrap: wrap; }
+.bb-player:disabled { opacity: .45; cursor: default; }
+.bb-player em { color: var(--muted); font-style: normal; }
 
 /* ---------- Tournois : en cours (blocs) / terminés (tableau) ---------- */
 #lobbyList { display: block; }

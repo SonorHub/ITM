@@ -732,6 +732,7 @@ function renderTicker() {
 const MOVE_NOTICE_MS = 60000;
 const brokenTxt = b => b.length > 1 ? T(`Tables ${b.join(' et ')} cassées`, `Tables ${b.join(' and ')} broken`, `Mesas ${b.join(' y ')} rotas`) : T(`Table ${b[0]} cassée`, `Table ${b[0]} broken`, `Mesa ${b[0]} rota`);
 function announceMoves(items, broken = []) {
+  if (playersPhase() !== 'jeu') return;   // avant le départ, personne n'est encore assis : ni voix ni bandeau
   S.moveNotice = { at: Date.now(), items, broken };
   const say = items.map(m => T(`${m.name}, table ${m.table}, siège ${m.seat}.`, `${m.name}, table ${m.table}, seat ${m.seat}.`, `${m.name}, mesa ${m.table}, asiento ${m.seat}.`)).join(' ');
   const head = broken.length ? `${brokenTxt(broken)}. ` : '';
@@ -1094,7 +1095,7 @@ function renderTvRight() {
   let title = '', rows = [], cls = '', lots = false;
   if (!nightLots()) {   // pas de lot ce soir : les premiers de la saison, en gris ceux qui ne jouent pas
     const bsn = boardSeason();
-    if (bsn) { const l = seasonStandings(bsn.season).list.slice(0, 7), names = l.map(x => x.name); title = esc(bsn.season.name); cls = 'names'; rows = l.map((x, i) => `<li class="${ids.has(x.key) ? '' : 'away'}"><span>${i + 1}</span><em>${esc(nameInitial(x.name, names))}</em>${x.points}</li>`); }
+    if (bsn) { const l = seasonStandings(bsn.season).list.slice(0, 7), names = l.map(x => x.name); title = esc(bsn.season.name); cls = 'names'; rows = l.map(x => `<li class="${ids.has(x.key) ? '' : 'away'}"><span>${x.rank}</span><em>${esc(nameInitial(x.name, names))}</em>${x.points}</li>`); }
   } else if (isFreeroll()) {
     title = T('Lots', 'Prizes', 'Premios'); lots = true;
     for (let p = 1; p <= prizePlaces(); p++) if (lotOf(S, p)) rows.push(`<li><span>${ordinal(p)}</span><div>${esc(lotOf(S, p))}</div></li>`);
@@ -1141,8 +1142,8 @@ function renderBoardPayouts() {
     const here = new Set(S.entrants.map(e => e.pid || e.name.toLowerCase()));
     $('#boardPayoutsH').textContent = list.length ? bsn.season.name : T('Lots', 'Prizes', 'Premios');
     $('#boardPayouts').innerHTML = list.length
-      ? list.map((x, i) =>
-        `<div class="pay-row season${here.has(x.key) ? '' : ' away'}"><span class="p">${i + 1}${i ? 'e' : 'er'}</span><span class="w">${esc(x.name)}</span><span class="a">${x.points}</span></div>`).join('')
+      ? list.map(x =>
+        `<div class="pay-row season${here.has(x.key) ? '' : ' away'}"><span class="p">${ordinal(x.rank)}</span><span class="w">${esc(x.name)}</span><span class="a">${x.points}</span></div>`).join('')
       : `<div class="empty">${T('Pas de lot pour cette manche : on joue pour le classement de saison', 'No prizes this round: playing for the season standings', 'Sin premios en esta jornada: se juega por la clasificación de temporada')}</div>`;
     return;
   }
@@ -1496,6 +1497,7 @@ function playerMenuHtml(e) {
   const count = (on, act, txt, v) => (on && !e.eliminated ? `<div class="m-c"><span>${txt}</span>${stepper(act, v, e.id)}</div>` : '');
   return `<h3>${esc(e.name)}</h3><p>${where}</p>${count(S.settings.rebuysOn, 'rebuy', T('Recaves', 'Rebuys', 'Recompras'), e.rebuys)}${count(S.settings.addonsOn, 'addon', 'Addons', e.addons)}
     ${e.eliminated ? (canReenter(e) ? btn('reentry', 'Re-entry', 'fort') : '') + btn('unelim', T('Réintégrer', 'Put back in', 'Reincorporar')) : phase === 'jeu' ? btn('elim', T('Éliminer', 'Eliminate', 'Eliminar'), 'fort') : ''}
+    ${!e.eliminated && e.table && phase !== 'fini' ? btn('moveseat', T('Changer de place', 'Change seat', 'Cambiar de asiento')) : ''}
     ${btn('profile', T('Voir sa fiche', 'See profile', 'Ver su ficha'))}${btn('unreg', T('Désinscrire', 'Unregister', 'Dar de baja'))}`;
 }
 const tablesMenuHtml = () => `<h3>${T('Tables', 'Tables', 'Mesas')}</h3><div class="m-c"><span>${T('Places par table', 'Seats per table', 'Asientos por mesa')}</span>${stepper('perTable', S.table.perTable)}</div><div class="m-c"><span>${T('Table finale', 'Final table', 'Mesa final')}</span>${stepper('finalTable', S.table.finalTable)}</div>
@@ -1545,6 +1547,7 @@ async function playersClick(ev) {
     case 'clock': return showTab('tournoi');
     case 'result': setEndHidden(false); return showTab('tournoi');
     case 'profile': return ent && openPlayerProfile(playerKey(ent));
+    case 'moveseat': return ent && openSeatPicker(ent);
     case 'balance': return balanceTables();
     case 'draw':
       if (seatingExists() && !await askConfirm(T('Refaire un tirage au sort complet ? Tous les joueurs changeront de place.', 'Redraw every seat? All players will move.', '¿Repetir todo el sorteo? Todos los jugadores cambiarán de asiento.'))) return;
@@ -1718,12 +1721,36 @@ function renderBalanceBar() {
 }
 function movePlayer(e, to, seat) {
   checkpoint(T('Déplacement de joueur', 'Player move', 'Cambio de jugador'));
-  const from = `Table ${e.table} siège ${e.seat}`;
-  e.table = to; e.seat = seat;
-  S.lastMoves = [`${e.name} : ${from} → Table ${to} siège ${seat}`];
-  announceMoves([{ name: e.name, table: to, seat }]);
+  const other = active().find(x => x !== e && x.table === to && x.seat === seat);   // siège pris : ils échangent
+  const moved = other ? [[e, to, seat], [other, e.table, e.seat]] : [[e, to, seat]];
+  S.lastMoves = moved.map(([p, t, n]) => `${p.name} : Table ${p.table} siège ${p.seat} → Table ${t} siège ${n}`);
+  moved.forEach(([p, t, n]) => { p.table = t; p.seat = n; });
+  announceMoves(moved.map(([p]) => ({ name: p.name, table: p.table, seat: p.seat })));
   save(); renderPlayers(); renderBoard();
-  toast(T(`✔ ${e.name} → Table ${to}, siège ${seat}`, `✔ ${e.name} → Table ${to}, seat ${seat}`, `✔ ${e.name} → Mesa ${to}, asiento ${seat}`));
+  toast(`✔ ${moved.map(([p]) => `${p.name} → ${seatTxt(p)}`).join(' · ')}`);
+}
+/* « Changer de place » : une table puis un siège */
+function openSeatPicker(e) {
+  const g = tableGroups(), nums = Object.keys(g).map(Number).sort((a, b) => a - b);
+  let t = e.table;
+  const { ov, close } = qqModal('bb-pick', ''), box = $('.modal', ov);
+  const draw = () => {
+    const cap = Math.max(capFor(nums.length), ...g[t].map(x => x.seat));
+    box.innerHTML = `<h3>${esc(T(`Changer ${e.name} de place`, `Move ${e.name}`, `Cambiar de asiento a ${e.name}`))}</h3>
+      <p class="muted">${T('Aujourd’hui', 'Now', 'Ahora')} : ${seatTxt(e)}. ${T('Un siège occupé : les deux joueurs échangent.', 'Taken seat: the two players swap.', 'Asiento ocupado: los dos jugadores se intercambian.')}</p>
+      ${nums.length > 1 ? `<div class="m-ong seat-tabs">${nums.map(n => `<button type="button" data-st="${n}" aria-pressed="${n === t}">Table ${n}</button>`).join('')}</div>` : ''}
+      <div class="bb-list">${Array.from({ length: cap }, (_, i) => {
+        const x = g[t].find(y => y.seat === i + 1);
+        return `<button type="button" class="bb-player" data-seat="${i + 1}" ${x === e ? 'disabled' : ''}><span class="ap-seat">${i + 1}</span>${x ? `<span class="bb-n">${esc(x.name)}</span>` : `<em>${T('Libre', 'Free', 'Libre')}</em>`}</button>`;
+      }).join('')}</div>
+      <div class="modal-actions"><button type="button" class="btn ghost" data-close>${T('Annuler', 'Cancel', 'Cancelar')}</button></div>`;
+  };
+  ov.addEventListener('click', ev => {
+    const tab = ev.target.closest('[data-st]'), b = ev.target.closest('[data-seat]');
+    if (tab) { t = +tab.dataset.st; draw(); return $(`[data-st="${t}"]`, box).focus(); }
+    if (b) { close(); movePlayer(e, t, +b.dataset.seat); }
+  });
+  draw();
 }
 function openBalanceAction() {
   const a = balanceAdvice(); if (!a) return renderBalanceBar();
@@ -1736,7 +1763,7 @@ function openBalanceAction() {
   const players = active().filter(e => e.table === a.from).sort((x, y) => (x.seat || 0) - (y.seat || 0));
   const { ov, close } = qqModal('bb-pick', `<h3>⚖ ${T(`Table ${a.from} → Table ${a.to}, siège ${a.seat}`, `Table ${a.from} → Table ${a.to}, seat ${a.seat}`, `Mesa ${a.from} → Mesa ${a.to}, asiento ${a.seat}`)}</h3>
     <p class="muted">${T('Touchez le joueur qui sera <b>grosse blinde au prochain coup</b> : c’est lui qui se déplace (règle officielle).', 'Tap the player who will be <b>big blind next hand</b>: that player moves (official rule).', 'Toque al jugador que será <b>ciega grande en la próxima mano</b>: es quien se cambia (regla oficial).')}</p>
-    <div class="bb-list">${players.map(e => `<button type="button" class="bb-player" data-bbp="${e.id}"><span class="ap-seat">${e.seat || '–'}</span>${esc(e.name)}</button>`).join('')}</div>
+    <div class="bb-list">${players.map(e => `<button type="button" class="bb-player" data-bbp="${e.id}"><span class="ap-seat">${e.seat || '–'}</span><span class="bb-n">${esc(e.name)}</span></button>`).join('')}</div>
     <div class="modal-actions"><button type="button" class="btn ghost" data-close>${T('Annuler', 'Cancel', 'Cancelar')}</button><button type="button" class="btn" data-bbrand>${T('Au hasard', 'Random', 'Al azar')}</button></div>`);
   ov.addEventListener('click', ev => {
     const b = ev.target.closest('[data-bbp]'), r = ev.target.closest('[data-bbrand]');
@@ -1807,18 +1834,24 @@ function inputCheckpoint(el) {
   checkpoint(`Modification : ${txt}`);
 }
 
-/* Fenêtre de choix d'un joueur (« Qui l'a éliminé ? ») */
-function pickPlayer(title, sub, candidates, cb) {
+/* Fenêtre de choix d'un joueur (« Qui l'a éliminé ? ») : par table, la sienne affichée, les autres repliées */
+function pickGroups(list) {
+  const by = {}; list.forEach(c => (by[c.table || 0] = by[c.table || 0] || []).push(c));
+  return Object.keys(by).map(Number).sort((a, b) => (a || 99) - (b || 99)).map(t => `${t ? `<div class="pick-sep">${T(`Table ${t}`, `Table ${t}`, `Mesa ${t}`)}</div>` : ''}<div class="pick-grid">${by[t].map(c => `<button type="button" class="btn pick" data-pick="${c.id}" title="${esc(c.name)}">${esc(c.name)}</button>`).join('')}</div>`).join('');
+}
+function pickPlayer(title, sub, candidates, cb, { none, rebuy } = {}) {
   const ov = document.createElement('div');
   ov.className = 'modal-ov';
+  const near = candidates.filter(c => !c.other), far = candidates.filter(c => c.other), folded = near.length && far.length;
   ov.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><h3>${esc(title)}</h3><p class="muted">${sub}</p>
-    <div class="pick-grid">${candidates.map((c, i) => (c.other && (i === 0 || !candidates[i - 1].other) && i > 0 ? `<div class="pick-sep">${T('Autres tables', 'Other tables', 'Otras mesas')}</div>` : '')
-      + `<button class="btn pick" data-pick="${c.id}" title="${esc(c.name)}">${esc(c.name)}${c.table ? ` <small>T${c.table}</small>` : ''}</button>`).join('') || '<span class="muted">Aucun autre joueur en jeu</span>'}</div>
-    <div class="modal-actions"><button class="btn" data-pick="">Je ne sais pas</button><button class="btn ghost" data-cancel>Annuler</button></div></div>`;
+    ${pickGroups(folded ? near : candidates) || `<p class="muted">${T('Aucun autre joueur en jeu', 'No other player in', 'Ningún otro jugador en juego')}</p>`}
+    ${folded ? `<details class="pick-more"><summary>${T('Autres tables', 'Other tables', 'Otras mesas')}</summary>${pickGroups(far)}</details>` : ''}
+    <div class="modal-actions">${rebuy ? `<button type="button" class="btn" data-rebuy>${T('Il recave (reste en jeu)', 'Rebuys (stays in)', 'Recompra (sigue en juego)')}</button>` : ''}<button type="button" class="btn" data-pick="">${none || T('Sans préciser', 'Skip', 'Sin precisar')}</button><button type="button" class="btn ghost" data-cancel>${T('Annuler', 'Cancel', 'Cancelar')}</button></div></div>`;
   const close = () => { ov.remove(); document.removeEventListener('keydown', onKey, true); };
   const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
   ov.addEventListener('click', e => {
     if (e.target === ov || e.target.closest('[data-cancel]')) return close();
+    if (e.target.closest('[data-rebuy]')) { close(); return rebuy(); }
     const b = e.target.closest('[data-pick]'); if (!b) return;
     close(); cb(b.dataset.pick || null);
   });
@@ -1833,7 +1866,10 @@ function eliminatorCandidates(victim) {
 /* Élimination : on demande toujours qui a éliminé le joueur (bounty + statistiques des joueurs) */
 function requestEliminate(e) {
   if (active().length < 2) return toast(`${e.name} est le dernier joueur en jeu : c'est le vainqueur`);
-  pickPlayer(`Qui a éliminé ${e.name} ?`, bountyOn() ? 'Le bounty sera attribué à ce joueur.' : 'Pour les statistiques des joueurs (KO, « bête noire »…).', eliminatorCandidates(e), by => eliminate(e, by));
+  pickPlayer(T(`Qui a éliminé ${e.name} ?`, `Who eliminated ${e.name}?`, `¿Quién eliminó a ${e.name}?`),
+    bountyOn() ? T('Le bounty sera attribué à ce joueur.', 'This player gets the bounty.', 'Este jugador se lleva el bounty.') : T('Sert aux statistiques', 'Used for statistics', 'Sirve para las estadísticas'),
+    eliminatorCandidates(e), by => eliminate(e, by),
+    { none: T('Éliminer sans préciser', 'Eliminate without saying', 'Eliminar sin precisar'), rebuy: S.settings.rebuysOn && rebuyStatus() !== 'closed' ? () => requestRebuy(e) : null });
 }
 async function requestRebuy(e) {
   if (rebuyStatus() === 'closed' && !await askConfirm(`Les recaves sont terminées (jusqu'au niveau ${S.settings.rebuyUntil}).\n\nEnregistrer quand même une recave pour ${e.name} ?`)) return;
@@ -1842,6 +1878,7 @@ async function requestRebuy(e) {
     e.rebuys++;
     if (bountyOn()) S.kos.push({ victim: e.id, by, type: 'rebuy', at: Date.now() });
     save(); refreshData();
+    toast(T(`Recave de ${e.name}`, `${e.name} rebought`, `Recompra de ${e.name}`));
   };
   if (!bountyOn()) return apply(null);
   pickPlayer(`Qui a sorti ${e.name} ?`, 'Recave : le bounty de sa tête est attribué, puis il repart avec une nouvelle tête.', eliminatorCandidates(e), apply);
@@ -2103,12 +2140,12 @@ function endResult() {
     const upTo = m => m.seasonId === season.id && (m.id === S.id || playedBefore(m, S));   // classement arrêté à cette manche, même rouverte plus tard
     const list = seasonStandings({ ...season, match: upTo }).list;
     const before = seasonStandings({ ...season, match: m => m.id !== S.id && upTo(m) }).list;   // classement d'avant ce tournoi, pour les flèches
-    const prev = {}; before.forEach((p, i) => { prev[p.key] = i; });
+    const prev = {}; before.forEach(p => { prev[p.key] = p.rank; });
     const here = new Set(S.entrants.map(e => e.pid || e.name.toLowerCase()));
     const max = list.length <= 12 ? list.length : 10;   // tout le monde jusqu'à 12 joueurs, sinon les 10 premiers (lisible sur une télé)
-    const all = list.map((p, i) => {
+    const all = list.map(p => {
       const h = p.history.find(x => x.tid === S.id);
-      return { key: p.key, name: p.name, pos: i + 1, points: p.points, tonight: h ? h.pts : null, here: here.has(p.key), move: prev[p.key] == null ? 'new' : prev[p.key] - i };
+      return { key: p.key, name: p.name, pos: p.rank, tied: p.tied, points: p.points, tonight: h ? h.pts : null, here: here.has(p.key), move: prev[p.key] == null ? 'new' : prev[p.key] - p.rank };
     });
     const w = S.entrants.find(e => pm[e.id] === 1), wk = w && (w.pid || w.name.toLowerCase());
     const climb = before.length ? all.filter(x => x.here && x.move !== 'new' && x.move >= 2).sort((a, b) => b.move - a.move)[0] : null;
@@ -2134,7 +2171,7 @@ function endResult() {
 function winnerLine(k) {
   const wr = k.winner;
   const wMove = k.first ? '' : wr.move === 'new' ? ` (${T('nouveau', 'new', 'nuevo')})` : wr.move > 0 ? ` (▲${wr.move})` : wr.move < 0 ? ` (▼${-wr.move})` : '';
-  return T(`${wr.tonight != null ? `+${ptsTxt(wr.tonight)} ce soir · ` : ''}${ordinal(wr.pos)} de la saison${wMove}`, `${wr.tonight != null ? `+${ptsTxt(wr.tonight)} tonight · ` : ''}${ordinal(wr.pos)} in the season${wMove}`, `${wr.tonight != null ? `+${ptsTxt(wr.tonight)} hoy · ` : ''}${ordinal(wr.pos)} de la temporada${wMove}`);
+  return T(`${wr.tonight != null ? `+${ptsTxt(wr.tonight)} ce soir · ` : ''}${ordinal(wr.pos)}${exAequo(wr)} de la saison${wMove}`, `${wr.tonight != null ? `+${ptsTxt(wr.tonight)} tonight · ` : ''}${ordinal(wr.pos)}${exAequo(wr)} in the season${wMove}`, `${wr.tonight != null ? `+${ptsTxt(wr.tonight)} hoy · ` : ''}${ordinal(wr.pos)}${exAequo(wr)} de la temporada${wMove}`);
 }
 let endHtml = '';
 function renderEndScreen() {
@@ -2166,7 +2203,7 @@ function renderEndScreen() {
       </div>
       ${k ? `<div class="es-right">
         <div class="es-rh">${T('Classement', 'Standings', 'Clasificación')}<b>${esc(k.name)}</b></div>
-        <ul class="es-rank${k.first ? ' nomv' : ''}"><li class="es-hd here"><span>${T('ce soir', 'tonight', 'hoy')}</span><span>${T('total', 'total', 'total')}</span></li>${k.rows.map((x, i) => `<li class="${x.here ? 'here' : ''}" style="--i:${i}"><span class="es-rk">${i + 1}</span>${k.first ? '' : arrow(x.move)}<b>${nm(x.name)}</b><span class="es-pts">${ptsTxt(x.points)}</span><small>${x.tonight != null ? '+' + x.tonight : ''}</small></li>`).join('')}</ul>
+        <ul class="es-rank${k.first ? ' nomv' : ''}"><li class="es-hd here"><span>${T('ce soir', 'tonight', 'hoy')}</span><span>${T('total', 'total', 'total')}</span></li>${k.rows.map((x, i) => `<li class="${x.here ? 'here' : ''}" style="--i:${i}"><span class="es-rk">${x.pos}</span>${k.first ? '' : arrow(x.move)}<b>${nm(x.name)}</b><span class="es-pts">${ptsTxt(x.points)}</span><small>${x.tonight != null ? '+' + x.tonight : ''}</small></li>`).join('')}</ul>
         ${k.more > 0 ? `<div class="es-more">${T(`… et ${k.more} autres joueurs`, `… and ${k.more} more players`, `… y ${k.more} jugadores más`)}</div>` : ''}
       </div>` : ''}
     </div>
@@ -2230,7 +2267,7 @@ function shareExtraLines(r) {
 /* Image de partage, dessinée par le navigateur (format portrait téléphone) : gagnant, podium, stats, puis classement de saison (ou autres places payées) */
 function drawShareImage(r, withLogo = true) {
   const k = r.rank;
-  const rows = k ? k.rows.slice(0, 10).map((p, i) => [`${i + 1}`, shortName(p.name), p.tonight != null ? '+' + p.tonight : '', ptsTxt(p.points), k.first ? null : p.move])
+  const rows = k ? k.rows.slice(0, 10).map(p => [`${p.pos}`, shortName(p.name), p.tonight != null ? '+' + p.tonight : '', ptsTxt(p.points), k.first ? null : p.move])
     : r.places.slice(3, 13).map(p => [ordinal(p.place), shortName(p.name), '', p.gain]);
   const extra = shareExtraLines(r), c0 = document.createElement('canvas');
   // Hauteur ajustée au contenu (1440 au maximum : format portrait d'un téléphone)
@@ -2301,7 +2338,7 @@ function shareResult() {
   if (r.bounties.length) lines.push('', `${T('Bounties à régler aussi', 'Bounties also to pay', 'Bounties también por pagar')} : ${r.bounties.map(b => `${b.name} ${b.gain}`).join(', ')}`);
   if (r.stats.length) lines.push('', ...r.stats.map(x => `${x.label} : ${x.value}`));
   if (r.rank) lines.push('', `${T('Classement', 'Standings', 'Clasificación')} · ${r.rank.name}`,
-    ...r.rank.rows.map((x, i) => `${i + 1}. ${x.name} · ${ptsTxt(x.points)}${x.tonight != null ? ` (+${x.tonight})` : ''}`),
+    ...r.rank.rows.map(x => `${x.pos}. ${x.name}${exAequo(x)} · ${ptsTxt(x.points)}${x.tonight != null ? ` (+${x.tonight})` : ''}`),
     ...(r.rank.more > 0 ? [T(`… et ${r.rank.more} autres joueurs`, `… and ${r.rank.more} more players`, `… y ${r.rank.more} jugadores más`)] : []));
   const text = lines.join('\n'), filename = safeName(S.name) + '.png';
   let file = null;
@@ -3255,7 +3292,7 @@ function homeHtml(all) {
   const ranks = (lives.length ? lives : [seasons.find(s => s.id === currentSeasonId) || seasons[0]].filter(Boolean)).map(s => ({ s, list: seasonStandings(s).list.slice(0, 7) })).filter(x => x.list.length);
   const r = ranks.find(x => x.s.id === homeSeason) || ranks[0], sName = s => (hasGroups() ? groupName(s.groupId || '') + ' · ' : '') + s.name + (s.closed ? `, ${T('terminée', 'ended', 'terminada')}` : '');
   const left = !r ? '' : `<section><header>${ranks.length > 1 ? `<div class="m-ong">${ranks.map(x => `<button type="button" data-home="rank" data-id="${x.s.id}" aria-pressed="${x === r}">${esc(sName(x.s))}</button>`).join('')}</div>` : `<h2>${esc(sName(r.s))}</h2>`}${link('season', T('Classement', 'Standings', 'Clasificación'), ` data-id="${r.s.id}"`)}</header>
-    ${r.list.map((p, i) => `<button type="button" class="a-l a-c" data-home="profile" data-id="${esc(p.key)}" data-season="${r.s.id}"><span>${i + 1}</span><b>${esc(p.name)}</b><em>${ptsTxt(p.points)}</em></button>`).join('')}</section>`;
+    ${r.list.map(p => `<button type="button" class="a-l a-c" data-home="profile" data-id="${esc(p.key)}" data-season="${r.s.id}"><span>${p.rank}</span><b>${esc(p.name)}</b><em>${ptsTxt(p.points)}</em></button>`).join('')}</section>`;
   const right = next || results ? `<section>${next ? `<header><h2>${others.length ? T('En cours et à venir', 'In progress and upcoming', 'En curso y próximos') : T('À venir', 'Upcoming', 'Próximos')}</h2></header>${next}` : ''}
     ${results ? `<header class="${next ? 'a-sep' : ''}"><h2>${T('Derniers résultats', 'Latest results', 'Últimos resultados')}</h2>${link('all', T('Tous les tournois', 'All tournaments', 'Todos los torneos'))}</header>${results}` : ''}</section>` : '';
   return top + (left || right ? `<div class="a-bas">${left}${right}</div>` : '');
@@ -3855,7 +3892,7 @@ function seasonTick(announce = true) {
   let changed = false;
   const end = x => {
     x.closed = true; x.endedAt = Date.now(); changed = true;
-    const c = (seasonStandings(x).list[0] || {}).name;
+    const c = seasonLeaders(seasonStandings(x).list);
     msgs.push(c ? T(`« ${x.name} » est terminée : bravo ${c} !`, `“${x.name}” is over: well done ${c}!`, `«${x.name}» ha terminado: ¡enhorabuena ${c}!`)
       : T(`« ${x.name} » est terminée`, `“${x.name}” is over`, `«${x.name}» ha terminado`));
   };
@@ -3975,6 +4012,32 @@ function basePoints(sc, place, N) {
   if (sc.mode === 'custom') { const l = String(sc.custom).split(/[;,\s]+/).filter(Boolean).map(Number); return l[place - 1] || 0; }
   return Math.max(0, N - place + 1);
 }
+/* Départage à égalité de points : le premier critère qui sépare deux joueurs. d < 0 : a devant ; why : l'explication, a devant b */
+const vs = (x, y) => T(`${x} contre ${y}`, `${x} vs ${y}`, `${x} contra ${y}`);
+const signed = n => (n > 0 ? '+' + n : String(n));
+const firstGap = (a, b) => a.places.findIndex((x, i) => x !== b.places[i]);
+const TIEBREAKS = [
+  [(a, b) => b.wins - a.wins, (a, b) => T('plus de victoires', 'more wins', 'más victorias') + ` (${vs(a.wins, b.wins)})`],
+  [(a, b) => a.best - b.best, (a, b) => T('meilleure place', 'better best place', 'mejor puesto') + ` (${vs(ordinal(a.best), ordinal(b.best))})`],
+  [(a, b) => b.duel - a.duel, (a, b) => T('KO entre les joueurs à égalité', 'knockouts between the tied players', 'KO entre los empatados') + ` (${vs(signed(a.duel), signed(b.duel))})`],
+  [(a, b) => b.kos - a.kos, (a, b) => T('plus de KO au total', 'more knockouts overall', 'más KO en total') + ` (${vs(a.kos, b.kos)})`],
+  // Résultats suivants : 2e meilleur, puis 3e… ; à résultats égaux, une manche de plus passe devant
+  [(a, b) => { const i = firstGap(a, b); return i < 0 ? a.places.length - b.places.length ? 1 : 0 : i < b.places.length ? a.places[i] - b.places[i] : -1; },
+    (a, b) => { const i = firstGap(a, b); return i >= 0 && i < b.places.length ? T('meilleur résultat suivant', 'better next result', 'mejor resultado siguiente') + ` (${vs(ordinal(a.places[i]), ordinal(b.places[i]))})` : T('une manche jouée de plus', 'one more round played', 'una jornada más jugada'); }],
+];
+function tieBreak(a, b) {
+  for (const [cmp, why] of TIEBREAKS) { const d = cmp(a, b); if (d) return { d, why: () => why(a, b) }; }
+  return null;
+}
+/* Pourquoi ce joueur est là, face à ses voisins au même nombre de points (list : le classement dans l'ordre) */
+function tieLines(list, p) {
+  const i = list.findIndex(x => x.key === p.key);
+  return [[list[i - 1], list[i]], [list[i], list[i + 1]]].filter(([a, b]) => a && b && a.points === b.points).map(([a, b]) => {
+    const r = tieBreak(a, b);
+    return r ? T(`${a.name} devant ${b.name} : ${r.why()}`, `${a.name} ahead of ${b.name}: ${r.why()}`, `${a.name} por delante de ${b.name}: ${r.why()}`)
+      : T(`${a.name} et ${b.name} ex aequo : tout est égal`, `${a.name} and ${b.name} tied: everything is equal`, `${a.name} y ${b.name} empatados: todo es igual`);
+  });
+}
 /* Calcule le classement d'une saison à partir de tous ses tournois terminés */
 function seasonStandings(season) {
   const sc = { ...defaultScoring(), ...season.scoring };
@@ -3988,7 +4051,7 @@ function seasonStandings(season) {
     const bs = bountyOn(t) ? bountyState(t) : null;
     t.entrants.forEach(e => {
       const key = e.pid || e.name.toLowerCase();
-      const p = players[key] = players[key] || { key, name: e.name, points: 0, played: 0, wins: 0, itm: 0, gains: 0, kos: 0, best: Infinity, sumPlace: 0, history: [] };
+      const p = players[key] = players[key] || { key, name: e.name, points: 0, played: 0, wins: 0, itm: 0, gains: 0, kos: 0, best: Infinity, sumPlace: 0, history: [], on: {} };
       const place = pm[e.id];
       const kos = (t.kos || []).filter(k => k.by === e.id).length;   // KO comptés même sans bounty (« qui l'a éliminé ? » est toujours demandé)
       const prize = prizeOf(e, place, fin, t);
@@ -4001,6 +4064,9 @@ function seasonStandings(season) {
       p.best = Math.min(p.best, place); p.sumPlace += place;
       p.history.push({ tid: t.id, tname: t.name, date: t.createdAt, place, N, pts, gains: prize + bountyCash, kos });
     });
+    // Qui a sorti qui, pour départager les ex aequo (mêmes KO que la colonne KO)
+    const keys = {}; t.entrants.forEach(e => { keys[e.id] = e.pid || e.name.toLowerCase(); });
+    (t.kos || []).forEach(k => { const a = players[keys[k.by]], v = keys[k.victim]; if (a && v) a.on[v] = (a.on[v] || 0) + 1; });
   });
   // « Meilleurs N résultats » : seuls les N meilleurs scores de chaque joueur comptent (0 = tous)
   const bestN = Math.max(0, Math.round(+sc.bestN || 0));
@@ -4011,9 +4077,26 @@ function seasonStandings(season) {
     p.allPoints = p.points;
     p.points = p.history.filter(x => x.counted).reduce((a, x) => a + x.pts, 0);
   });
-  const list = Object.values(players).sort((a, b) => b.points - a.points || b.wins - a.wins || a.best - b.best || a.name.localeCompare(b.name, 'fr'));
+  // À égalité de points : TIEBREAKS dans l'ordre. Le solde de KO ne compte qu'entre les joueurs à égalité de points, victoires et meilleure place
+  const list = Object.values(players);
+  const base = (a, b) => b.points - a.points || b.wins - a.wins || a.best - b.best;
+  list.forEach(p => {
+    p.places = p.history.map(x => x.place).sort((a, b) => a - b);
+    p.duel = list.reduce((n, q) => (q !== p && !base(p, q) ? n + (p.on[q.key] || 0) - (q.on[p.key] || 0) : n), 0);
+  });
+  const cmp = (a, b) => b.points - a.points || (tieBreak(a, b) || { d: 0 }).d;
+  list.sort((a, b) => cmp(a, b) || a.name.localeCompare(b.name, 'fr'));   // l'alphabet ne sert qu'à l'ordre d'affichage
+  list.forEach((p, i) => {
+    p.tied = !!i && !cmp(list[i - 1], p);
+    p.rank = p.tied ? list[i - 1].rank : i + 1;   // 1, 1, 3
+    if (p.tied) list[i - 1].tied = true;
+  });
   return { list, tournaments, done };
 }
+const exAequo = p => (p.tied ? T(' ex aequo', ' (tied)', ' (empate)') : '');
+const seasonLeaders = list => list.filter(p => p.rank === 1).map(p => p.name).join(T(' et ', ' and ', ' y '));
+/* Lot de fin de saison d'un joueur ; à égalité parfaite sur une place à lot, ITM ne choisit pas */
+const seasonLot = (p, pz) => (p.rank > pz.places ? '' : p.tied ? T('à départager', 'to be decided', 'por desempatar') : (pz.lots[p.rank - 1] || '').trim());
 
 /* Jour et heure des manches, en clair : « Le mardi · 20 h » */
 const fmtHour = t => t ? t.replace(/^0/, '').replace(':00', ' h').replace(':', ' h ') : '';
@@ -4053,29 +4136,28 @@ function shareStandings(kind) {
   const season = readSeasons().find(x => x.id === currentSeasonId) || virtualSeason(currentSeasonId); if (!season) return;
   const { list, done } = seasonStandings(season), pz = seasonPrizes(season), money = !freeClub() && list.some(p => p.gains);
   if (!list.length) return toast(T('Pas encore de classement à partager', 'No standings to share yet', 'Aún no hay clasificación para compartir'));
-  const lot = i => pz.places > i ? (pz.lots[i] || '').trim() : '';
   const avg = p => (p.sumPlace / p.played).toLocaleString(LOCALE, { maximumFractionDigits: 1 });
   const paidLbl = freeClub() ? T('Places récompensées', 'Prize places', 'Puestos premiados') : T('Places payées', 'Paid places', 'Puestos pagados');
   if (kind === 'csv') {
     const cell = v => { const t = String(v == null ? '' : v); return /[\t"\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
     const head = [T('Rang', 'Rank', 'Puesto'), T('Joueur', 'Player', 'Jugador'), T('Points', 'Points', 'Puntos'), T('Tournois', 'Tournaments', 'Torneos'), T('Victoires', 'Wins', 'Victorias'), paidLbl,
       ...(money ? [T('Gains (€)', 'Winnings (€)', 'Ganancias (€)')] : []), 'KO', T('Meilleure place', 'Best place', 'Mejor puesto'), T('Place moyenne', 'Average place', 'Puesto medio'), ...(pz.places ? [T('Lot', 'Prize', 'Premio')] : [])];
-    const rows = list.map((p, i) => [i + 1, p.name, p.points, p.played, p.wins, p.itm, ...(money ? [(p.gains / 100).toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })] : []), p.kos, p.best, avg(p), ...(pz.places ? [lot(i)] : [])]);
+    const rows = list.map(p => [p.rank + exAequo(p), p.name, p.points, p.played, p.wins, p.itm, ...(money ? [(p.gains / 100).toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })] : []), p.kos, p.best, avg(p), ...(pz.places ? [seasonLot(p, pz)] : [])]);
     downloadText(`${safeName(T('Classement', 'Standings', 'Clasificación') + ' ' + season.name)}.csv`, [head, ...rows].map(r => r.map(cell).join('\t')).join('\r\n'));
     return toast(T('Classement téléchargé : ouvrez-le avec Excel ou Google Sheets', 'Standings downloaded: open them with Excel or Google Sheets', 'Clasificación descargada: ábrela con Excel o Google Sheets'));
   }
-  const medal = i => `${i + 1}.`;
+  const medal = p => `${p.rank}.`;
   if (kind === 'copy') {
     const nx = !season.virtual && !season.closed && !season.upcoming ? nextNight(season) : null, top = list.slice(0, 10);
     const text = [`${season.name} — ${T(`classement après ${done.length} manche${done.length > 1 ? 's' : ''}`, `standings after ${done.length} round${done.length > 1 ? 's' : ''}`, `clasificación tras ${done.length} jornada${done.length > 1 ? 's' : ''}`)}${season.closed ? ' · ' + T('saison terminée', 'season over', 'temporada terminada') : ''}`, '',
-      ...top.map((p, i) => `${medal(i)} ${p.name} · ${p.points} pt${p.points > 1 ? 's' : ''}${lot(i) ? ` · ${lot(i)}` : ''}`),
+      ...top.map(p => `${medal(p)} ${p.name}${exAequo(p)} · ${p.points} pt${p.points > 1 ? 's' : ''}${seasonLot(p, pz) ? ` · ${seasonLot(p, pz)}` : ''}`),
       ...(list.length > top.length ? [T(`… et ${list.length - top.length} autres joueurs`, `… and ${list.length - top.length} more players`, `… y ${list.length - top.length} jugadores más`)] : []),
       ...(nx ? ['', `${T('Prochaine manche', 'Next round', 'Próxima jornada')} : ${fmtDay(nx.date)}${(season.schedule || {}).time ? ' · ' + fmtHour(season.schedule.time) : ''}`] : [])].join('\n');
     return copyText(text).then(ok => toast(ok ? T('Classement copié : collez-le dans WhatsApp (appui long → Coller)', 'Standings copied: paste them into WhatsApp', 'Clasificación copiada: pégala en WhatsApp') : T('Copie impossible sur cet appareil', 'Copy not possible on this device', 'No se puede copiar en este dispositivo')));
   }
   printHtml(season.name, `<h1>${esc(season.name)}</h1><p class="sub">${esc(T(`${done.length} manche${done.length > 1 ? 's' : ''} · ${list.length} joueurs classés`, `${done.length} round${done.length > 1 ? 's' : ''} · ${list.length} ranked players`, `${done.length} jornada${done.length > 1 ? 's' : ''} · ${list.length} jugadores`))}</p>
     <table><thead><tr><th>#</th><th>${T('Joueur', 'Player', 'Jugador')}</th><th class="r">${T('Points', 'Points', 'Puntos')}</th><th class="r">${T('Tournois', 'Tournaments', 'Torneos')}</th><th class="r">${T('Victoires', 'Wins', 'Victorias')}</th><th class="r">${esc(paidLbl)}</th>${money ? `<th class="r">${T('Gains', 'Winnings', 'Ganancias')}</th>` : ''}<th class="r">KO</th>${pz.places ? `<th>${T('Lot', 'Prize', 'Premio')}</th>` : ''}</tr></thead>
-    <tbody>${list.map((p, i) => `<tr><td>${medal(i)}</td><td><b>${esc(p.name)}</b></td><td class="r"><b>${p.points}</b></td><td class="r">${p.played}</td><td class="r">${p.wins}</td><td class="r">${p.itm}</td>${money ? `<td class="r">${fmtMoney(p.gains)}</td>` : ''}<td class="r">${p.kos}</td>${pz.places ? `<td>${esc(lot(i))}</td>` : ''}</tr>`).join('')}</tbody></table>`);
+    <tbody>${list.map(p => `<tr><td>${medal(p)}</td><td><b>${esc(p.name)}</b>${exAequo(p)}</td><td class="r"><b>${p.points}</b></td><td class="r">${p.played}</td><td class="r">${p.wins}</td><td class="r">${p.itm}</td>${money ? `<td class="r">${fmtMoney(p.gains)}</td>` : ''}<td class="r">${p.kos}</td>${pz.places ? `<td>${esc(seasonLot(p, pz))}</td>` : ''}</tr>`).join('')}</tbody></table>`);
 }
 /* ---------- Jetons à prévoir (Structure) ----------
    À partir du tapis, des recaves, de l'addon et des valeurs de jetons de l'organisateur :
@@ -4202,8 +4284,8 @@ function renderSeasonList() {
     const meta = [multi && fg === 'all' ? esc(groupName(s.groupId)) : '', esc(scheduleLabel(s)),
       pz.planned ? T(`${done.length} / ${pz.planned} manches`, `${done.length} / ${pz.planned} rounds`, `${done.length} / ${pz.planned} jornadas`)
         : T(`${done.length} manche${done.length > 1 ? 's' : ''} jouée${done.length > 1 ? 's' : ''}`, `${done.length} round${done.length > 1 ? 's' : ''} played`, `${done.length} jornada${done.length > 1 ? 's' : ''} jugada${done.length > 1 ? 's' : ''}`)].filter(Boolean).join(' · ');
-    const lead = list[0] ? (s.closed ? `${T('Champion', 'Champion', 'Campeón')} : <b>${esc(list[0].name)}</b> · ${ptsTxt(list[0].points)}`
-      : `<b>${esc(list[0].name)}</b> · ${ptsTxt(list[0].points)}${list[1] ? ` <span class="muted">· ${ordinal(2)} ${esc(list[1].name)} ${list[1].points}</span>` : ''}`)
+    const lead = list[0] ? (s.closed || list[0].tied ? `${s.closed ? T('Champion', 'Champion', 'Campeón') + ' : ' : ''}<b>${esc(seasonLeaders(list))}</b>${exAequo(list[0])} · ${ptsTxt(list[0].points)}`
+      : `<b>${esc(list[0].name)}</b> · ${ptsTxt(list[0].points)}${list[1] ? ` <span class="muted">· ${ordinal(list[1].rank)} ${esc(list[1].name)} ${list[1].points}</span>` : ''}`)
       : `<span class="muted">${T('Pas encore de classement', 'No standings yet', 'Aún sin clasificación')}</span>`;
     const nx = isAct ? nextNight(s) : null;
     const st0 = (s.schedule || {}).start;
@@ -4228,7 +4310,7 @@ function renderSeasonList() {
     return `<tr data-sopen="${x.id}" title="${esc(T('Voir la saison', 'View season', 'Ver temporada'))}">
       <td><b>${esc(x.name)}</b></td>${multi ? `<td class="c-grp muted">${esc(groupName(x.groupId))}</td>` : ''}
       <td class="dt c-period">${esc(period)}</td><td class="right">${done.length}</td>
-      <td class="c-win">${list[0] ? `${esc(list[0].name)}` : '—'}</td><td class="right c-pts">${list[0] ? list[0].points : ''}</td></tr>`;
+      <td class="c-win">${list[0] ? esc(seasonLeaders(list)) : '—'}</td><td class="right c-pts">${list[0] ? list[0].points : ''}</td></tr>`;
   }).join('');
   $('#seasonSections').innerHTML = !seasons.length ? emptyState([T('Aucune saison pour l’instant.', 'No season yet.', 'Ninguna temporada por ahora.'),
       T('Une saison, c’est un championnat sur plusieurs tournois, appelés manches.', 'A season is a championship over several tournaments, called rounds.', 'Una temporada es un campeonato de varios torneos, llamados jornadas.'),
@@ -4405,31 +4487,41 @@ function renderSeason() {
       : `<b>${T('Nouvelle manche de la saison', 'New round of the season', 'Nueva jornada de la temporada')}</b><span class="muted">${season.template ? esc(tplSummary(season.template)) : T('Format du dernier tournoi', 'Format of the last tournament', 'Formato del último torneo')}</span>`}</div>
     <button type="button" class="btn primary" id="btnSeasonNight">▶ ${nxs && nxs.t ? T('Ouvrir la manche', 'Open the round', 'Abrir la jornada') : T('Lancer la manche', 'Start the round', 'Iniciar la jornada')}</button></div>`;
   // Podium : les premiers du classement et leur lot de fin de saison
-  const podN = list.length ? Math.max(Math.min(3, list.length), Math.min(pz.places || 0, 5, list.length)) : 0;
-  $('#seasonPodium').innerHTML = list.slice(0, podN).map((p, i) => {
-    const lot = showLot && i < pz.places ? ((pz.lots[i] || '').trim() || T('lot à définir', 'prize to set', 'premio por definir')) : '';
-    return `<div class="pod-card ${i === 0 ? 'first' : ''}" data-key="${esc(p.key)}" title="${esc(T('Voir la fiche', 'View profile', 'Ver ficha'))}">
-      <div class="pod-place">${ordinal(i + 1)}</div>
-      <div class="pod-name">${esc(p.name)}</div><div class="pod-pts">${ptsTxt(p.points)}</div>
+  let podN = list.length ? Math.max(Math.min(3, list.length), Math.min(pz.places || 0, 5, list.length)) : 0;
+  while (podN && podN < list.length && list[podN].rank === list[podN - 1].rank) podN++;   // jamais un seul des ex aequo sur le podium
+  $('#seasonPodium').innerHTML = list.slice(0, podN).map(p => {
+    const lot = showLot && p.rank <= pz.places ? (seasonLot(p, pz) || T('lot à définir', 'prize to set', 'premio por definir')) : '';
+    return `<div class="pod-card ${p.rank === 1 ? 'first' : ''}" data-key="${esc(p.key)}" title="${esc(T('Voir la fiche', 'View profile', 'Ver ficha'))}">
+      <div class="pod-place">${ordinal(p.rank)}</div>
+      <div class="pod-name">${esc(p.name)}</div><div class="pod-pts">${ptsTxt(p.points)}${exAequo(p)}</div>
       ${lot ? `<div class="pod-lot">${esc(lot)}<small>${seasonDone ? T('lot gagné', 'prize won', 'premio ganado') : T('si la saison finissait aujourd’hui', 'if the season ended today', 'si la temporada acabara hoy')}</small></div>` : ''}</div>`;
   }).join('');
   // Tri des colonnes (le # reste la place au classement)
   const avg = p => p.sumPlace / p.played;
-  const SORTS = { rank: p => p.rank, name: p => p.name.toLowerCase(), points: p => p.points, played: p => p.played, wins: p => p.wins, itm: p => p.itm, gains: p => p.gains, kos: p => p.kos, best: p => p.best, avg };
+  const SORTS = { rank: p => p.idx, name: p => p.name.toLowerCase(), points: p => p.points, played: p => p.played, wins: p => p.wins, itm: p => p.itm, gains: p => p.gains, kos: p => p.kos, best: p => p.best, avg };
   const ASC = { rank: 1, name: 1, best: 1, avg: 1 };   // sens naturel : petit d'abord
   const key = SORTS[seasonSort.key] ? seasonSort.key : 'rank', dir = seasonSort.dir || (ASC[key] ? 1 : -1);
-  const rows = list.map((p, i) => ({ ...p, rank: i })).sort((a, b) => { const x = SORTS[key](a), y = SORTS[key](b); return (x < y ? -1 : x > y ? 1 : 0) * dir || a.rank - b.rank; });
+  const rows = list.map((p, i) => ({ ...p, idx: i })).sort((a, b) => { const x = SORTS[key](a), y = SORTS[key](b); return (x < y ? -1 : x > y ? 1 : 0) * dir || a.idx - b.idx; });
   $$('#tab-saison .standings th[data-sort]').forEach(th => { th.classList.toggle('sorted', th.dataset.sort === key); th.dataset.dir = th.dataset.sort === key ? (dir > 0 ? 'asc' : 'desc') : ''; });
   $('#standingsBody').innerHTML = rows.map(p => {
-    const i = p.rank, medal = i + 1;
-    const inPrize = showLot && i < pz.places, lot = inPrize ? (pz.lots[i] || '').trim() : '';
+    const inPrize = showLot && p.rank <= pz.places, lot = inPrize ? seasonLot(p, pz) : '';
     return `<tr class="st-row ${inPrize ? 'prize' : ''}" data-key="${esc(p.key)}" title="Voir la fiche de ${esc(p.name)}">
-      <td class="num">${medal}</td><td><b>${esc(p.name)}</b></td><td class="right pts">${p.points}${p.allPoints != null ? `<small class="pts-all" title="${esc(T('Total sans la règle des meilleurs résultats', 'Total without the best-results rule', 'Total sin la regla de los mejores resultados'))}">/ ${p.allPoints}</small>` : ''}</td><td class="right c-sec2">${p.played}</td>
+      <td class="num">${p.rank}</td><td><b>${esc(p.name)}</b>${p.tied ? ` <small class="muted">${exAequo(p).trim()}</small>` : ''}</td><td class="right pts">${p.points}${p.allPoints != null ? `<small class="pts-all" title="${esc(T('Total sans la règle des meilleurs résultats', 'Total without the best-results rule', 'Total sin la regla de los mejores resultados'))}">/ ${p.allPoints}</small>` : ''}</td><td class="right c-sec2">${p.played}</td>
       <td class="right">${p.wins}</td><td class="right c-sec">${p.itm}</td><td class="money c-gains c-sec">${fmtMoney(p.gains)}</td><td class="right">${p.kos}</td>
       <td class="right c-sec">${p.best}e</td><td class="right c-sec">${avg(p).toLocaleString(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</td>
       <td class="c-lot">${inPrize ? esc(lot || T('lot à définir', 'prize to set', 'premio por definir')) : ''}</td></tr>`;
   }).join('') || `<tr><td colspan="11" class="empty">Aucun tournoi terminé dans cette saison pour l'instant.<br>Un tournoi compte dès qu'il a un vainqueur.</td></tr>`;
+  // « ⓘ » à côté des points quand deux joueurs en ont autant : le critère qui les a départagés
+  $$('#standingsBody .st-row').forEach((tr, i) => {
+    const lines = tieLines(list, rows[i]); if (!lines.length) return;
+    const cell = $('.pts', tr), tip = document.createElement('div');
+    tip.innerHTML = lines.map(esc).join('<br>'); cell.append(tip);
+    addTip(cell, tip, T('Pourquoi ce rang ?', 'Why this rank?', '¿Por qué este puesto?'));
+  });
   $('#seasonPrizeNote').hidden = !seasonDone;
+  $('#stRule').textContent = T('À égalité de points : le plus de victoires, puis la meilleure place, puis les KO entre les joueurs à égalité (mis moins subis), puis le total de KO, puis les résultats suivants (2e meilleur, 3e…). Si tout est égal, ils sont classés ex aequo et le lot est à départager.',
+    'Equal points: most wins, then best place, then knockouts between the tied players (made minus received), then total knockouts, then the next best results (2nd, 3rd…). If still equal, they share the rank and the prize is yours to decide.',
+    'Con los mismos puntos: más victorias, luego mejor puesto, luego KO entre los empatados (hechos menos recibidos), KO totales y los resultados siguientes (2º mejor, 3º…). Si todo es igual, comparten puesto y el premio queda por decidir.');
   $('#stTools').hidden = !list.length;
 
   const all = readIndex().filter(m => inGroup(m, season.groupId)).sort((a, b) => b.createdAt - a.createdAt);
@@ -4828,7 +4920,7 @@ function bindSeasonEvents() {
     openPlayerProfile(c.dataset.key, virtualSeason(currentSeasonId) ? '' : currentSeasonId);
   });
   $('#standingsBody').addEventListener('click', e => {
-    const r = e.target.closest('.st-row'); if (!r) return;
+    const r = e.target.closest('.st-row'); if (!r || e.target.closest('.info-i, .tip')) return;
     openPlayerProfile(r.dataset.key, virtualSeason(currentSeasonId) ? '' : currentSeasonId);
   });
 }

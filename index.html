@@ -27,7 +27,7 @@ try {
 try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.documentElement.dataset.theme = 'emerald'; } catch (e) {}</script>
 <link rel="stylesheet" href="fonts/fonts.css">
 <!-- ?v= : numéro de version, à augmenter à chaque modification pour que les navigateurs rechargent les fichiers -->
-<link rel="stylesheet" href="styles.css?v=182">
+<link rel="stylesheet" href="styles.css?v=185">
 <meta http-equiv="Cache-Control" content="no-cache">
 </head>
 <body>
@@ -484,6 +484,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
             </table>
           </div>
           <p class="notice" id="seasonPrizeNote" hidden>Toutes les manches prévues ont été jouées : la saison est terminée, les lots reviennent aux premiers du classement.</p>
+          <p class="help" id="stRule"></p>
           <p class="help">Cliquez sur un titre de colonne pour trier, et sur un joueur pour voir sa fiche.</p>
         </div>
 
@@ -719,7 +720,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
 <div id="playerVeil" hidden></div>
 <div id="playerMenu" class="m-menu" role="dialog" aria-label="Actions" hidden></div>
 <div id="toast" class="toast"></div>
-<script src="app.js?v=164"></script>
+<script src="app.js?v=167"></script>
 <script src="sync.js?v=16"></script>
 </body>
 </html>
