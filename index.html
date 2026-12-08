@@ -27,7 +27,7 @@ try {
 try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.documentElement.dataset.theme = 'emerald'; } catch (e) {}</script>
 <link rel="stylesheet" href="fonts/fonts.css">
 <!-- ?v= : numéro de version, à augmenter à chaque modification pour que les navigateurs rechargent les fichiers -->
-<link rel="stylesheet" href="styles.css?v=208">
+<link rel="stylesheet" href="styles.css?v=209">
 <meta http-equiv="Cache-Control" content="no-cache">
 </head>
 <body>
@@ -454,76 +454,98 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
         <!-- Configuration -->
         <div class="sv-pane" data-pane="settings" id="seasonSettings">
           <div class="cfg-tabs" id="cfgTabs" role="tablist">
-            <button type="button" data-cfg="season">1. La saison</button>
-            <button type="button" data-cfg="nights">2. Les manches</button>
-            <button type="button" data-cfg="points">3. Les points</button>
-            <button type="button" data-cfg="lots">4. Les lots</button>
+            <button type="button" data-cfg="season"><span>1. La </span><b>saison</b></button>
+            <button type="button" data-cfg="nights"><span>2. Les </span><b>manches</b></button>
+            <button type="button" data-cfg="points"><span>3. Les </span><b>points</b></button>
+            <button type="button" data-cfg="lots"><span>4. Les </span><b>lots</b></button>
           </div>
 
           <!-- 1. La saison -->
           <div class="cfg-pane" data-cfgp="season">
-            <h3>La saison</h3>
-            <div class="form">
-              <label class="cfg-wide">Nom<input type="text" id="cfgName" maxlength="60"></label>
-              <label id="cfgGroupRow">Groupe de joueurs<span id="cfgGroup" class="cfg-val"></span></label>
-            </div>
-            <div class="season-state-row">
-              <div class="season-state" id="seasonState"></div>
-              <button class="btn small-btn" id="btnSeasonClose">Terminer la saison</button>
-            </div>
-            <div class="cfg-danger">
-              <button class="btn small-btn" id="btnSeasonDel">Supprimer la saison</button>
-              <span class="help">Les tournois ne sont pas supprimés : ils sont seulement retirés de la saison.</span>
-            </div>
+            <section class="rang">
+              <h3>Nom</h3>
+              <div>
+                <label class="seul">Nom de la saison<input type="text" id="cfgName" maxlength="60"></label>
+                <p class="apres" id="cfgGroupRow">Groupe de joueurs : <b id="cfgGroup"></b></p>
+              </div>
+            </section>
+            <section class="rang">
+              <h3>État</h3>
+              <div class="ligne"><p id="seasonState"></p><button type="button" class="btn" id="btnSeasonClose">Terminer la saison</button></div>
+            </section>
+            <section class="rang">
+              <h3>Supprimer</h3>
+              <div class="ligne"><p class="muted">Les tournois ne sont pas supprimés : ils sont seulement retirés de la saison.</p><button type="button" class="btn cfg-danger" id="btnSeasonDel">Supprimer la saison</button></div>
+            </section>
           </div>
 
           <!-- 2. Les manches -->
           <div class="cfg-pane" data-cfgp="nights">
-            <h3>Quand jouez-vous ?</h3>
-            <div class="form">
-              <label>Jour des manches
-                <select id="spDay">
-                  <option value="">Variable</option>
-                  <option value="1">Lundi</option><option value="2">Mardi</option><option value="3">Mercredi</option><option value="4">Jeudi</option>
-                  <option value="5">Vendredi</option><option value="6">Samedi</option><option value="0">Dimanche</option>
-                </select>
-              </label>
-              <label>Heure<input type="time" id="spTime"></label>
-              <label>Première manche le<input type="date" id="spStart" min="2000-01-01" max="2100-12-31"></label>
-              <label>Nombre de manches prévues<input type="number" id="spPlanned" min="0" max="100" placeholder="ex. 16"></label>
-            </div>
-            <div id="spDates" class="sp-dates"></div>
-            <p class="help" id="spDatesHelp">Bar fermé ou jour férié ? Cliquez sur une date pour la sauter : la manche est repoussée d'une semaine et ne compte pas.</p>
-            <div id="spCal" class="cfg-cal"></div>
-            <h3 class="cfg-h2">Format des manches</h3>
-            <div class="form"><label class="cfg-wide">Chaque manche reprend<select id="spFormat"></select></label></div>
-            <p class="sp-tpl-sum" id="spFormatSum"></p>
-            <p class="help" id="spFormatHelp"></p>
+            <section class="rang">
+              <div><h3>Quand jouez-vous ?</h3><p class="dit">Une manche par semaine, le même jour.</p></div>
+              <div class="champs">
+                <label>Jour des manches
+                  <select id="spDay">
+                    <option value="">Variable</option>
+                    <option value="1">Lundi</option><option value="2">Mardi</option><option value="3">Mercredi</option><option value="4">Jeudi</option>
+                    <option value="5">Vendredi</option><option value="6">Samedi</option><option value="0">Dimanche</option>
+                  </select>
+                </label>
+                <label>Heure<input type="time" id="spTime"></label>
+                <label>Première manche<input type="date" id="spStart" min="2000-01-01" max="2100-12-31"></label>
+                <label>Nombre de manches<input type="number" id="spPlanned" min="0" max="100" placeholder="ex. 16"></label>
+              </div>
+            </section>
+            <section class="rang">
+              <div><h3>Les dates</h3><p class="dit" id="spDatesHelp"></p><button type="button" class="btn" id="spCalOpen">Choisir sur le calendrier</button></div>
+              <div>
+                <div id="spBilan"></div>
+                <ol id="spDates" class="s-dates cfg-dates"></ol>
+                <div id="spOthers"></div>
+              </div>
+            </section>
+            <section class="rang">
+              <div><h3>Format des manches</h3><p class="dit" id="spFormatHelp"></p></div>
+              <div><label class="seul">Chaque manche reprend<select id="spFormat"></select></label><p class="apres" id="spFormatSum"></p></div>
+            </section>
           </div>
 
           <!-- 3. Les points -->
           <div class="cfg-pane" data-cfgp="points">
-            <h3>Comment gagne-t-on des points ?</h3>
-            <div class="choice-list" id="scChoices"></div>
-            <div class="form">
-              <label id="scCustomRow">Points (1er, 2e…)<input type="text" id="scCustom" placeholder="30, 20, 15, 10"></label>
-              <label>Points par KO<input type="number" id="scKo" min="0"></label>
-              <label>Bonus de participation<input type="number" id="scPart" min="0"></label>
-              <label><span id="scItmLbl">Bonus places payées</span><input type="number" id="scItm" min="0"></label>
-              <label>Meilleurs résultats comptés<input type="number" id="scBest" min="0" placeholder="tous"></label>
-            </div>
-            <p class="help">Les KO sont comptés dans tous les tournois (ITM demande toujours qui a éliminé qui).</p>
-            <p class="help">Meilleurs résultats : avec 8, seuls les 8 meilleurs tournois de chaque joueur comptent (ses plus mauvaises manches et ses absences ne le pénalisent pas). Laissez vide pour tout compter.</p>
+            <section class="rang">
+              <div><h3>Barème</h3><p class="dit">Comment gagne-t-on des points ?</p></div>
+              <div>
+                <div class="choix" id="scChoices" role="radiogroup" aria-label="Barème"></div>
+                <label class="seul" id="scCustomRow">Points (1er, 2e…)<input type="text" id="scCustom" placeholder="30, 20, 15, 10"></label>
+              </div>
+            </section>
+            <section class="rang">
+              <div><h3>Bonus</h3><p class="dit">Les KO sont comptés dans tous les tournois (ITM demande toujours qui a éliminé qui).</p></div>
+              <div class="champs">
+                <label>Points par KO<input type="number" id="scKo" min="0"></label>
+                <label>Bonus de participation<input type="number" id="scPart" min="0"></label>
+                <label><span id="scItmLbl">Bonus places payées</span><input type="number" id="scItm" min="0"></label>
+              </div>
+            </section>
+            <section class="rang">
+              <div><h3>Meilleurs résultats</h3><p class="dit">Avec 8, seuls les 8 meilleurs tournois de chaque joueur comptent (ses plus mauvaises manches et ses absences ne le pénalisent pas). Laissez vide pour tout compter.</p></div>
+              <div class="champs"><label>Résultats comptés<input type="number" id="scBest" min="0" placeholder="tous"></label></div>
+            </section>
           </div>
 
           <!-- 4. Les lots -->
           <div class="cfg-pane" data-cfgp="lots">
-            <h3>Lots de fin de saison</h3>
-            <p class="help sv-sub">Pour les premiers du classement de la saison. Le classement les affiche dès maintenant, sous le nom des joueurs.</p>
-            <div class="form"><label>Places récompensées<input type="number" id="spPlaces" min="0" max="50" placeholder="aucune"></label></div>
-            <div id="spLots" class="sp-lots"></div>
-            <h3 class="cfg-h2">Lots de chaque manche</h3>
-            <div id="spNight"></div>
+            <section class="rang">
+              <div><h3>Lots de fin de saison</h3><p class="dit">Pour les premiers du classement de la saison. Le classement les affiche dès maintenant, sous le nom des joueurs.</p></div>
+              <div>
+                <div class="champs"><label>Places récompensées<input type="number" id="spPlaces" min="0" max="50" placeholder="aucune"></label></div>
+                <div id="spLots" class="sp-lots"></div>
+              </div>
+            </section>
+            <section class="rang">
+              <div><h3>Lots de chaque manche</h3><p class="dit" id="spNightHelp"></p></div>
+              <div id="spNight"></div>
+            </section>
           </div>
         </div>
 
@@ -683,7 +705,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
 <div id="playerVeil" hidden></div>
 <div id="playerMenu" class="m-menu" role="dialog" aria-label="Actions" hidden></div>
 <div id="toast" class="toast"></div>
-<script src="app.js?v=190"></script>
+<script src="app.js?v=192"></script>
 <script src="sync.js?v=16"></script>
 </body>
 </html>

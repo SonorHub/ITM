@@ -672,10 +672,6 @@ body.free-club .freeroll-row { display: none !important; }
 /* Saisons : total sans la règle des meilleurs résultats */
 
 /* Saison en cours / terminée */
-.season-state{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:8px 0;font-size:.9em}
-.ss-badge{padding:2px 10px;border-radius:999px;border:1px solid var(--line);font-weight:600}
-.ss-badge.live{color:var(--accent);border-color:var(--accent)}
-.ss-badge.closed{opacity:.8}
 
 /* Onglet Lots : encart de la saison */
 .lot-season { margin-top: 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
@@ -692,7 +688,6 @@ body.free-club .freeroll-row { display: none !important; }
 }
 
 /* Saisons > Réglages : état et actions sur une ligne */
-.season-state-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 /* Classement : colonnes secondaires masquées sur téléphone (elles restent dans la fiche joueur) */
 /* Structure : choix de la saison, au-dessus du format */
 .season-line { display: grid; gap: 6px; margin: 4px 0 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
@@ -701,18 +696,6 @@ body.free-club .freeroll-row { display: none !important; }
 /* Réglages : boutons de fichiers */
 .set-btns { display: flex; flex-wrap: wrap; gap: 8px; }
 
-/* Saisons : dates du calendrier */
-.sp-dates { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
-.sp-date { border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 12.5px; cursor: pointer; }
-.sp-date b { color: var(--accent-2); margin-right: 2px; }
-.sp-date small { color: var(--muted); margin-left: 2px; }
-.sp-date:hover:not([disabled]) { border-color: var(--accent); }
-.sp-date[disabled] { cursor: default; }
-.sp-date.done { border-color: var(--accent); }
-.sp-date.live { border-color: var(--accent-2); }
-.sp-date.skip { text-decoration: line-through; opacity: .55; }
-.sp-date.missed { opacity: .75; }
-.sp-tpl-sum { margin: 0 0 8px; font-weight: 600; }
 /* Accueil : prochaine soirée */
 
 /* Champs date et heure lisibles sur fond sombre */
@@ -756,9 +739,6 @@ body.free-club .freeroll-row { display: none !important; }
 .season-other .spacer { flex: 1; }
 .link-btn { background: none; border: 0; padding: 2px 0; color: var(--accent-2); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-2); }
 .link-btn:hover { text-decoration-color: var(--accent); }
-.sp-dates.ro .sp-date { cursor: default; }
-.sp-dates.ro .sp-date[data-open] { cursor: pointer; }
-.sp-dates.ro .sp-date:disabled { opacity: 1; }
 .modal.wizard h3 { margin: 6px 0 14px; }
 .wz-steps { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--muted); font-weight: 600; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 .wz-steps .on { color: var(--accent-2); }
@@ -768,25 +748,85 @@ body.free-club .freeroll-row { display: none !important; }
 .choice.on { border-color: var(--accent); background: var(--accent-soft); }
 .modal-actions .spacer { flex: 1; }
 @media (max-width: 700px) { .season-other .spacer { display: none; } }
-/* ---- Configuration d'une saison : les 4 étapes de l'assistant en onglets ---- */
-.cfg-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 18px; overflow-x: auto; scrollbar-width: none; }
-.cfg-tabs button { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted); padding: 10px 16px; font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; margin-bottom: -1px; }
+/* ---- Configuration d'une saison : 4 onglets, des rangées « titre à gauche, réglages à droite » ---- */
+.cfg-tabs { display: flex; gap: 32px; border-bottom: 1px solid var(--line); }
+.cfg-tabs button { background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; padding: 10px 0 12px; color: var(--muted); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
 .cfg-tabs button:hover { color: var(--text); }
-.cfg-tabs button.on { color: var(--accent-2); border-bottom-color: var(--accent-2); }
-.cfg-pane { max-width: 680px; }
-.cfg-pane > h3 { margin: 0 0 12px; }
-.cfg-pane .cfg-h2 { margin: 26px 0 10px; padding-top: 18px; border-top: 1px solid var(--line); }
-.cfg-pane .choice-list { margin-bottom: 14px; }
-.cfg-val { font-weight: 600; color: var(--text-2); }
-.cfg-pane .season-state-row { margin-top: 18px; }
-.cfg-danger { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--line); }
-.cfg-danger .btn { color: var(--bad); }
+.cfg-tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
+.cfg-tabs span { white-space: pre; }
+.cfg-tabs b { font-weight: inherit; display: inline-block; }
+.rang { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 18px 56px; align-items: start; padding: 32px 0; border-bottom: 1px solid var(--line); }
+.rang:last-child { border-bottom: 0; }
+.rang p { margin: 0; }
+.rang h3 { font-size: 17px; font-weight: 700; }
+.rang .dit { margin-top: 8px; color: var(--muted); line-height: 1.55; }
+.rang .dit:empty { display: none; }
+.rang .dit + .btn { margin-top: 18px; }
+.champs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px 20px; align-items: end; }
+.champs label, .seul { display: block; color: var(--text-2); font-weight: 600; font-size: 13px; }
+.seul { max-width: 410px; }
+.rang .choix + .seul { margin-top: 16px; }
+.rang :is(.champs, .seul) :is(input, select), .rang .sp-lot input { display: block; width: 100%; height: 44px; margin-top: 7px; font-size: 15px; color: var(--text); color-scheme: dark; }
+.rang .sp-lots { max-width: 620px; margin: 18px 0 0; gap: 8px; }
+.rang .sp-lot input { margin: 0; }
+.rang .sp-lots:empty { display: none; }
+.rang .apres { margin-top: 12px; color: var(--muted); }
+.ligne { display: flex; align-items: center; justify-content: space-between; gap: 12px 24px; }
+.ligne p b { display: block; font-size: 16px; }
+.cfg-danger { color: var(--bad); }
+.choix label { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 14px; padding: 14px 0; border-top: 1px solid var(--line); cursor: pointer; }
+.choix label:first-child { border-top: 0; padding-top: 0; }
+.choix input { width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--accent); }
+.choix b { display: block; font-size: 15px; }
+.choix small { font-size: 13px; color: var(--muted); }
 #spFormatHelp b { color: var(--accent-2); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
-@media (max-width: 700px) { .cfg-tabs button { padding: 10px 9px; font-size: .92em; } }
-.cfg-pane .form label.cfg-wide { grid-template-columns: auto minmax(0, 340px); justify-content: space-between; }
-#cfgName { width: 100%; }
-@media (max-width: 520px) { .cfg-tabs { display: grid; grid-template-columns: 1fr 1fr; overflow: visible; } .cfg-tabs button { text-align: left; } .cfg-pane .form label.cfg-wide { grid-template-columns: minmax(0, 1fr); gap: 6px; } }
-.ss-badge.soon { color: var(--accent-2); border-style: dashed; border-color: var(--line-2); }
+.rang .cfg-bilan { font-size: 16px; font-weight: 600; margin-bottom: 20px; }
+.cfg-bilan small { display: block; margin-top: 4px; font-size: 14px; font-weight: 500; color: var(--muted); }
+.rang .s-alerte { margin-bottom: 22px; }
+.s-dates.cfg-dates { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 14px 6px; }
+.s-dates.cfg-dates li { padding-top: 0; }
+.cfg-dates li.faite { border-color: var(--accent); }
+.cfg-dates button { all: unset; box-sizing: border-box; display: block; width: 100%; min-height: 82px; padding: 11px 0 6px; cursor: pointer; }
+.cfg-dates button:disabled { cursor: default; }
+.cfg-dates button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cfg-dates time { display: block; }
+.cfg-dates .geste { display: none; color: var(--accent-2); font-weight: 700; }
+.cfg-dates li.non time { color: var(--muted); }
+@media (hover: hover) {
+  .cfg-dates button:enabled:hover { background: var(--panel); }
+  .cfg-dates button:enabled:hover .note { display: none; }
+  .cfg-dates button:enabled:hover .geste { display: block; }
+}
+/* Fenêtre « Choisir les dates » */
+.modal.cal-box { width: min(920px, 100%); max-height: 94vh; }
+.cal-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 14px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.cal-foot p { flex: 1 1 280px; margin: 0; font-weight: 600; }
+.cal-foot small { display: block; font-size: 13px; font-weight: 500; color: var(--text-2); }
+.cal-foot .modal-actions { margin: 0; }
+.toast.act { display: flex; align-items: center; gap: 18px; width: max-content; max-width: 92vw; }
+.toast.act.show { pointer-events: auto; }
+@media (max-width: 1000px) {
+  .rang { grid-template-columns: minmax(0, 1fr); }
+  .s-dates.cfg-dates { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
+}
+@media (min-width: 761px) { .cal-box .mcals { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 760px) {
+  .cfg-tabs { gap: 0; justify-content: space-between; }
+  .cfg-tabs button { min-height: 46px; }
+  .cfg-tabs span { display: none; }
+  .cfg-tabs b::first-letter { text-transform: uppercase; }
+  .rang { padding: 26px 0; }
+  .champs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
+  .rang :is(.champs, .seul) :is(input, select), .rang .sp-lot input { font-size: 16px; }
+  .ligne { flex-direction: column; align-items: flex-start; }
+  .rang .btn, .cal-box .btn { min-height: 46px; }
+  .s-dates.cfg-dates { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 8px; }
+  .cfg-dates time { font-size: 15px; }
+  .cal-box .mcals { grid-template-columns: minmax(0, 1fr); }
+  .cal-box .mcals .mcal-d { padding: 11px 0; font-size: 15px; }
+  .cal-foot .modal-actions { width: 100%; }
+  .cal-foot .btn { flex: 1; }
+}
 .wz-when { margin: 4px 0 10px; }
 /* ---- Petit calendrier ITM (autres saisons, dernière soirée, chevauchements) ---- */
 .mcal { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--panel-2); max-width: 340px; }
@@ -814,7 +854,6 @@ button.mcal-d:hover { box-shadow: inset 0 0 0 1px var(--accent); }
 .mcal-info { display: grid; gap: 4px; font-size: 13px; margin-top: 8px; color: var(--text-2); }
 .mcal-info .warn { color: var(--bad); font-weight: 600; }
 .wz-cal { margin: 12px 0 4px; }
-.cfg-cal { margin: 4px 0 6px; }
 /* ---- Saisons : barre d'actions sous le titre, sections de la liste ---- */
 /* ---- Partager le classement ---- */
 #annText { width: 100%; resize: vertical; font: inherit; margin-bottom: 8px; }
@@ -1874,7 +1913,11 @@ body:has(#tab-joueurs.active) #balanceBar { display: none; }   /* le conseil est
 .mcals .mcal-grid { gap: 2px; font-size: 12px; }
 .mcals .mcal-d { padding: 4px 0; }
 .mcals .mcal-d.out { visibility: hidden; }
+.mcals .mcal-d.done { background: var(--bar); color: #dcbcc0; }
+.mcals .mcal-d.missed { background: none; border: 1px dashed #b5566c; color: var(--text-2); }
 .mcals .mcal-d.drag { background: var(--accent); color: var(--on-accent); }
+.mcal-legend .lg-done { background: var(--bar); }
+.mcal-legend .lg-missed { border: 1px dashed #b5566c; }
 .mcals .mcal:not(:first-child) [data-calnav="-1"], .mcals .mcal:not(:nth-child(3)) [data-calnav="1"] { visibility: hidden; }
 .modal.wizard { width: min(720px, 100%); }
 .s-partage { display: inline-flex; align-items: center; gap: 8px; }

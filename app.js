@@ -52,9 +52,15 @@ function shuffle(a) {
   return a;
 }
 let toastTimer;
-function toast(msg) {
-  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+function toast(msg, undo) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show'); t.classList.toggle('act', !!undo);
+  const hide = () => { t.classList.remove('show', 'act'); const b = $('button', t); if (b) b.remove(); };
+  if (undo) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'link-btn'; b.textContent = 'Annuler';
+    b.onclick = () => { hide(); undo(); };
+    t.append(b);
+  }
+  clearTimeout(toastTimer); toastTimer = setTimeout(hide, undo ? 7000 : 2600);
 }
 
 /* =========================================================
@@ -4038,7 +4044,6 @@ const F1 = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
 function readSeasons() { try { return JSON.parse(localStorage.getItem(KEY_SEASONS)) || []; } catch (e) { return []; } }
 function writeSeasons(list) { if (!DISPLAY) store(KEY_SEASONS, list); }
 let seasonView = 'rank';                       // vue de la page d'une saison : classement, configuration ou tournois
-let cfgCal = { id: '', month: '' };            // mois affiché par le calendrier de la configuration
 let cfgView = 'season';                        // onglet de la configuration : season, nights, points, lots
 let seasonSort = { key: 'rank', dir: 0 };      // tri des statistiques (dir 0 = sens naturel de la colonne)
 let seasonTab = 'rank';                        // classement affiché : rank (points), places, rounds (téléphone), stats
@@ -4597,15 +4602,111 @@ function renderSeasonList() {
     + years.map(y => `<button type="button" class="link-btn" data-vopen="year:${y}">année ${y}</button>`).join('')
     + '<button type="button" class="link-btn" data-vopen="all">depuis toujours</button>' : '';
 }
-/* Les dates de la configuration, en pastilles cliquables pour sauter une date */
-function nightChips(dates) {
-  const today = isoDay(new Date());
-  return dates.map(x => {
-    const st = x.skipped ? 'skip' : x.t ? (x.t.status === 'done' ? 'done' : 'live') : x.date < today ? 'missed' : 'todo';
-    const lab = x.skipped ? T('sautée', 'skipped', 'saltada') : st === 'done' ? '✓' : st === 'live' ? T('en cours', 'in progress', 'en curso') : st === 'missed' ? T('pas jouée', 'not played', 'no jugada') : '';
-    const title = x.t ? esc(x.t.name) : esc(x.skipped ? T('Cliquez pour remettre cette date', 'Click to restore this date', 'Haz clic para restaurar esta fecha') : T('Cliquez pour sauter cette date', 'Click to skip this date', 'Haz clic para saltar esta fecha'));
-    return `<button type="button" class="sp-date ${st}" data-day="${x.date}" ${x.t ? 'disabled' : ''} title="${title}"><b>${x.n || '—'}</b> ${esc(fmtDay(x.date, false))}${lab ? ` <small>${lab}</small>` : ''}</button>`;
+// Les dates d'une saison à montrer : sans nombre de manches, on n'en invente pas
+function shownNights(s) {
+  const d = seasonDates(s);
+  return seasonPrizes(s).planned ? d : d.filter(e => !e.skipped).slice(0, 1);
+}
+/* Les dates de la configuration : comme sur la page de la saison, cliquables pour sauter ou remettre */
+function cfgDatesHtml(dates, clashDays) {
+  const today = isoDay(new Date()), real = dates.filter(e => !e.skipped), done = e => !!e.t && e.t.status === 'done';
+  const next = real.find(e => e.date >= today && !done(e));
+  return dates.map(e => {
+    const double = clashDays.includes(e.date), gesture = e.t ? '' : e.skipped ? 'Remettre' : 'Sauter', what = e.skipped ? 'sautée' : `manche ${e.n}`;
+    const note = e.skipped ? '' : done(e) ? 'jouée' : e.t ? (e.t.status === 'live' ? 'en cours' : 'préparée') : e.date < today ? 'pas jouée' : double ? '⚠ même jour' : e.date === today ? 'ce soir' : e === real[real.length - 1] ? 'dernière' : '';
+    return `<li class="${cls(e.skipped && 'non', done(e) && 'faite', e === next && 'proch', double && 'double')}"><button type="button" data-day="${e.date}" ${e.t ? 'disabled' : ''} aria-label="${esc([fmtDay(e.date), what, note, gesture && gesture + ' cette date'].filter(Boolean).join(', '))}"><time datetime="${e.date}">${esc(shortDay(e.date))}</time><small>${what}</small><small class="note">${note || '&nbsp;'}</small>${gesture ? `<small class="geste">${gesture}</small>` : ''}</button></li>`;
   }).join('');
+}
+// « 12 manches, du … au … »
+function datesSum(s, dates) {
+  const real = dates.filter(e => !e.skipped), start = (s.schedule || {}).start, day = real.length ? real[0].date : validDay(start) ? start : '';
+  if (!day) return 'Aucune date pour l’instant';
+  return seasonPrizes(s).planned && real.length ? `${manches(real.length)}, du ${fmtDay(day)} au ${fmtDay(real[real.length - 1].date)}` : `Première manche le ${fmtDay(day)}`;
+}
+function cfgSumHtml(s, dates) {
+  const sum = datesSum(s, dates), done = readIndex().filter(m => m.seasonId === s.id && m.status === 'done').length;
+  const skipped = dates.filter(e => e.skipped).map(e => e.date);
+  const more = sum.startsWith('Aucune') ? 'Choisissez le jour et la date de la première manche.'
+    : !seasonPrizes(s).planned ? 'Indiquez le nombre de manches pour voir toutes les dates. Sans nombre, la saison continue chaque semaine jusqu’à ce que vous la terminiez.'
+    : [done && `${manches(done)} déjà jouée${done > 1 ? 's' : ''}.`, skipped.length && `Pas de manche ${skipped.length > 1 ? 'les' : 'le'} ${dayList(skipped)}.`].filter(Boolean).join(' ');
+  return `<p class="cfg-bilan">${sum}${more ? `<small>${more}</small>` : ''}</p>`;
+}
+/* Ce qu'un nouveau calendrier entraîne : à dire avant de l'enregistrer */
+function calEffects(s, next) {
+  const planned = seasonPrizes(next).planned, mine = readIndex().filter(m => m.seasonId === s.id), done = mine.filter(m => m.status === 'done').length;
+  const starts = !!s.upcoming && !s.closed && validDay(next.schedule.start) && next.schedule.start <= isoDay(new Date());   // des dates passées la feraient démarrer tout de suite
+  const full = !!planned && done >= planned;
+  const ends = !s.closed && !s.upcoming && !s.keepOpen && !!planned && !mine.some(m => m.status === 'live') && (full || (!!s.replaced && !datesLeft(next)));
+  const text = [mine.length && `Le calendrier actuel est remplacé, alors que ${!done ? 'la saison a déjà des tournois' : `${manches(done)} ${done > 1 ? 'sont déjà jouées' : 'est déjà jouée'}`}.`,
+    ends && (full ? 'Autant ou plus ont été jouées : la saison se terminera.' : 'La saison se terminera.'), starts && 'La saison démarrera tout de suite.'].filter(Boolean).join(' ');
+  return { ends, starts, text };
+}
+/* Change les dates de la saison ouverte. « Annuler » remet le calendrier et le nombre de manches
+   (pas proposé si la saison vient de finir ou de démarrer : cela ne se défait pas ainsi) */
+function changeDates(fn, message, undoable = true) {
+  const s = readSeasons().find(x => x.id === currentSeasonId); if (!s) return;
+  const schedule = s.schedule && clone(s.schedule), planned = seasonPrizes(s).planned;
+  updateSeason(fn);
+  toast(message(), undoable ? () => {
+    const list = readSeasons(), x = list.find(y => y.id === s.id); if (!x) return;
+    x.schedule = schedule; x.prizes = { ...seasonPrizes(x), planned };
+    writeSeasons(list); renderSeason();
+  } : null);
+}
+function toggleSkip(day) {
+  const was = (((readSeasons().find(x => x.id === currentSeasonId) || {}).schedule || {}).skipped || []).includes(day);
+  changeDates(s => { const sk = new Set((s.schedule || {}).skipped || []); sk.has(day) ? sk.delete(day) : sk.add(day); s.schedule = { ...s.schedule, skipped: [...sk] }; },
+    () => {
+      const last = shownNights(readSeasons().find(x => x.id === currentSeasonId)).filter(e => !e.skipped).pop();
+      return `${dayMonth(day)} : date ${was ? 'remise' : 'sautée'}.${last ? ` La saison finit maintenant le ${dayMonth(last.date)}.` : ''}`;
+    });
+  const b = $(`#spDates [data-day="${day}"]`); if (b) b.focus({ preventScroll: true });
+}
+/* « Choisir sur le calendrier » : glisser = première et dernière manche, clic = première seulement.
+   Rien n'est enregistré avant « Garder ces dates » */
+function calWindow() {
+  const s = readSeasons().find(x => x.id === currentSeasonId); if (!s) return;
+  const sch = { skipped: [], ...s.schedule }, pz = seasonPrizes(s), today = isoDay(new Date()), narrow = matchMedia('(max-width: 760px)').matches;
+  const draft = { ...s, schedule: { ...sch }, prizes: { ...pz } }, others = otherNights(s.groupId || '', s.id);
+  const first = validDay(sch.start) ? sch.start : today;
+  let month = monthOf(narrow && first < today ? today : first), changed = false;   // un seul mois au téléphone : celui en cours
+  const ov = document.createElement('div');
+  ov.className = 'modal-ov';
+  const draw = () => {
+    const a = document.activeElement, keepFocus = ov.contains(a) && (a.dataset.calday ? `[data-calday="${a.dataset.calday}"]` : a.dataset.calnav ? `[data-calnav="${a.dataset.calnav}"]` : '');
+    const dates = shownNights(draft), warn = changed ? calEffects(s, draft).text : '';
+    ov.innerHTML = `<div class="modal cal-box" role="dialog" aria-modal="true" aria-labelledby="calTitle"><h3 id="calTitle">Choisir les dates</h3>
+      <p class="muted">${narrow ? 'Touchez le jour de la première manche. Le nombre de manches ne change pas.' : 'Glissez de la première à la dernière manche. Un simple clic change seulement la première.'}</p>
+      ${miniCals(month, dates, others)}${calInfo(dates, others)}
+      <div class="cal-foot"><p aria-live="polite">${datesSum(draft, dates)}${warn ? `<small>⚠ ${esc(warn)}</small>` : ''}</p>
+        <div class="modal-actions"><button type="button" class="btn ghost" data-cancel>Annuler</button><button type="button" class="btn primary" data-keep>Garder ces dates</button></div></div></div>`;
+    const f = keepFocus && ov.querySelector(keepFocus); if (f) f.focus({ preventScroll: true });
+  };
+  const pick = (from, planned) => {
+    draft.schedule = { ...sch, start: from, weekday: dayDate(from).getDay() };
+    if (planned) draft.prizes = { ...pz, planned };
+    changed = true; draw();
+  };
+  const close = () => { ov.remove(); document.removeEventListener('keydown', onKey, true); };
+  const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
+  const keep = () => {
+    close(); if (!changed) return;
+    const fx = calEffects(s, draft), { start, weekday } = draft.schedule, planned = draft.prizes.planned;
+    changeDates(x => { x.schedule = { skipped: [], ...x.schedule, start, weekday }; x.prizes = { ...seasonPrizes(x), planned }; },
+      () => (planned ? `${manches(planned)} à partir du ${fmtDay(start)}` : `Première manche le ${fmtDay(start)}`), !fx.ends && !fx.starts);
+  };
+  bindCalDrag(ov, (from, to) => pick(from, rangeRounds(from, to, sch.skipped)), sch.skipped);
+  let pressed = null;
+  ov.addEventListener('pointerdown', e => { pressed = e.target; });
+  ov.addEventListener('click', e => {
+    if ((e.target === ov && pressed === ov) || e.target.closest('[data-cancel]')) return close();   // un glissé qui déborde ne ferme pas
+    if (e.target.closest('[data-keep]')) return keep();
+    const nav = e.target.closest('[data-calnav]'); if (nav) { month = shiftMonth(month, +nav.dataset.calnav); return draw(); }
+    const d = e.target.closest('[data-calday]'); if (d) pick(d.dataset.calday);
+  });
+  document.addEventListener('keydown', onKey, true);
+  document.body.appendChild(ov); draw();
+  ov.querySelector('[data-keep]').focus();
 }
 /* ---------- Petit calendrier ITM ----------
    Les manches de la saison (bordeaux) et celles des autres saisons du même groupe (doré), avec leur dernière manche (◆) :
@@ -4622,6 +4723,7 @@ function otherNights(groupId, exceptId, openOnly) {
   });
   return { map, ends: ends.sort((a, b) => a.last.localeCompare(b.last)) };
 }
+const nightState = (e, today) => (!e || e.skipped ? '' : e.t ? (e.t.status === 'done' ? 'done' : '') : e.date < today ? 'missed' : '');
 function miniCal(month, mine, others) {
   const [y, m] = month.split('-').map(Number), first = new Date(y, m - 1, 1, 12), today = isoDay(new Date());
   const mineMap = Object.fromEntries(mine.map(e => [e.date, e]));
@@ -4631,8 +4733,8 @@ function miniCal(month, mine, others) {
   for (let i = 0; i < 42; i++, d.setDate(d.getDate() + 1)) {
     if (i === 35 && d.getMonth() !== m - 1) break;
     const k = isoDay(d), me = mineMap[k], ot = others.map[k] || [];
-    const cls = ['mcal-d', d.getMonth() !== m - 1 ? 'out' : '', k === today ? 'today' : '', me ? (me.skipped ? 'skip' : 'mine') : '', ot.length ? 'other' : '', me && !me.skipped && ot.length ? 'clash' : '', me && me.n === 1 ? 'first' : ''].filter(Boolean).join(' ');
-    const tip = [me ? (me.skipped ? T('Date sautée', 'Skipped date', 'Fecha saltada') : `${T('Cette saison', 'This season', 'Esta temporada')} · ${T('manche', 'round', 'jornada')} ${me.n}`) : '',
+    const cls = ['mcal-d', d.getMonth() !== m - 1 ? 'out' : '', k === today ? 'today' : '', me ? (me.skipped ? 'skip' : 'mine') : '', ot.length ? 'other' : '', me && !me.skipped && ot.length ? 'clash' : '', me && me.n === 1 ? 'first' : '', nightState(me, today)].filter(Boolean).join(' ');
+    const tip = [me ? (me.skipped ? T('Date sautée', 'Skipped date', 'Fecha saltada') : `${T('Cette saison', 'This season', 'Esta temporada')} · ${T('manche', 'round', 'jornada')} ${me.n}${{ done: ' · jouée', missed: ' · pas jouée' }[nightState(me, today)] || ''}`) : '',
       ...ot.map(o => `${o.name} · ${T('manche', 'round', 'jornada')} ${o.n}${o.last ? ' · ' + T('dernière', 'last', 'última') : ''}`)].filter(Boolean).join('\n');
     const fin = ot.some(o => o.last) ? '<span class="fin">◆</span>' : '';
     cells += `<button type="button" class="${cls}" data-calday="${k}" title="${esc(tip)}">${d.getDate()}${fin}</button>`;
@@ -4644,8 +4746,9 @@ function miniCal(month, mine, others) {
 }
 // Six mois : assez pour glisser sur toute une saison (un seul au téléphone)
 function miniCals(month, mine, others) {
+  const today = isoDay(new Date()), has = st => mine.some(e => nightState(e, today) === st);
   return `<div class="mcals">${Array.from({ length: 6 }, (_, i) => miniCal(shiftMonth(month, i), mine, others)).join('')}</div>
-    <div class="mcal-legend"><span><i class="lg-mine"></i>${T('Cette saison', 'This season', 'Esta temporada')}</span><span><i class="lg-other"></i>${T('Autres saisons', 'Other seasons', 'Otras temporadas')}</span><span>◆ ${T('dernière manche', 'last round', 'última jornada')}</span></div>`;
+    <div class="mcal-legend"><span><i class="lg-mine"></i>${T('Cette saison', 'This season', 'Esta temporada')}</span>${has('done') ? '<span><i class="lg-done"></i>Manche jouée</span>' : ''}${has('missed') ? '<span><i class="lg-missed"></i>Pas jouée</span>' : ''}<span><i class="lg-other"></i>${T('Autres saisons', 'Other seasons', 'Otras temporadas')}</span><span>◆ ${T('dernière manche', 'last round', 'última jornada')}</span></div>`;
 }
 /* De from à to : une manche par semaine, les dates sautées ne comptent pas */
 function rangeRounds(from, to, skipped = []) {
@@ -4655,12 +4758,13 @@ function rangeRounds(from, to, skipped = []) {
 }
 /* Glisser à la souris de la première à la dernière manche. Au doigt, le geste sert à faire défiler la page.
    Les écouteurs sont sur el : le calendrier peut être redessiné sans les perdre */
-function bindCalDrag(el, onRange) {
+function bindCalDrag(el, onRange, skipped = []) {
   el.addEventListener('pointerdown', e => {
     const a = e.target.closest('[data-calday]'); if (!a || e.pointerType !== 'mouse' || e.button) return;
     e.preventDefault();   // pas de texte sélectionné pendant le geste
     const from = a.dataset.calday; let to = from;
-    const paint = (x, y) => $$('[data-calday]', el).forEach(c => c.classList.toggle('drag', c.dataset.calday >= x && c.dataset.calday <= y));
+    // seules les futures manches s'allument : le jour de la première, hors dates sautées
+    const paint = (x, y) => $$('[data-calday]', el).forEach(c => { const k = c.dataset.calday; c.classList.toggle('drag', k >= x && k <= y && dayDate(k).getDay() === dayDate(x).getDay() && !skipped.includes(k)); });
     const move = ev => {
       const hit = document.elementFromPoint(ev.clientX, ev.clientY), c = hit && hit.closest('[data-calday]');
       if (c && el.contains(c)) { to = c.dataset.calday; paint(...[from, to].sort()); }
@@ -4699,9 +4803,9 @@ function sameDay(s) {
 const dayMonth = (k, year) => dayDate(k).toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', ...(year ? { year: 'numeric' } : {}) });
 // « 10, 17 et 24 janvier » : le mois n'est écrit qu'à sa dernière date
 const dayList = l => l.map((d, i) => (i < l.length - 1 && l[i + 1].slice(0, 7) === d.slice(0, 7) ? dayDate(d).getDate() : dayMonth(d))).join(', ').replace(/, ([^,]*)$/, ' et $1');
-function clashHtml({ days, names }) {
+function clashHtml({ days, names }, link = true) {
   const n = days.length;
-  return n ? `<p class="s-alerte"><b>⚠ ${n > 1 ? `${n} manches tombent` : 'Une manche tombe'} le même jour qu’une manche de « ${esc(names.join(' », « '))} »</b> : ${n > 1 ? 'les' : 'le'} ${dayList(days)}. <button type="button" class="link-btn" data-sp="nights">Changer les dates</button></p>` : '';
+  return n ? `<p class="s-alerte"><b>⚠ ${n > 1 ? `${n} manches tombent` : 'Une manche tombe'} le même jour qu’une manche de « ${esc(names.join(' », « '))} »</b> : ${n > 1 ? 'les' : 'le'} ${dayList(days)}.${link ? ' <button type="button" class="link-btn" data-sp="nights">Changer les dates</button>' : ''}</p>` : '';
 }
 /* Dernière manche tout juste jouée et champion pas encore découvert : la page ne dit rien */
 const champSecret = s => S.seasonId === s.id && isFinished() && !S.endChamp && !!(endResult().rank || {}).final;
@@ -4841,12 +4945,13 @@ function renderSeason() {
   $$('#tab-saison .sv-pane').forEach(el => { el.hidden = el.dataset.pane !== seasonView; });
   const sc = { ...defaultScoring(), ...season.scoring };
   const isAct = !season.virtual && !season.closed && !season.upcoming;
+  const state = (title, text) => `<b>${title}</b><span class="muted">${text}</span>`;
   $('#seasonState').innerHTML = season.closed
-    ? `<span class="ss-badge closed">${T('Saison terminée', 'Season ended', 'Temporada terminada')}</span><span class="muted">${T('Elle n’accepte plus de tournois.', 'It no longer accepts tournaments.', 'Ya no acepta torneos.')}</span>`
-    : isAct ? `<span class="ss-badge live">● ${T('Saison en cours', 'Current season', 'Temporada en curso')}</span><span class="muted">${T('Les nouveaux tournois y sont ajoutés automatiquement.', 'New tournaments are added to it automatically.', 'Los torneos nuevos se añaden automáticamente.')}${seasonPrizes(season).planned && !season.keepOpen ? ' ' + T('Elle se termine toute seule après le dernier tournoi prévu.', 'It ends by itself after the last planned tournament.', 'Termina sola tras el último torneo previsto.') : ''}</span>`
-    : season.upcoming ? `<span class="ss-badge soon">${T('Saison à venir', 'Upcoming season', 'Temporada próxima')}</span><span class="muted">${validDay((season.schedule || {}).start) ? T(`Elle démarrera toute seule le ${fmtDay(season.schedule.start)}.`, `It will start by itself on ${fmtDay(season.schedule.start)}.`, `Empezará sola el ${fmtDay(season.schedule.start)}.`) : T('Choisissez la date de sa première manche (onglet Les manches).', 'Pick its first round’s date (Rounds tab).', 'Elige la fecha de su primera jornada (pestaña Las jornadas).')}</span>`
-    : `<span class="ss-badge">${T('Saison ouverte', 'Open season', 'Temporada abierta')}</span>`;
-  $('#btnSeasonClose').textContent = season.closed ? T('↺ Rouvrir la saison', '↺ Reopen the season', '↺ Reabrir la temporada') : season.upcoming ? T('▶ Démarrer maintenant', '▶ Start now', '▶ Empezar ahora') : T('Terminer la saison', 'End the season', 'Terminar la temporada');
+    ? state(T('Saison terminée', 'Season ended', 'Temporada terminada'), T('Elle n’accepte plus de tournois.', 'It no longer accepts tournaments.', 'Ya no acepta torneos.'))
+    : isAct ? state(T('Saison en cours', 'Current season', 'Temporada en curso'), T('Les nouveaux tournois y sont ajoutés automatiquement.', 'New tournaments are added to it automatically.', 'Los torneos nuevos se añaden automáticamente.') + (seasonPrizes(season).planned && !season.keepOpen ? ' ' + T('Elle se termine toute seule après le dernier tournoi prévu.', 'It ends by itself after the last planned tournament.', 'Termina sola tras el último torneo previsto.') : ''))
+    : season.upcoming ? state(T('Saison à venir', 'Upcoming season', 'Temporada próxima'), validDay((season.schedule || {}).start) ? T(`Elle démarrera toute seule le ${fmtDay(season.schedule.start)}.`, `It will start by itself on ${fmtDay(season.schedule.start)}.`, `Empezará sola el ${fmtDay(season.schedule.start)}.`) : T('Choisissez la date de sa première manche (onglet Les manches).', 'Pick its first round’s date (Rounds tab).', 'Elige la fecha de su primera jornada (pestaña Las jornadas).'))
+    : '';
+  $('#btnSeasonClose').textContent = season.closed ? T('Rouvrir la saison', 'Reopen the season', 'Reabrir la temporada') : season.upcoming ? T('Démarrer maintenant', 'Start now', 'Empezar ahora') : T('Terminer la saison', 'End the season', 'Terminar la temporada');
   // Configuration : les 4 étapes de l'assistant, en onglets
   $$('#cfgTabs [data-cfg]').forEach(b => b.classList.toggle('on', b.dataset.cfg === cfgView));
   $$('#seasonSettings .cfg-pane').forEach(el => { el.hidden = el.dataset.cfgp !== cfgView; });
@@ -4857,7 +4962,7 @@ function renderSeason() {
   $('#scChoices').innerHTML = [['linear', T('Simple', 'Simple', 'Simple'), T('Nombre de joueurs − place + 1 : sur 10 joueurs, le 1er marque 10 pts et le dernier 1 pt.', 'Players − place + 1: with 10 players, 1st scores 10 and last scores 1.', 'Jugadores − puesto + 1: con 10 jugadores, el 1º suma 10 y el último 1.')],
     ['f1', T('Barème F1', 'F1 scoring', 'Baremo F1'), T('25, 18, 15, 12, 10, 8, 6, 4, 2, 1 points pour les 10 premiers.', '25, 18, 15, 12, 10, 8, 6, 4, 2, 1 points for the top 10.', '25, 18, 15, 12, 10, 8, 6, 4, 2, 1 puntos para los 10 primeros.')],
     ['custom', T('Personnalisé', 'Custom', 'Personalizado'), T('Vous écrivez les points de chaque place (1er, 2e, 3e…).', 'You type the points for each place (1st, 2nd, 3rd…).', 'Escribes los puntos de cada puesto (1º, 2º, 3º…).')]]
-    .map(([v, l, d]) => `<button type="button" class="btn choice ${sc.mode === v ? 'on' : ''}" data-scmode="${v}"><b>${sc.mode === v ? '✓ ' : ''}${l}</b><small>${d}</small></button>`).join('');
+    .map(([v, l, d]) => `<label><input type="radio" name="scMode" value="${v}" ${sc.mode === v ? 'checked' : ''}><span><b>${l}</b><small>${d}</small></span></label>`).join('');
   $('#scCustom').value = sc.custom; $('#scCustomRow').hidden = sc.mode !== 'custom';
   $('#scPart').value = sc.participation; $('#scKo').value = sc.ko; $('#scItm').value = sc.itm; $('#scBest').value = sc.bestN || '';
 
@@ -4865,13 +4970,11 @@ function renderSeason() {
   $('#spPlanned').value = pz.planned || ''; $('#spPlaces').value = pz.places || '';
   const sch = season.schedule || {};
   $('#spDay').value = sch.weekday == null ? '' : String(sch.weekday); $('#spTime').value = sch.time || ''; $('#spStart').value = sch.start || '';
-  const cal = season.virtual ? [] : seasonDates(season), dates = pz.planned ? cal : cal.slice(0, 1);
-  $('#spDates').innerHTML = pz.planned ? nightChips(dates) : '';
-  $('#spDatesHelp').textContent = pz.planned ? 'Bar fermé ou jour férié ? Cliquez sur une date pour la sauter : la manche est repoussée d’une semaine et ne compte pas. Sur le calendrier, glissez la souris de la première à la dernière manche pour tout changer d’un geste.'
-    : 'Indiquez le nombre de manches, ou glissez la souris sur le calendrier de la première à la dernière : les dates s’affichent. Sans nombre, la saison continue chaque semaine jusqu’à ce que vous la terminiez.';
-  if (cfgCal.id !== season.id) cfgCal = { id: season.id, month: monthOf(validDay((season.schedule || {}).start) ? season.schedule.start : isoDay(new Date())) };
-  const othN = season.virtual ? null : otherNights(season.groupId || '', season.id);
-  $('#spCal').innerHTML = season.virtual ? '' : miniCals(cfgCal.month, dates, othN) + calInfo(dates, othN);
+  const dates = season.virtual ? [] : shownNights(season), clash = sameDay(season);
+  $('#spDatesHelp').textContent = pz.planned ? `Bar fermé ou jour férié ? ${matchMedia('(max-width: 760px)').matches ? 'Touchez' : 'Cliquez sur'} une date pour la sauter. La saison garde le même nombre de manches et finit une semaine plus tard.` : '';
+  $('#spBilan').innerHTML = season.virtual ? '' : cfgSumHtml(season, dates) + clashHtml(clash, false);
+  $('#spDates').innerHTML = pz.planned ? cfgDatesHtml(dates, clash.days) : '';
+  $('#spOthers').innerHTML = season.virtual ? '' : calInfo([], otherNights(season.groupId || '', season.id));
   // 2. Format des manches : le dernier tournoi, un modèle, ou le tournoi ouvert
   const tpls = readTemplates().sort((x, y) => x.name.localeCompare(y.name, LOCALE));
   const fmtVal = !season.template ? '' : season.templateId && tpls.some(t => t.id === season.templateId) ? 'tpl:' + season.templateId : 'cur';
@@ -4887,10 +4990,10 @@ function renderSeason() {
   // 4. Lots de chaque manche : saisis ici, seulement pour les manches avec lots (club à lots ou format freeroll)
   const nl = season.nightLots || { places: 0, lots: [] };
   const lotNights = freeClub() || !!(season.template && season.template.payout && season.template.payout.freeroll) || nl.places > 0;
-  fillFields($('#spNight'), lotNights ? `<p class="help sv-sub">${T('Le bar donne les mêmes lots à chaque manche ? Écrivez-les ici : chaque nouvelle manche de la saison les reprend (on peut toujours les changer dans l’onglet Lots du tournoi).', 'Same prizes every round? Write them here: each new round of the season reuses them (you can still change them in the tournament’s Prizes tab).', '¿Los mismos premios cada jornada? Escríbelos aquí: cada nueva jornada de la temporada los reutiliza.')}</p>
-      <div class="form"><label>${T('Places récompensées', 'Prize places', 'Puestos premiados')}<input type="number" id="spNightPlaces" min="0" max="20" value="${nl.places || ''}" placeholder="${esc(T('aucune', 'none', 'ninguno'))}"></label></div>
+  $('#spNightHelp').textContent = lotNights ? T('Le bar donne les mêmes lots à chaque manche ? Écrivez-les ici : chaque nouvelle manche de la saison les reprend (on peut toujours les changer dans l’onglet Lots du tournoi).', 'Same prizes every round? Write them here: each new round of the season reuses them (you can still change them in the tournament’s Prizes tab).', '¿Los mismos premios cada jornada? Escríbelos aquí: cada nueva jornada de la temporada los reutiliza.') : '';
+  fillFields($('#spNight'), lotNights ? `<div class="champs"><label>${T('Places récompensées', 'Prize places', 'Puestos premiados')}<input type="number" id="spNightPlaces" min="0" max="20" value="${nl.places || ''}" placeholder="${esc(T('aucune', 'none', 'ninguno'))}"></label></div>
       <div class="sp-lots">${Array.from({ length: Math.min(20, nl.places || 0) }, (_, i) => `<label class="sp-lot"><span>${i + 1}${i ? 'e' : 'er'}</span><input type="text" maxlength="80" data-nlot="${i}" value="${esc(nl.lots[i] || '')}" placeholder="${esc(T('ex. une tournée offerte', 'e.g. a free round', 'p. ej. una ronda gratis'))}"></label>`).join('')}</div>`
-    : `<p class="help">${T('Vos manches se jouent avec de l’argent : chaque manche paie ses gagnants selon le Payout du tournoi. Les lots de chaque manche servent aux manches gratuites (freeroll) ou au mode « club à lots ».', 'Your rounds are played for money: each round pays its winners according to the tournament’s Payout. Prizes for each round are for free rounds (freeroll) or the “prize club” mode.', 'Tus jornadas se juegan con dinero: cada jornada paga según el Payout del torneo. Los premios de cada jornada sirven para jornadas gratuitas (freeroll) o el modo «club con premios».')}</p>`);
+    : `<p class="muted">${T('Vos manches se jouent avec de l’argent : chaque manche paie ses gagnants selon le Payout du tournoi. Les lots de chaque manche servent aux manches gratuites (freeroll) ou au mode « club à lots ».', 'Your rounds are played for money: each round pays its winners according to the tournament’s Payout. Prizes for each round are for free rounds (freeroll) or the “prize club” mode.', 'Tus jornadas se juegan con dinero: cada jornada paga según el Payout del torneo. Los premios de cada jornada sirven para jornadas gratuitas (freeroll) o el modo «club con premios».')}</p>`);
   fillFields($('#spLots'), Array.from({ length: Math.min(50, pz.places || 0) }, (_, i) => `<label class="sp-lot"><span>${i + 1}${i ? 'e' : 'er'}</span>
     <input type="text" maxlength="80" data-splot="${i}" value="${esc(pz.lots[i] || '')}" placeholder="${esc(T('Lot de fin de saison', 'End-of-season prize', 'Premio de fin de temporada'))}"></label>`).join(''));
 
@@ -5254,7 +5357,7 @@ function bindSeasonEvents() {
     save(); renderTournamentSeason();
     toast(x ? T(`Ce tournoi compte pour « ${x.name} »`, `This tournament counts for “${x.name}”`, `Este torneo cuenta para «${x.name}»`) : T('Ce tournoi ne compte pour aucune saison', 'This tournament counts for no season', 'Este torneo no cuenta para ninguna temporada'));
   });
-  $('#scChoices').addEventListener('click', e => { const b = e.target.closest('[data-scmode]'); if (b) updateSeason(s => { s.scoring.mode = b.dataset.scmode; }); });
+  $('#scChoices').addEventListener('change', e => { updateSeason(s => { s.scoring.mode = e.target.value; }); $('#scChoices input:checked').focus(); });   // redessiné : le clavier garde sa place
   $('#scCustom').addEventListener('change', e => updateSeason(s => { s.scoring.custom = e.target.value; }));
   $('#scPart').addEventListener('change', e => updateSeason(s => { s.scoring.participation = num(e.target.value); }));
   $('#scKo').addEventListener('change', e => updateSeason(s => { s.scoring.ko = num(e.target.value); }));
@@ -5267,24 +5370,10 @@ function bindSeasonEvents() {
   $('#spStart').addEventListener('change', e => {
     if (e.target.value && !validDay(e.target.value)) { toast(T('Date invalide : choisissez une date entre 2000 et 2100', 'Invalid date: pick a date between 2000 and 2100', 'Fecha no válida: elige una fecha entre 2000 y 2100')); return; }
     const start = e.target.value;
-    if (start) cfgCal.month = monthOf(start);
     setSchedule({ start, ...(start ? { weekday: dayDate(start).getDay() } : {}) });   // le jour des manches suit la date choisie
   });
-  bindCalDrag($('#spCal'), async (from, to) => {
-    const s = readSeasons().find(x => x.id === currentSeasonId); if (!s) return;
-    const planned = rangeRounds(from, to, (s.schedule || {}).skipped), mine = readIndex().filter(m => m.seasonId === s.id);
-    const over = !!mine.length && mine.filter(m => m.status === 'done').length >= planned;
-    const starts = !!s.upcoming && !s.closed && from <= isoDay(new Date());   // des dates passées la feraient démarrer tout de suite
-    if ((mine.length || starts) && !await askConfirm(`Remplacer le calendrier de « ${s.name} » ?\n\n${manches(planned)} à partir du ${fmtDay(from)}.${over ? ' Autant ou plus ont déjà été jouées : la saison se terminera.' : ''}${starts ? ' La saison démarrera tout de suite.' : ''}`)) return;
-    updateSeason(x => { x.schedule = { skipped: [], ...x.schedule, start: from, weekday: dayDate(from).getDay() }; x.prizes = { ...seasonPrizes(x), planned }; });
-    toast(`${manches(planned)} à partir du ${fmtDay(from)}`);
-  });
-  $('#spCal').addEventListener('click', e => { const b = e.target.closest('[data-calnav]'); if (b) { cfgCal.month = shiftMonth(cfgCal.month, +b.dataset.calnav); renderSeason(); } });
-  $('#spDates').addEventListener('click', e => {
-    const b = e.target.closest('[data-day]'); if (!b || b.disabled) return;
-    const k = b.dataset.day;
-    updateSeason(s => { const sk = new Set((s.schedule || {}).skipped || []); sk.has(k) ? sk.delete(k) : sk.add(k); s.schedule = { ...s.schedule, skipped: [...sk] }; });
-  });
+  $('#spCalOpen').addEventListener('click', calWindow);
+  $('#spDates').addEventListener('click', e => { const b = e.target.closest('[data-day]'); if (b && !b.disabled) toggleSkip(b.dataset.day); });
   // Format des manches : dernier tournoi (rien d'enregistré), un modèle, ou le tournoi ouvert
   $('#spFormat').addEventListener('change', e => {
     const v = e.target.value;

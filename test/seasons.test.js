@@ -15,8 +15,8 @@ const ctx = {
 };
 ctx.window = ctx; ctx.self = ctx;
 vm.createContext(ctx);
-vm.runInContext(src + '\n;globalThis.__t = { defaultState, renderSeasonList, writeSeasons, writeIndex, tKey, metaOf, readSeasons, seasonTick, seasonPageHtml, seasonStandings, rangeRounds, bindCalDrag, miniCals, otherNights, startSeasonNow };', ctx);
-const { defaultState, renderSeasonList, writeSeasons, writeIndex, tKey, metaOf, readSeasons, seasonTick, seasonPageHtml, seasonStandings, rangeRounds, bindCalDrag, miniCals, otherNights, startSeasonNow } = ctx.__t;
+vm.runInContext(src + '\n;globalThis.__t = { defaultState, renderSeasonList, writeSeasons, writeIndex, tKey, metaOf, readSeasons, seasonTick, seasonPageHtml, seasonStandings, rangeRounds, bindCalDrag, miniCals, otherNights, startSeasonNow, shownNights, cfgDatesHtml, calEffects };', ctx);
+const { defaultState, renderSeasonList, writeSeasons, writeIndex, tKey, metaOf, readSeasons, seasonTick, seasonPageHtml, seasonStandings, rangeRounds, bindCalDrag, miniCals, otherNights, startSeasonNow, shownNights, cfgDatesHtml, calEffects } = ctx.__t;
 
 const list = [];
 // Manche terminée : names dans l'ordre d'arrivée
@@ -108,10 +108,22 @@ const drag = (from, to, pointerType = 'mouse') => {
   assert.ok(cells.every(c => !c.drag) && !doc.pointermove && !doc.pointerup, 'rien ne reste accroché');
   return got && [...got, lit];
 };
-assert.deepStrictEqual(drag(0, 2), ['2027-01-05', '2027-01-19', 3]);
-assert.deepStrictEqual(drag(2, 0), ['2027-01-05', '2027-01-19', 3], 'à l’envers');
+assert.deepStrictEqual(drag(0, 2), ['2027-01-05', '2027-01-19', 2]);
+assert.deepStrictEqual(drag(2, 0), ['2027-01-05', '2027-01-19', 2], 'à l’envers');
 assert.strictEqual(drag(0, 1), null, 'moins d’une semaine : rien');
 assert.strictEqual(drag(0, 2, 'touch'), null, 'au doigt : on fait défiler');
+
+// Configuration : dates cliquables, « pas jouée », et avertissements avant de changer le calendrier
+writeIndex(list);
+const cfg = season('c', { schedule: { ...cal(day(-14)), skipped: [day(0)] }, prizes: { planned: 3 } }), dates = shownNights(cfg), chips = cfgDatesHtml(dates, []);
+assert.strictEqual(dates.length, 4, 'une date sautée : même nombre de manches, une semaine de plus');
+assert.ok(count(chips, 'pas jouée</small>') === 2 && chips.includes('Remettre') && chips.includes('>dernière<'));
+assert.strictEqual(count(miniCals(day(-14).slice(0, 7), dates, otherNights('', '')), 'mcal-d mine first missed'), 1);
+assert.strictEqual(shownNights(season('c', { schedule: cal(day(0)) })).length, 1, 'sans nombre : pas de dates inventées');
+const next = (start, planned) => ({ ...cfg, schedule: cal(start), prizes: { planned } });
+assert.ok(calEffects({ ...cfg, upcoming: true }, next(day(-7), 3)).starts && !calEffects(cfg, next(day(7), 3)).text);
+const played = { ...cfg, id: 'longue' };   // 8 manches jouées
+assert.ok(calEffects(played, { ...next(day(7), 8), id: 'longue' }).ends && !calEffects(played, { ...next(day(7), 12), id: 'longue' }).ends);
 
 // « Démarrer maintenant » suit la même règle que le démarrage automatique
 (async () => {
