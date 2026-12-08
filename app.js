@@ -748,6 +748,7 @@ function tick() {
   if (S.clock.running) advanceBy(now - lastTick);
   lastTick = now;
   renderClock();
+  if (activeTab === 'home') renderHomeClock();
   if (!DISPLAY) { renderTicker(); renderMoveNotice(); }
   checkRegAnnounce();
   if (S.clock.running && now - lastSave > 2000) save();
@@ -863,17 +864,17 @@ function ringState(totalMs, leftMs, isLevel) {
   const u = last ? 1 : d > 2400 ? 60 : d > 1200 ? 30 : 10, n = last ? 60 : Math.max(1, Math.round(d / u));
   return { n, major: last ? 5 : u === 10 ? 6 : u === 30 ? 10 : 5, left: Math.min(n, Math.ceil(s / u)) };
 }
-let ringKey = '';
-function renderRing(it) {
-  const r = ringState(itemMs(it), S.clock.remaining, !!it && it.type === 'level'), g = $('#ringTicks');
-  if (ringKey !== `${r.n}/${r.major}`) {
+const renderRing = it => drawRing($('#ringTicks'), ringState(itemMs(it), S.clock.remaining, !!it && it.type === 'level'));
+/* Traits de l'anneau dans g (horloge, TV et accueil) ; le tracé vient toujours de celui de l'horloge */
+function drawRing(g, r) {
+  if (g._ring !== `${r.n}/${r.major}`) {
     const p = $('#ring'), L = p.getTotalLength();
     g.innerHTML = Array.from({ length: r.n }, (_, i) => {
       const at = L * i / r.n, a = p.getPointAtLength(at), b = p.getPointAtLength((at + 1) % L);
       const q = Math.hypot(b.x - a.x, b.y - a.y) || 1, big = !i || (r.n - i) % r.major === 0, h = (big ? 16 : 7) / q, x = -(b.y - a.y) * h, y = (b.x - a.x) * h;
       return `<line class="tick" stroke-width="${big ? 8 : 4}" x1="${a.x - x}" y1="${a.y - y}" x2="${a.x + x}" y2="${a.y + y}"/>`;
     }).join('');
-    ringKey = `${r.n}/${r.major}`; g._left = null;
+    g._ring = `${r.n}/${r.major}`; g._left = null;
   }
   if (g._left === r.left) return;
   g._left = r.left;
@@ -918,6 +919,7 @@ function renderClock() {
     mc.classList.toggle('brk', !!it && it.type === 'pause');
     $('#mcPlay').textContent = S.clock.running ? '⏸' : '▶';
   }
+  if (activeTab === 'joueurs' && PV.key !== playersPhase() + S.clock.index) renderPlayers();   // horloge lancée, ou niveau suivant (fin des inscriptions)
   if (renderedIndex !== S.clock.index) { renderBoard(); if (activeTab === 'structure') renderStructure(); }
 }
 
@@ -1357,54 +1359,237 @@ function groupPids(g) {
   if (groupPidsCache.key !== key) groupPidsCache = { key, set: new Set(idx.flatMap(m => { const t = readTournament(m.id); return t ? t.entrants.map(e => e.pid) : []; })) };
   return groupPidsCache.set;
 }
-function renderPlayers() {
-  // Base de joueurs mémorisés
-  const q = $('#dbSearch').value.trim().toLowerCase();
-  const inIds = new Set(S.entrants.map(e => e.pid));
-  $('#dbCount').textContent = DB.length;
-  $('#dbDatalist').innerHTML = DB.filter(p => !inIds.has(p.id)).map(p => `<option value="${esc(p.name)}">`).join('');
-  let list = DB.filter(p => !q || p.name.toLowerCase().includes(q)), sep = -1;
-  if (hasGroups()) {
-    const mine = groupPids(S.groupId || ''), a = list.filter(p => mine.has(p.id) || inIds.has(p.id));
-    if (a.length && a.length < list.length) { sep = a.length; list = [...a, ...list.filter(p => !(mine.has(p.id) || inIds.has(p.id)))]; }
-  }
-  const ren = p => `<button class="ibtn" data-db="ren" data-id="${p.id}" title="Renommer (ou fusionner avec un doublon)">✎</button>`;
-  $('#dbList').innerHTML = list.map((p, i) => (i === sep ? `<li class="db-sep">${T('Autres joueurs', 'Other players', 'Otros jugadores')}</li>` : '') + (inIds.has(p.id)
-    ? `<li class="in"><span class="nm" data-profile="${p.id}" title="Voir la fiche">${esc(p.name)}</span><span class="tag">inscrit ✓</span>${ren(p)}<button class="ibtn danger" data-db="del" data-id="${p.id}" title="Oublier ce joueur">✕</button></li>`
-    : `<li><span class="nm" data-profile="${p.id}" title="Voir la fiche">${esc(p.name)}</span><button class="ibtn go" data-db="reg" data-id="${p.id}" title="Inscrire">＋</button>${ren(p)}<button class="ibtn danger" data-db="del" data-id="${p.id}" title="Oublier ce joueur">✕</button></li>`)
-  ).join('') || `<li class="empty">${DB.length ? 'Aucun résultat' : 'Aucun joueur mémorisé'}</li>`;
+/* Trois moments : 'insc' (inscriptions), 'places' (tirées, horloge pas lancée), 'jeu', puis 'fini'. Une partie lancée sans tirage est 'jeu' */
+function playersPhase() {
+  if (isFinished()) return 'fini';
+  if (S.clock.running || S.clock.elapsed > 0 || S.entrants.some(e => e.eliminated)) return 'jeu';
+  return seatingExists() ? 'places' : 'insc';
+}
+/* Ce que l'organisateur a choisi sur cet écran (rien d'enregistré). tel : onglet des inscriptions sur téléphone ; late : inscrire après la clôture */
+const PV = { id: '', view: 'tables', tel: 'club', q: '', find: '', late: false, moves: '', key: '' };
+const fold = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();   // « zoe » trouve « Zoé »
+const nPlayers = n => T(`${n} joueur${n > 1 ? 's' : ''}`, `${n} player${n > 1 ? 's' : ''}`, `${n} jugador${n > 1 ? 'es' : ''}`);
+const manageBtn = e => `<button type="button" class="t-m" data-p="menu" data-id="${e.id}" aria-label="${esc(T(`Autres actions pour ${e.name}`, `More actions for ${e.name}`, `Más acciones para ${e.name}`))}">···</button>`;
+const elimBtn = e => playersPhase() === 'jeu' ? `<button type="button" class="btn ghost" data-p="elim" data-id="${e.id}">${T('Éliminer', 'Eliminate', 'Eliminar')}</button>` : '';
+const backBtns = e => (canReenter(e) ? `<button type="button" class="btn ghost re" data-p="reentry" data-id="${e.id}" title="${T('Nouvelle entrée payante : tapis neuf, nouvelle place', 'New paid entry: fresh stack, new seat', 'Nueva entrada pagada: stack nuevo, nuevo asiento')}">Re-entry</button>` : '')
+  + `<button type="button" class="btn ghost" data-p="unelim" data-id="${e.id}" title="${T('Annule une élimination enregistrée par erreur', 'Undo an elimination recorded by mistake', 'Anula una eliminación registrada por error')}">${T('Réintégrer', 'Put back in', 'Reincorporar')}</button>`;
+const stepper = (act, v, id = '') => `<span class="t-cpt"><button type="button" data-p="${act}-" data-id="${id}" aria-label="${T('Moins', 'Less', 'Menos')}">−</button><b>${v}</b><button type="button" data-p="${act}+" data-id="${id}" aria-label="${T('Plus', 'More', 'Más')}">+</button></span>`;
+/* Recaves, addons, re-entries et KO d'un joueur, en toutes lettres */
+function playerExtras(e, bs) {
+  const s = (n, w) => (n ? `${n} ${w}${n > 1 ? 's' : ''}` : '');
+  return [S.settings.rebuysOn && s(e.rebuys, T('recave', 'rebuy', 'recompra')), S.settings.addonsOn && s(e.addons, 'addon'), e.reentries ? `${e.reentries} re-entry` : '', bs && bs.kos[e.id] ? `${bs.kos[e.id]} KO` : ''].filter(Boolean).join(', ');
+}
 
-  // Inscrits
-  const st = stats(), pm = placesMap();
-  const rs = rebuyStatus();
-  $('#entrantsSummary').textContent = `${st.entries} inscrit${st.entries > 1 ? 's' : ''} · ${st.active} en jeu${S.table.maxPlayers ? ` · max ${S.table.maxPlayers}` : ''}`
-    + (rs === 'closed' ? ' · recaves terminées' : rs ? ` · recaves jusqu'au niveau ${S.settings.rebuyUntil}` : '')
-    + (regStatus() === 'closed' ? T(' · inscriptions terminées', ' · registration closed', ' · inscripciones cerradas') : regStatus() ? T(` · inscriptions jusqu'au niveau ${S.settings.regUntil}`, ` · registration until level ${S.settings.regUntil}`, ` · inscripciones hasta el nivel ${S.settings.regUntil}`) : '');
-  if (!S.entrants.length) {
-    $('#entrantsWrap').innerHTML = `<div class="notice">Aucun joueur inscrit. Tapez un nom à gauche ou cliquez sur ＋ dans la liste des joueurs enregistrés.</div>`;
-  } else {
-    const bs = bountyOn() ? bountyState() : null;
-    const rb = S.settings.rebuysOn, ad = S.settings.addonsOn;
-    const rows = S.entrants.map((e, i) => `
-      <tr class="${e.eliminated ? 'out' : ''}" data-id="${e.id}">
-        <td class="num">${i + 1}</td>
-        <td><b data-profile="${esc(playerKey(e))}" title="Voir la fiche">${esc(e.name)}</b>${e.reentries ? ` <span class="pill" title="Re-entries">↻${e.reentries > 1 ? e.reentries : ''}</span>` : ''}${e.eliminated ? `<small class="m-status">${pm[e.id]}e</small>` : ''}</td>
-        <td class="seatcell">${e.table ? `Table ${e.table} · Siège ${e.seat}` : '<span class="muted">—</span>'}</td>
-        ${rb ? `<td><span class="counter"><button class="ibtn" data-act="rebuy-">−</button><b>${e.rebuys}</b><button class="ibtn ${rs === 'closed' ? 'dim' : ''}" data-act="rebuy+" ${rs === 'closed' ? 'title="Recaves terminées"' : ''}>＋</button></span></td>` : ''}
-        ${ad ? `<td><span class="counter"><button class="ibtn" data-act="addon-">−</button><b>${e.addons}</b><button class="ibtn" data-act="addon+">＋</button></span></td>` : ''}
-        ${bs ? `<td class="seatcell">${bs.kos[e.id]} KO · ${fmtMoney(Math.round(bs.cash[e.id] * 100))}</td>` : ''}
-        <td class="col-status">${e.eliminated ? `<span class="status-out">Éliminé · ${pm[e.id]}e</span>` : pm[e.id] === 1 ? '<span class="status-in">Vainqueur</span>' : '<span class="status-in">En jeu</span>'}</td>
-        <td class="acts">
-          ${e.eliminated && canReenter(e) ? `<button class="btn small-btn primary" data-act="reentry" title="${T('Nouvelle entrée payante : tapis neuf, nouvelle place', 'New paid entry: fresh stack, new seat', 'Nueva entrada pagada: stack nuevo, nuevo asiento')}">↻ Re-entry</button>` : ''}
-          ${e.eliminated ? `<button class="btn small-btn" data-act="unelim" title="${T('Annule une élimination enregistrée par erreur', 'Undo an elimination recorded by mistake', 'Anula una eliminación registrada por error')}">Réintégrer</button>` : '<button class="btn small-btn" data-act="elim">Éliminer</button>'}
-          <button class="ibtn danger" data-act="unreg" title="Désinscrire">✕</button>
-        </td>
-      </tr>`).join('');
-    $('#entrantsWrap').innerHTML = `<div class="table-wrap"><table class="grid ent-table"><thead><tr>
-      <th class="num">#</th><th>Joueur</th><th>Place</th>${rb ? '<th>Recaves</th>' : ''}${ad ? '<th>Addons</th>' : ''}${bs ? '<th>Bounty</th>' : ''}<th class="col-status">Statut</th><th class="right">Actions</th>
-      </tr></thead><tbody>${rows}</tbody></table></div>`;
+/* Joueurs du club pas encore inscrits (ceux du groupe d'abord) ; un nom inconnu se crée d'un clic */
+function clubList() {
+  const inIds = new Set(S.entrants.map(e => e.pid)), q = PV.q.trim().replace(/\s+/g, ' '), f = fold(q), known = DB.find(p => p.name.toLowerCase() === q.toLowerCase());
+  let list = DB.filter(p => !inIds.has(p.id) && fold(p.name).includes(f)), sep = -1;
+  if (hasGroups()) {
+    const mine = groupPids(S.groupId || ''), a = list.filter(p => mine.has(p.id));
+    if (a.length && a.length < list.length) { sep = a.length; list = [...a, ...list.filter(p => !mine.has(p.id))]; }
   }
-  renderSeating();
+  if (known && list.includes(known)) { sep = -1; list = [known, ...list.filter(p => p !== known)]; }   // nom exact : c'est lui qu'Entrée inscrit
+  return list.map((p, i) => (i === sep ? `<p class="t-sep">${T('Autres joueurs', 'Other players', 'Otros jugadores')}</p>` : '')
+      + `<button type="button" class="t-add" data-p="reg" data-id="${p.id}"><b>${esc(p.name)}</b><span>${T('Inscrire', 'Register', 'Inscribir')}</span></button>`).join('')
+    + (q && !known ? `<button type="button" class="t-add neuf" data-p="new"><b>${esc(q)}</b><span>${T('Nouveau joueur', 'New player', 'Nuevo jugador')}</span></button>` : '')
+    + (list.length || (q && !known) ? '' : `<p class="m-vide">${q ? T('Déjà inscrit.', 'Already registered.', 'Ya inscrito.') : DB.length ? T('Tous les joueurs du club sont inscrits.', 'All club players are registered.', 'Todos los jugadores del club están inscritos.') : T('Tapez un premier nom : ITM le retient pour les prochaines fois.', 'Type a first name: ITM remembers it for next time.', 'Escriba un primer nombre: ITM lo recuerda para la próxima vez.')}</p>`);
+}
+function playersSide(phase) {
+  const label = T('Chercher ou ajouter un joueur', 'Find or add a player', 'Buscar o añadir un jugador');
+  const field = `<input id="pSearch" placeholder="${label}" aria-label="${label}" autocomplete="off" maxlength="80" value="${esc(PV.q)}">`;
+  if (phase !== 'jeu') return `<div class="t-reg"><h2 class="pc">${T('Joueurs du club', 'Club players', 'Jugadores del club')}</h2><h2 class="retard">${T('Un joueur en plus', 'One more player', 'Un jugador más')}</h2>${field}<div class="t-club" id="pClub">${clubList()}</div></div>`;
+  const reg = regStatus(), rb = rebuyStatus(), closed = reg === 'closed' && !PV.late, until = n => T(`jusqu’au niveau ${n}`, `until level ${n}`, `hasta el nivel ${n}`);
+  const same = reg && rb && +S.settings.regUntil === +S.settings.rebuyUntil;
+  const info = [reg === 'closed' ? (same ? T('Inscriptions et recaves terminées', 'Registration and rebuys closed', 'Inscripciones y recompras cerradas') : T('Inscriptions terminées', 'Registration closed', 'Inscripciones cerradas'))
+      : reg ? `${same ? T('Inscriptions et recaves', 'Registration and rebuys', 'Inscripciones y recompras') : T('Inscriptions', 'Registration', 'Inscripciones')} ${until(S.settings.regUntil)}` : T('Inscriptions ouvertes', 'Registration open', 'Inscripciones abiertas'),
+    same || !rb ? '' : rb === 'closed' ? T('recaves terminées', 'rebuys closed', 'recompras cerradas') : `${T('recaves', 'rebuys', 'recompras')} ${until(S.settings.rebuyUntil)}`].filter(Boolean).join(', ');
+  const pm = placesMap(), out = S.entrants.filter(e => e.eliminated).sort((a, b) => pm[a.id] - pm[b.id]), box = $('.t-out'), open = box ? box.open : innerWidth > 1100;
+  return `<div class="t-reg ${closed ? 'clos' : ''}"><p>${info}</p>${closed ? `<button type="button" class="m-lien" data-p="late">${T('Inscrire quand même', 'Register anyway', 'Inscribir de todos modos')}</button>` : `${field}<div class="t-club" id="pClub">${PV.q ? clubList() : ''}</div>`}</div>
+    <details class="t-out" ${open ? 'open' : ''}><summary>${T('Éliminés', 'Eliminated', 'Eliminados')} <span>${out.length}</span></summary>${out.map(e => `<div class="t-l ${canReenter(e) ? 'deux' : ''}"><span class="t-n">${ordinal(pm[e.id])}</span><button type="button" class="t-q" data-p="menu" data-id="${e.id}"><b>${esc(e.name)}</b></button>${backBtns(e)}</div>`).join('') || `<p class="m-vide">${T('Personne pour l’instant.', 'Nobody yet.', 'Nadie por ahora.')}</p>`}</details>`;
+}
+/* Sièges autour de la table (dessin de 1500 x 900, centre à 0,0), dans le même ordre que l'horloge : croupier en bas, siège 1 à sa gauche.
+   Plaques plus écartées que sur la TV : ici la table est petite et le nom doit rester lisible */
+function planSpots(c) {
+  if (c < 4) return [[-590, 200], ...(c > 2 ? [[0, -390]] : []), [590, 200]];
+  const low = c > 11 ? [190, 510] : c > 7 ? [235] : [], top = c - 4 - 2 * low.length, gap = top > 4 ? 1180 / (top - 1) : top > 3 ? 322 : 350;
+  return [...low.map(x => [-x, 390]), [-590, 180], [-590, -180], ...Array.from({ length: top }, (_, i) => [(i - (top - 1) / 2) * gap, -390]), [590, -180], [590, 180], ...low.slice().reverse().map(x => [x, 390])];
+}
+const playerLine = (e, n, bs) => `<div class="t-l"><span class="t-n">${n}</span><button type="button" class="t-q" data-p="menu" data-id="${e.id}"><b>${esc(e.name)}</b>${playerExtras(e, bs) ? `<small>${playerExtras(e, bs)}</small>` : ''}</button>${elimBtn(e)}${manageBtn(e)}</div>`;
+function tablesPlan(bs) {
+  const g = tableGroups(), nums = Object.keys(g).map(Number).sort((a, b) => a - b);
+  return `<div class="t-plans n${Math.min(nums.length, 3)}">${nums.map(t => {
+    const l = g[t].slice().sort((a, b) => a.seat - b.seat), names = l.map(e => e.name), title = T(`Table ${t}`, `Table ${t}`, `Mesa ${t}`);
+    return `<section class="t-un"><h3>${title}<span>${nPlayers(l.length)}</span></h3>
+      <div class="t-plan">${tableSvg()}<div class="t-nom"><b>${title}</b><span>${nPlayers(l.length)}</span></div>${planSpots(Math.max(capFor(nums.length), ...l.map(e => e.seat))).map(([x, y], i) => {
+        const e = l.find(z => z.seat === i + 1), at = `style="left:${((750 + x) / 15).toFixed(2)}%;top:${((450 + y) / 9).toFixed(2)}%"`, more = e && playerExtras(e, bs);
+        return e ? `<button type="button" class="t-s" ${at} data-p="menu" data-id="${e.id}" title="${esc(e.name)}${more ? ' : ' + more : ''}" aria-label="${T('Siège', 'Seat', 'Asiento')} ${e.seat}, ${esc(e.name)}"><i>${e.seat}</i><span>${esc(nameInitial(e.name, names))}</span>${S.settings.rebuysOn && e.rebuys ? `<sup>+${e.rebuys}</sup>` : ''}</button>`
+          : `<span class="t-s libre" ${at}><i>${i + 1}</i></span>`;
+      }).join('')}</div>
+      <div class="t-liste">${l.map(e => playerLine(e, e.seat, bs)).join('')}</div></section>`;
+  }).join('')}</div>`;
+}
+function namesRows(bs) {
+  const f = fold(PV.find.trim()), rb = S.settings.rebuysOn, ad = S.settings.addonsOn, l = active().filter(e => fold(e.name).includes(f)).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+  const row = e => {
+    const more = playerExtras(e, bs);
+    return `<div class="t-r"><button type="button" class="t-q" data-p="menu" data-id="${e.id}"><b>${esc(e.name)}</b></button><span class="t-pl">${e.table ? cap(seatTxt(e)) : T('Sans place', 'No seat', 'Sin asiento')}${more ? `<small>, ${more}</small>` : ''}</span>
+      ${rb ? stepper('rebuy', e.rebuys, e.id) : ''}${ad ? stepper('addon', e.addons, e.id) : ''}${bs ? `<span class="t-b">${bs.kos[e.id] ? `${bs.kos[e.id]} KO, ${fmtMoney(Math.round(bs.cash[e.id] * 100))}` : ''}</span>` : ''}<span class="t-fin">${elimBtn(e)}${manageBtn(e)}</span></div>`;
+  };
+  return `<div class="t-r t-tete"><span>${T('Joueur', 'Player', 'Jugador')}</span><span>${T('Place', 'Seat', 'Asiento')}</span>${rb ? `<span>${T('Recaves', 'Rebuys', 'Recompras')}</span>` : ''}${ad ? '<span>Addons</span>' : ''}${bs ? '<span>Bounty</span>' : ''}<span></span></div>`
+    + (l.map(row).join('') || `<p class="m-vide">${T('Aucun joueur à ce nom.', 'No player with that name.', 'Ningún jugador con ese nombre.')}</p>`);
+}
+function namesList(bs) {
+  const label = T('Chercher un joueur', 'Find a player', 'Buscar un jugador'), cols = `minmax(140px, 1fr) 160px ${S.settings.rebuysOn ? '110px ' : ''}${S.settings.addonsOn ? '110px ' : ''}${bs ? '120px ' : ''}170px`;
+  return `<input id="pFind" class="t-ql" placeholder="${label}" aria-label="${label}" autocomplete="off" value="${esc(PV.find)}"><div class="t-az" id="pNames" style="--cols:${cols}">${namesRows(bs)}</div>`;
+}
+function playersMain(phase) {
+  const act = active(), n = act.length, total = S.entrants.length, bs = bountyOn() ? bountyState() : null, seated = seatingExists();
+  if (phase === 'fini') {
+    const pm = placesMap();
+    return `<header class="t-tete1"><div><h2>${esc(T(`${act[0].name} remporte le tournoi`, `${act[0].name} wins the tournament`, `${act[0].name} gana el torneo`))}</h2><p>${T('Tournoi terminé. Réintégrez un joueur si une élimination était une erreur.', 'Tournament over. Put a player back in if an elimination was a mistake.', 'Torneo terminado. Reincorpore a un jugador si una eliminación fue un error.')}</p></div>
+      <div class="t-act"><button type="button" class="btn primary t-go" data-p="result">${T('Voir le résultat', 'See the result', 'Ver el resultado')}</button></div></header>
+      <div class="t-ins">${S.entrants.slice().sort((a, b) => pm[a.id] - pm[b.id]).map(e => `<div class="t-l"><span class="t-n">${ordinal(pm[e.id])}</span><button type="button" class="t-q" data-p="menu" data-id="${e.id}"><b>${esc(e.name)}</b></button>${e.eliminated ? backBtns(e) : ''}</div>`).join('')}</div>`;
+  }
+  if (phase === 'insc') {
+    const t = targetTables(n), sizes = [...new Set([Math.floor(n / t), Math.ceil(n / t)])].join(T(' ou ', ' or ', ' o '));
+    const step = (k, txt) => `<span class="t-stp">${txt}${stepper(k, S.table[k])}</span>`;
+    return `<header class="t-tete1"><div><h2>${n ? T(`${n} inscrit${n > 1 ? 's' : ''}`, `${n} registered`, `${n} inscrito${n > 1 ? 's' : ''}`) : T('Aucun inscrit', 'Nobody registered', 'Ningún inscrito')}${S.table.maxPlayers ? ` <small>${T('sur', 'of', 'de')} ${S.table.maxPlayers} ${T('maximum', 'maximum', 'máximo')}</small>` : ''}</h2>
+      <p>${n > 1 ? T(`Cela fera ${t} table${t > 1 ? 's' : ''} de ${sizes} joueurs.`, `That makes ${t} table${t > 1 ? 's' : ''} of ${sizes} players.`, `Serán ${t} mesa${t > 1 ? 's' : ''} de ${sizes} jugadores.`) : T('Choisissez les joueurs dans la liste du club, ou tapez un nom.', 'Pick players from the club list, or type a name.', 'Elija jugadores de la lista del club, o escriba un nombre.')}</p></div>
+      <div class="t-act">${step('perTable', T('Places par table', 'Seats per table', 'Asientos por mesa'))}${step('finalTable', T('Table finale', 'Final table', 'Mesa final'))}<button type="button" class="btn primary t-go" data-p="draw" ${n > 1 ? '' : 'disabled'}>${T('Tirer les places au sort', 'Draw the seats', 'Sortear los asientos')}</button></div></header>
+      <div class="t-ins">${S.entrants.map((e, i) => `<div class="t-l"><span class="t-n">${i + 1}</span><button type="button" class="t-q" data-p="menu" data-id="${e.id}"><b>${esc(e.name)}</b></button><button type="button" class="t-m" data-p="unreg" data-id="${e.id}" aria-label="${esc(T(`Désinscrire ${e.name}`, `Unregister ${e.name}`, `Dar de baja a ${e.name}`))}" title="${T('Désinscrire', 'Unregister', 'Dar de baja')}">✕</button></div>`).join('')}</div>`;
+  }
+  const nt = Object.keys(tableGroups()).length, lost = seated ? act.filter(e => !e.table) : [], view = seated ? PV.view : 'list', moves = (S.lastMoves || []).join('\n');
+  const tabs = seated ? `<div class="m-ong" role="group" aria-label="${T('Affichage', 'View', 'Vista')}">${[['tables', T('Par table', 'By table', 'Por mesa')], ['list', T('Par nom', 'By name', 'Por nombre')]].map(([k, t]) => `<button type="button" data-p="view" data-id="${k}" aria-pressed="${view === k}">${t}</button>`).join('')}</div>`
+    : `<button type="button" class="btn ghost" data-p="draw" ${n > 1 ? '' : 'disabled'}>${T('Tirer les places au sort', 'Draw the seats', 'Sortear los asientos')}</button>`;
+  const opt = T('Options des tables', 'Table options', 'Opciones de mesas'), box = $('.t-moves'), open = moves !== PV.moves ? !!movesNow() : box && box.open;   // de nouveaux déplacements s'ouvrent tout seuls
+  PV.moves = moves;
+  return `<header class="t-tete1"><div><h2>${phase === 'places' ? `${nPlayers(n)}, ${nt} ${T('table', 'table', 'mesa')}${nt > 1 ? 's' : ''}` : `${n} ${T('en jeu', 'in play', 'en juego')} <small>${T('sur', 'of', 'de')} ${total}</small>`}</h2>${phase === 'places' ? `<p>${T('Les places restent affichées sur la télé jusqu’au lancement de l’horloge.', 'Seats stay on the TV until the clock starts.', 'Los asientos siguen en la tele hasta iniciar el reloj.')}</p>` : ''}</div>
+    <div class="t-act">${tabs}${phase === 'places' ? `<button type="button" class="btn ghost" data-p="draw">${T('Refaire le tirage', 'Redraw', 'Repetir el sorteo')}</button><button type="button" class="btn primary t-go" data-p="clock">${T('Aller à l’horloge', 'Go to the clock', 'Ir al reloj')}</button>` : ''}<button type="button" class="t-m" data-p="tables" aria-label="${opt}" title="${opt}">···</button></div></header>
+    ${lost.length ? `<div class="t-perdus"><h3>${T('Sans place', 'No seat', 'Sin asiento')}, ${lost.length}<button type="button" class="btn ghost" data-p="seat">${T('Donner une place', 'Give a seat', 'Dar un asiento')}</button></h3>${view === 'tables' ? lost.map(e => playerLine(e, '–', bs)).join('') : ''}</div>` : ''}
+    ${moves ? `<details class="t-moves" ${open ? 'open' : ''}><summary>${T('Derniers déplacements', 'Latest moves', 'Últimos cambios')} <span>${S.lastMoves.length}</span></summary>${S.lastMoves.map(m => `<p>${esc(m)}</p>`).join('')}</details>` : ''}
+    ${view === 'tables' ? tablesPlan(bs) : namesList(bs)}`;
+}
+// Un joueur est à la fois dans le dessin des tables et dans la liste, l'un des deux étant masqué selon l'écran
+const shown = sel => $$(sel, $('#players')).find(x => x.offsetParent);
+function renderPlayers() {
+  renderBalanceBar();
+  if (PV.id !== S.id) Object.assign(PV, { id: S.id, tel: 'club', q: '', find: '', late: false, moves: (S.lastMoves || []).join('\n') });
+  if (activeTab !== 'joueurs') return;
+  const el = $('#players'), phase = playersPhase(), cols = ['.t-corps', '.t-cote'], y = cols.map(c => ($(c, el) || {}).scrollTop || 0);
+  PV.key = phase + S.clock.index;
+  // Tout l'écran est réécrit : on garde le défilement, et le champ ou le bouton où l'on était
+  const f = el.contains(document.activeElement) ? document.activeElement : null, caret = f && f.matches('input') ? [f.selectionStart, f.selectionEnd] : null;
+  const sel = !f ? '' : f.id ? '#' + f.id : f.dataset.p ? `[data-p="${f.dataset.p}"]` + (f.dataset.id ? `[data-id="${f.dataset.id}"]` : '') : '';
+  el.className = `players-page ${phase} tel-${PV.tel}`;
+  el.innerHTML = (phase === 'insc' ? `<div class="m-ong t-tel">${[['club', T('Joueurs du club', 'Club players', 'Jugadores del club')], ['ins', `${T('Inscrits', 'Registered', 'Inscritos')}, ${S.entrants.length}`]].map(([k, t]) => `<button type="button" data-p="tel" data-id="${k}" aria-pressed="${PV.tel === k}">${t}</button>`).join('')}</div>` : '')
+    + (phase === 'fini' ? '' : `<aside class="t-cote">${playersSide(phase)}</aside>`) + `<div class="t-corps">${playersMain(phase)}</div>`;
+  const back = sel && shown(sel);
+  if (back) { back.focus({ preventScroll: true }); if (caret) back.setSelectionRange(...caret); }
+  cols.forEach((c, i) => { if ($(c, el)) $(c, el).scrollTop = y[i]; });
+}
+
+/* Petit menu d'un joueur ou des tables : sous le bouton sur ordinateur, en bas de l'écran sur téléphone */
+let menuFrom = '';
+function playerMenuHtml(e) {
+  const pm = placesMap(), phase = playersPhase(), btn = (act, txt, cls = '') => `<button type="button" class="${cls}" data-p="${act}" data-id="${e.id}">${txt}</button>`;
+  const where = e.eliminated || phase === 'fini' ? T(`${ordinal(pm[e.id])} place`, `${ordinal(pm[e.id])} place`, `${ordinal(pm[e.id])} puesto`) : e.table ? cap(seatTxt(e)) : phase === 'insc' ? `${T('Inscription n°', 'Entry no.', 'Inscripción n.º')} ${S.entrants.indexOf(e) + 1}` : T('Sans place', 'No seat', 'Sin asiento');
+  const count = (on, act, txt, v) => (on && !e.eliminated ? `<div class="m-c"><span>${txt}</span>${stepper(act, v, e.id)}</div>` : '');
+  return `<h3>${esc(e.name)}</h3><p>${where}</p>${count(S.settings.rebuysOn, 'rebuy', T('Recaves', 'Rebuys', 'Recompras'), e.rebuys)}${count(S.settings.addonsOn, 'addon', 'Addons', e.addons)}
+    ${e.eliminated ? (canReenter(e) ? btn('reentry', 'Re-entry', 'fort') : '') + btn('unelim', T('Réintégrer', 'Put back in', 'Reincorporar')) : phase === 'jeu' ? btn('elim', T('Éliminer', 'Eliminate', 'Eliminar'), 'fort') : ''}
+    ${btn('profile', T('Voir sa fiche', 'See profile', 'Ver su ficha'))}${btn('unreg', T('Désinscrire', 'Unregister', 'Dar de baja'))}`;
+}
+const tablesMenuHtml = () => `<h3>${T('Tables', 'Tables', 'Mesas')}</h3><div class="m-c"><span>${T('Places par table', 'Seats per table', 'Asientos por mesa')}</span>${stepper('perTable', S.table.perTable)}</div><div class="m-c"><span>${T('Table finale', 'Final table', 'Mesa final')}</span>${stepper('finalTable', S.table.finalTable)}</div>
+  ${seatingExists() ? `<button type="button" data-p="balance">${T('Équilibrer les tables', 'Balance the tables', 'Equilibrar las mesas')}</button><button type="button" data-p="draw">${T('Refaire tout le tirage', 'Redraw every seat', 'Repetir todo el sorteo')}</button>` : ''}`;
+function openPlayerMenu(b, html) {
+  const m = $('#playerMenu');
+  menuFrom = `[data-p="${b.dataset.p}"]` + (b.dataset.id ? `[data-id="${b.dataset.id}"]` : '');
+  m.innerHTML = html; m.hidden = $('#playerVeil').hidden = false; m.style.left = m.style.top = '';
+  if (innerWidth > 760) {
+    const r = b.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
+    m.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
+    m.style.top = (r.bottom + h + 8 > innerHeight ? Math.max(8, r.top - h - 6) : r.bottom + 6) + 'px';
+  }
+  $('button', m).focus({ preventScroll: true });
+}
+function closePlayerMenu() {
+  if ($('#playerMenu').hidden) return;
+  $('#playerMenu').hidden = $('#playerVeil').hidden = true;
+  const b = shown(menuFrom); if (b) b.focus({ preventScroll: true });
+}
+async function playersClick(ev) {
+  const b = ev.target.closest('[data-p]'); if (!b) return;
+  const act = b.dataset.p, id = b.dataset.id, ent = S.entrants.find(x => x.id === id), inMenu = $('#playerMenu').contains(b);
+  if (act === 'menu') return ent && openPlayerMenu(b, playerMenuHtml(ent));
+  if (act === 'tables') return openPlayerMenu(b, tablesMenuHtml());
+  // Les compteurs laissent le menu ouvert, sauf s'ils posent une question
+  const count = /^(rebuy|addon|perTable|finalTable)([+-])$/.exec(act);
+  if (count) {
+    const what = count[1], up = count[2] === '+';
+    if (!ent && (what === 'rebuy' || what === 'addon')) return;
+    if (what === 'rebuy' && up) { if (bountyOn() || rebuyStatus() === 'closed') closePlayerMenu(); await requestRebuy(ent); }
+    else {
+      if (what === 'rebuy') { if (!ent.rebuys) return; checkpoint(`Retrait d'une recave (${ent.name})`); ent.rebuys--; removeLastKo(ent.id, 'rebuy'); }
+      else if (what === 'addon') { if (!up && !ent.addons) return; checkpoint(up ? `Addon de ${ent.name}` : `Retrait d'un addon (${ent.name})`); ent.addons += up ? 1 : -1; }
+      else { const v = Math.max(2, Math.min(12, S.table[what] + (up ? 1 : -1))); if (v === S.table[what]) return; checkpoint(T('Places par table', 'Seats per table', 'Asientos por mesa')); S.table[what] = v; }
+      save(); refreshData();
+    }
+    const m = $('#playerMenu');
+    if (inMenu && !m.hidden) { m.innerHTML = ent ? playerMenuHtml(ent) : tablesMenuHtml(); $(`[data-p="${act}"]`, m).focus({ preventScroll: true }); }
+    return;
+  }
+  closePlayerMenu();
+  switch (act) {
+    case 'view': PV.view = id; return renderPlayers();
+    case 'tel': PV.tel = id; return renderPlayers();
+    case 'late': PV.late = true; renderPlayers(); return $('#pSearch').focus();
+    case 'clock': return showTab('tournoi');
+    case 'result': setEndHidden(false); return showTab('tournoi');
+    case 'profile': return ent && openPlayerProfile(playerKey(ent));
+    case 'balance': return balanceTables();
+    case 'draw':
+      if (seatingExists() && !await askConfirm(T('Refaire un tirage au sort complet ? Tous les joueurs changeront de place.', 'Redraw every seat? All players will move.', '¿Repetir todo el sorteo? Todos los jugadores cambiarán de asiento.'))) return;
+      generateSeating(); return window.scrollTo(0, 0);
+    case 'seat': checkpoint(T('Places données', 'Seats given', 'Asientos dados')); active().filter(e => !e.table).forEach(seatPlayer); break;
+    case 'reg': case 'new': {
+      const name = PV.q, p = DB.find(x => x.id === id), typed = !!name && matchMedia('(pointer: fine)').matches;
+      PV.q = '';
+      if (act === 'new') await registerByName(name); else if (p) await register(p);
+      renderPlayers();   // même si la confirmation a été refusée, la recherche repart vide
+      if (typed && $('#pSearch')) $('#pSearch').focus();
+      return;
+    }
+    case 'elim': return ent && requestEliminate(ent);
+    case 'reentry': return ent && requestReentry(ent);
+    case 'unelim':   // l'ordre des éliminations est conservé ; on retire juste ce joueur de la liste
+      if (!ent) return;
+      checkpoint(`Réintégration de ${ent.name}`);
+      ent.eliminated = false; ent.elimOrder = null;
+      removeLastKo(ent.id, 'elim');
+      if (seatingExists()) seatPlayer(ent);
+      toast(T(`${ent.name} réintégré${ent.table ? ` → Table ${ent.table}, siège ${ent.seat}` : ''}`, `${ent.name} back in${ent.table ? ` → Table ${ent.table}, seat ${ent.seat}` : ''}`, `${ent.name} reincorporado${ent.table ? ` → Mesa ${ent.table}, asiento ${ent.seat}` : ''}`));
+      break;
+    case 'unreg':
+      if (!ent || !await askConfirm(T(`Désinscrire ${ent.name} de ce tournoi ?`, `Unregister ${ent.name} from this tournament?`, `¿Dar de baja a ${ent.name} de este torneo?`))) return;
+      checkpoint(`Désinscription de ${ent.name}`);
+      S.entrants = S.entrants.filter(x => x !== ent);
+      S.kos = S.kos.filter(k => k.victim !== ent.id).map(k => (k.by === ent.id ? { ...k, by: null } : k));
+      break;
+  }
+  save(); refreshData();
+}
+function bindPlayers() {
+  $$('#players, #playerMenu').forEach(el => el.addEventListener('click', playersClick));
+  $('#playerVeil').addEventListener('click', closePlayerMenu);
+  $('#players').addEventListener('input', e => {
+    if (e.target.id === 'pSearch') { PV.q = e.target.value; $('#pClub').innerHTML = playersPhase() === 'jeu' && !PV.q ? '' : clubList(); }
+    if (e.target.id === 'pFind') { PV.find = e.target.value; $('#pNames').innerHTML = namesRows(bountyOn() ? bountyState() : null); }
+  });
+  $('#players').addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || e.target.id !== 'pSearch' || !PV.q.trim()) return;
+    e.preventDefault();   // sinon la même touche appuie aussitôt sur OK dans la confirmation qui s'ouvre
+    const b = $('#pClub button'); if (b) b.click();
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#playerMenu').hidden) { e.stopPropagation(); closePlayerMenu(); } }, true);
 }
 
 function capFor(nTables) { return nTables <= 1 ? Math.max(S.table.perTable, S.table.finalTable) : S.table.perTable; }
@@ -1421,53 +1606,6 @@ function freeSeats(t, cap) {
   return f;
 }
 const pickRandom = a => a[Math.floor(Math.random() * a.length)];
-
-function renderSeating() {
-  const groups = tableGroups(), nums = Object.keys(groups).map(Number).sort((a, b) => a - b);
-  const act = active();
-  let hint = '';
-  if (!nums.length) {
-    hint = act.length ? `<div class="notice">Cliquez sur « Tirage au sort des places » pour répartir les ${act.length} joueurs sur ${targetTables(act.length)} table(s) de ${capFor(targetTables(act.length))} places max.</div>` : '';
-  } else {
-    const counts = nums.map(n => groups[n].length);
-    const unseated = act.filter(e => !e.table).length;
-    const tooMany = nums.length > targetTables(act.length);
-    const gap = Math.max(...counts) - Math.min(...counts), bigGap = gap >= balanceGap(nums.length);
-    if (unseated || tooMany || bigGap) {
-      const why = [];
-      if (unseated) why.push(`${unseated} joueur(s) sans place`);
-      if (tooMany) why.push(targetTables(act.length) === 1 ? 'table finale possible' : `une table peut être cassée (${act.length} joueurs → ${targetTables(act.length)} tables)`);
-      if (bigGap) why.push(`écart de ${gap} joueurs entre les tables`);
-      hint = `<div class="notice warn">⚖ Rééquilibrage conseillé : ${why.join(', ')}.</div>`;
-    }
-  }
-  $('#seatHint').innerHTML = hint;
-  renderBalanceBar();
-  $('#moves').innerHTML = S.lastMoves && S.lastMoves.length
-    ? `<div class="notice"><b>Derniers déplacements :</b><ul>${S.lastMoves.map(m => `<li>${esc(m)}</li>`).join('')}</ul></div>` : '';
-
-  const cap = capFor(nums.length);
-  $('#tables').innerHTML = nums.map(t => {
-    const players = groups[t];
-    const bySeat = {}, names = players.map(p => p.name); players.forEach(p => { bySeat[p.seat] = p; });
-    const c = Math.max(cap, ...players.map(p => p.seat));
-    let seats = '';
-    for (let s = 1; s <= c; s++) {
-      const a = ((90 + (s * 360) / (c + 1)) * Math.PI) / 180;   // croupier en bas, siège 1 à sa gauche, sens des aiguilles d'une montre
-      const x = 50 + 43 * Math.cos(a), y = 50 + 41 * Math.sin(a);
-      const p = bySeat[s];
-      seats += `<div class="seat ${p ? '' : 'empty'}" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%"><div class="sn">${s}</div><div class="nm">${p ? esc(nameInitial(p.name, names)) : 'libre'}</div></div>`;
-    }
-    const list = players.slice().sort((a, b) => a.seat - b.seat).map(p => `<div><b>${p.seat}</b>${esc(p.name)}</div>`).join('');
-    return `<div class="table-card"><h4>Table ${t}<span>${players.length} / ${c} joueurs</span></h4>
-      <div class="poker-table"><div class="felt"><span>TABLE ${t}</span></div>${seats}</div>
-      <div class="seat-list">${list}</div></div>`;
-  }).join('');
-
-  const seated = act.filter(e => e.table).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
-  $('#announce').innerHTML = seated.length ? `<div class="announce"><h4>Annonce des places (ordre alphabétique)</h4>
-    <div class="announce-list">${seated.map(e => `<div><b>${esc(e.name)}</b> <span>→ Table ${e.table}, siège ${e.seat}</span></div>`).join('')}</div></div>` : '';
-}
 
 function generateSeating() {
   const act = shuffle(active());
@@ -1565,7 +1703,7 @@ function balanceAdvice() {
 }
 let balanceSnooze = '';   // « Plus tard » : masqué jusqu'au prochain changement (élimination, inscription…)
 function renderBalanceBar() {
-  const els = $$('#balanceBar, #boardAdvice');   // bandeau des autres onglets ; sur l'horloge, à la place du titre
+  const els = $$('#balanceBar, #boardAdvice, #playersAdvice');   // bandeau des autres onglets ; sur l'horloge, à la place du titre ; en haut de Joueurs et tables
   const a = balanceAdvice();
   if (!a || a.sig === balanceSnooze) { els.forEach(el => { el.hidden = true; el.innerHTML = ''; }); return; }
   const txt = a.kind === 'break'
@@ -1746,7 +1884,7 @@ function registerByName(name) {
   if (!name) return;
   let p = DB.find(x => x.name.toLowerCase() === name.toLowerCase());
   if (!p) { p = { id: uid(), name }; DB.push(p); DB.sort((a, b) => a.name.localeCompare(b.name, 'fr')); saveDB(); }
-  register(p);
+  return register(p);
 }
 async function register(p) {
   if (S.entrants.some(e => e.pid === p.id)) return toast(`${p.name} est déjà inscrit`);
@@ -2562,19 +2700,19 @@ function setupStructBoxes() {
 }
 /* Textes de la page écrits avec leurs traductions (data-en, data-es) */
 function translateMarked() { $$('[data-en]').forEach(el => { el.textContent = T(el.textContent, el.dataset.en, el.dataset.es); }); }
-/* Explications du Format en bulles « ⓘ » (au clic : marche aussi au doigt) */
+/* Explication en bulle « ⓘ » (au clic : marche aussi au doigt) */
+function addTip(host, el, label = T('Explication', 'Explanation', 'Explicación')) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'info-i'; b.textContent = 'ⓘ'; b.title = label;
+  b.setAttribute('aria-label', label);
+  el.popover = 'auto'; el.classList.add('tip');
+  b.popoverTargetElement = el;
+  b.onclick = () => { const r = b.getBoundingClientRect(); el.style.left = Math.max(8, Math.min(r.left, innerWidth - 292)) + 'px'; el.style.top = r.bottom + 6 + 'px'; };
+  host.append(b);
+}
 function setupFormatTips() {
-  const tip = (host, el) => {
-    const b = document.createElement('button');
-    b.type = 'button'; b.className = 'info-i'; b.textContent = 'ⓘ';
-    b.setAttribute('aria-label', T('Explication', 'Explanation', 'Explicación'));
-    el.popover = 'auto'; el.classList.add('tip');
-    b.popoverTargetElement = el;
-    b.onclick = () => { const r = b.getBoundingClientRect(); el.style.left = Math.max(8, Math.min(r.left, innerWidth - 292)) + 'px'; el.style.top = r.bottom + 6 + 'px'; };
-    host.append(b);
-  };
-  $$('.fmt-cards .fmt-name small:not(.keep)').forEach(el => tip(el.parentElement.querySelector('b'), el));
-  tip($('.bounty-row .fmt-name b'), $('#bountyHelp'));
+  $$('.fmt-cards .fmt-name small:not(.keep)').forEach(el => addTip(el.parentElement.querySelector('b'), el));
+  addTip($('.bounty-row .fmt-name b'), $('#bountyHelp'));
 }
 /* Joueurs attendus : suit les inscrits tant qu'il n'est pas saisi à la main (settings.expected = 0) */
 function expectedPlayers() {
@@ -3015,119 +3153,129 @@ function importData(obj) {
   toast(`${list.length} tournoi${list.length > 1 ? 's' : ''} importé${list.length > 1 ? 's' : ''}${added ? ` · ${added} joueur(s) ajouté(s)` : ''}`);
 }
 
-/* Accueil : bienvenue (première visite) ou « Reprendre » + Nouveau tournoi + podium de la saison */
-/* Accueil : une carte « prochaine manche » par saison en cours qui a un calendrier */
-function homeNights(res) {
-  let night = '';
-  const allS = readSeasons();
-  allGroupIds().forEach(g => activeSeasons(allS, g).forEach(actS => {
-    const nx = nextNight(actS), pl = seasonPrizes(actS).planned, time = (actS.schedule || {}).time;
-    if (nx && !(res && nx.t && nx.t.id === res.id)) {
-      const isToday = nx.date === isoDay(new Date());
-      night += `<div class="home-card home-night">
-      <div class="home-kicker">${hasGroups() ? esc(groupName(g)) + ' · ' : ''}${esc(actS.name)} · ${T('Manche', 'Round', 'Jornada')} ${nx.n}${pl ? ' / ' + pl : ''}</div>
-      <h3>${isToday ? T('Aujourd’hui', 'Today', 'Hoy') : esc(cap(fmtDay(nx.date)))}${time ? ' · ' + esc(time.replace(/^0/, '').replace(':00', ' h').replace(':', ' h ')) : ''}</h3>
-      <div class="home-meta">${nx.t ? T('Tournoi déjà créé : il attend les joueurs', 'Tournament already created: waiting for players', 'Torneo ya creado: esperando jugadores') : actS.template ? esc(tplSummary(actS.template)) : T('Format du dernier tournoi (pas encore de manche type)', 'Format of the last tournament (no standard round yet)', 'Formato del último torneo (aún sin jornada tipo)')}</div>
-      <button class="btn primary home-cta" data-home="night" data-season="${actS.id}">▶ ${nx.t ? T('Ouvrir la manche', 'Open the round', 'Abrir la jornada') : T('Lancer la manche', 'Start the round', 'Iniciar la jornada')}</button></div>`;
-    }
-  }));
-  return night;
+/* ---------- Accueil : en haut ce qui se passe (un seul bouton doré), à droite la table de l'horloge ; dessous le classement et les résultats ---------- */
+let tableSvgId = 0;
+/* La table (même bois, même feutre que l'horloge). Ses dégradés sont dans chaque dessin : ceux d'un onglet masqué ne s'affichent pas partout */
+function tableSvg() {
+  const g = ++tableSvgId;
+  return `<svg viewBox="0 0 1200 780" aria-hidden="true"><defs><linearGradient id="w${g}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7a4e31"/><stop offset=".45" stop-color="#573520"/><stop offset="1" stop-color="#361f12"/></linearGradient><radialGradient id="f${g}" cx=".5" cy=".42" r=".72"><stop offset="0" style="stop-color:var(--felt-hi)"/><stop offset=".6" style="stop-color:var(--felt)"/><stop offset="1" style="stop-color:var(--felt-2)"/></radialGradient></defs>
+    <rect width="1200" height="780" rx="390" fill="url(#w${g})"/><rect x="36" y="36" width="1128" height="708" rx="354" fill="#000" fill-opacity=".6"/><rect x="40" y="40" width="1120" height="700" rx="350" fill="url(#f${g})" stroke="#c79f5c" stroke-width="3"/><g></g></svg>`;
 }
-function renderHome() {
-  const el = $('#homeHero'); if (!el) return;
-  seasonTick();
-  const all = readIndex().sort((a, b) => b.updatedAt - a.updatedAt);
-  renderHomeClub(all);
-  if (!all.length && !clubMode) {
-    el.innerHTML = `<div class="home-welcome">
-      <img src="itm.svg?v=2" alt="ITM" class="home-logo">
-      <div class="home-welcome-txt">
-        <h2>${T('Bienvenue sur ITM', 'Welcome to ITM', 'Bienvenido a ITM')}</h2>
-        <p class="home-tag">Instant Tournament Manager</p>
-        <p class="muted">${T('Pour commencer, quel type de tournois organisez-vous ?', 'To get started, what kind of tournaments do you run?', 'Para empezar, ¿qué tipo de torneos organizas?')}</p>
-        <div class="club-pick">
-          <button class="club-opt" data-club="money"><b>${T('Club avec argent', 'Cash club', 'Club con dinero')}</b><span>${T('Buy-in, prizepool et répartition des gains : parties entre amis, clubs.', 'Buy-in, prize pool and payouts: home games, clubs.', 'Buy-in, bote y reparto de premios: partidas entre amigos, clubes.')}</span></button>
-          <button class="club-opt" data-club="free"><b>${T('Club à lots', 'Prize club', 'Club de premios')}</b><span>${T('Tournois gratuits (freerolls) avec des lots : bars, associations, ligues.', 'Free tournaments (freerolls) with prizes: bars, associations, leagues.', 'Torneos gratuitos (freerolls) con premios: bares, asociaciones, ligas.')}</span></button>
-        </div>
-        <p class="help">${T('Vous pourrez changer plus tard dans les Réglages, en haut.', 'You can change this later in Settings, at the top.', 'Podrás cambiarlo más tarde en Ajustes, arriba.')}</p>
-        ${accountLink()}
-      </div></div>`;
-    return;
-  }
-  if (!all.length && readSeasons().some(x => !x.closed && !x.upcoming && nextNight(x))) {
-    el.innerHTML = `<div class="home-row">${homeNights(null)}
-      <div class="home-card home-new"><div class="home-kicker">Nouvelle partie</div><h3>Lancer un tournoi</h3>
-      <div class="home-meta">À partir d'un modèle ou des réglages par défaut</div>
-      <button class="btn home-cta" data-home="new">＋ Nouveau tournoi</button></div></div>`;
-    return;
-  }
-  if (!all.length) {
-    el.innerHTML = `<div class="home-welcome">
-      <img src="itm.svg?v=2" alt="ITM" class="home-logo">
-      <div class="home-welcome-txt">
-        <h2>${T('Bienvenue sur ITM', 'Welcome to ITM', 'Bienvenido a ITM')}</h2>
-        <p class="home-tag">Instant Tournament Manager</p>
-        <p class="muted">L'horloge et la gestion complète de vos tournois de poker. Tout est enregistré dans ce navigateur.</p>
-        <ol class="home-steps">
-          <li><b>Créez votre tournoi</b><span>${freeClub() ? T('tapis, recaves, structure des blindes, lots à gagner', 'stack, rebuys, blind structure, prizes to win', 'fichas, recompras, estructura de ciegas, premios') : 'buy-in, tapis, recaves, structure des blindes'}</span></li>
-          <li><b>Inscrivez les joueurs</b><span>ITM les place aux tables et s'en souvient</span></li>
-          <li><b>Lancez l'horloge</b><span>${freeClub() ? T('sons, annonces vocales, écran TV, lots affichés', 'sounds, voice announcements, TV screen, prizes on display', 'sonidos, anuncios de voz, pantalla TV, premios a la vista') : 'sons, annonces vocales, écran TV, payout automatique'}</span></li>
-        </ol>
-        <button class="btn primary home-cta" data-home="new">＋ Créer mon premier tournoi</button>
-        <p class="home-import">Vous avez une sauvegarde ITM ? <a href="#" data-home="import">Importer un fichier</a></p>
-        ${accountLink()}
-      </div></div>`;
-    return;
-  }
-  // Tournoi à reprendre : le plus récent qui n'est pas terminé (et qui a des joueurs ou a commencé)
-  const res = all.find(m => m.status === 'live') || all.find(m => m.status === 'new' && m.entries > 0);
-  const resume = res ? `<div class="home-card home-resume">
-      <div class="home-kicker">${res.status === 'live' ? (res.running ? '⏵ En cours' : '⏸ En pause') : 'En préparation'}</div>
-      <h3>${esc(res.name)}</h3>
-      <div class="home-meta">${res.status === 'live' ? `${res.onBreak ? 'Pause' : 'Niveau ' + res.level} · ${res.active} en jeu sur ${res.entries}` : `${res.entries} joueur${res.entries > 1 ? 's' : ''} inscrit${res.entries > 1 ? 's' : ''}`}${res.freeroll || freeClub() ? ' · Freeroll' : ' · ' + fmtMoney(Math.round((res.pool || 0) * 100))}</div>
-      <button class="btn primary home-cta" data-home="resume" data-id="${res.id}">▶ Reprendre</button></div>` : '';
-  const night = homeNights(res);
-  // Podium de chaque saison en cours (à défaut, de la dernière saison)
-  const seasons = readSeasons(), lives = allGroupIds().flatMap(g => activeSeasons(seasons, g));
-  const podium = (lives.length ? lives : [seasons.find(s => s.id === currentSeasonId) || seasons[0]].filter(Boolean)).map(season => {
-    const top = seasonStandings(season).list.slice(0, 3);
-    return !top.length ? '' : `<div class="home-card home-season">
-      <div class="home-kicker">${hasGroups() ? esc(groupName(season.groupId || '')) + ' · ' : ''}${esc(season.name)}${season.closed ? ' · ' + T('terminée', 'ended', 'terminada') : ''}</div>
-      ${top.map((p, i) => `<div class="home-pod"><span>${ordinal(i + 1)}</span><b data-profile="${esc(p.key)}" data-season="${season.id}">${esc(p.name)}</b><em>${ptsTxt(p.points)}</em></div>`).join('')}
-      <button class="btn small-btn" data-home="season" data-id="${season.id}">Voir le classement</button></div>`;
-  }).join('');
-  el.innerHTML = `<div class="home-row">${resume}${night}
-    <div class="home-card home-new">
-      <div class="home-kicker">Nouvelle partie</div>
-      <h3>Lancer un tournoi</h3>
-      <div class="home-meta">À partir d'un modèle, du dernier tournoi ou des réglages par défaut</div>
-      <button class="btn ${res || night ? '' : 'primary'} home-cta" data-home="new">＋ Nouveau tournoi</button></div>
-    ${podium}</div>`;
+const openedOr = id => (id === S.id && !ghost ? S : readTournament(id));
+/* Où en est l'horloge d'un tournoi, même s'il n'est pas celui ouvert (elle a continué depuis son dernier enregistrement) */
+function clockAt(t, now = Date.now()) {
+  const c = t.clock, st = t.structure;
+  let i = c.index, left = (c.remaining == null ? itemMs(st[i]) : c.remaining) - (t !== S && c.running ? Math.max(0, now - (c.savedAt || now)) : 0);
+  while (left <= 0 && i < st.length - 1) left += itemMs(st[++i]);
+  left = Math.max(0, left);
+  const it = st[i], next = st.findIndex((x, k) => k > i && x.type === 'pause');
+  return { it, left, level: st.slice(0, i + 1).filter(x => x.type === 'level').length, nextLevel: st.slice(i + 1).find(x => x.type === 'level'),
+    toBreak: it && it.type === 'pause' ? 0 : next < 0 ? null : left + sum(st.slice(i + 1, next).map(itemMs)) };
+}
+const playedDay = m => m.seasonDate || isoDay(new Date(m.createdAt));
+/* Nom sans la date que l'appli a mise à la fin : l'accueil l'écrit déjà à côté */
+const undatedName = m => [fmtDay(playedDay(m), false), dayLabel(new Date(m.createdAt))].reduce((n, d) => (n.endsWith(' · ' + d) ? n.slice(0, -d.length - 3) : n), m.name);
+const shortDay = k => dayDate(k).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' });
+const roundWord = () => T('Manche', 'Round', 'Jornada');
+const ofPlanned = s => { const n = seasonPrizes(s).planned; return n ? T(` sur ${n}`, ` of ${n}`, ` de ${n}`) : ''; };
+function formatFacts(d) {
+  if (!d) return [];
+  const total = sum(d.structure.map(x => x.min)) / 60, h = ((d.settings.assist || {}).hours) || total;
+  return [[T('Format', 'Format', 'Formato'), freeClub() || d.payout.freeroll ? 'Freeroll' : tplFormat(false, d.settings.rebuysOn, d.settings.addonsOn, d.payout.bountyMode && d.payout.bountyMode !== 'none', d.settings.reentryOn)],
+    [T('Tapis', 'Stack', 'Stack'), fmtChips(d.settings.startStack)], [T('Durée prévue', 'Planned length', 'Duración prevista'), fmtHours(Math.min(h, total))]];
 }
 
-/* Accueil : les chiffres du club et les derniers tournois */
-function renderHomeClub(all) {
-  const el = $('#homeClub'); if (!el) return;
-  if (!all.length) { el.innerHTML = ''; return; }
-  const done = all.filter(m => m.status === 'done');
-  const pools = sum(done.map(m => Math.round((m.pool || 0) * 100)));
-  const last = done[0];
-  const stat = (v, k) => `<div class="home-stat"><b>${v}</b><span>${k}</span></div>`;
-  const recent = all.slice(0, 4).map(m => `<div class="home-recent" data-home="open" data-id="${m.id}" title="Ouvrir">
-      <span class="nm">${esc(m.name)}</span>
-      <span class="muted">${new Date(m.createdAt).toLocaleDateString('fr-FR')}</span>
-      <span class="status ${m.status}">${m.status === 'done' ? (m.winner ? esc(m.winner) : 'Terminé') : m.status === 'live' ? 'En cours' : 'Pas commencé'}</span></div>`).join('');
-  el.innerHTML = `
-    <div class="home-stats">
-      ${stat(done.length, `tournoi${done.length > 1 ? 's' : ''} joué${done.length > 1 ? 's' : ''}`)}
-      ${stat(DB.length, `joueur${DB.length > 1 ? 's' : ''} enregistré${DB.length > 1 ? 's' : ''}`)}
-      ${freeClub() ? stat(sum(done.map(m => Math.min(m.entries || 0, m.places || 0))) || done.length, T('lots remis', 'prizes awarded', 'premios entregados')) : stat(fmtMoney(pools), 'de prizepools distribués')}
-      ${stat(last && last.winner ? esc(last.winner) : '—', 'dernier vainqueur')}
-    </div>
-    <div class="home-recents">
-      <div class="home-recents-head"><h3 class="lobby-sub">Derniers tournois</h3><button class="btn small-btn" data-home="all">Tous les tournois →</button></div>
-      ${recent}
-    </div>`;
+let homeLive = null;   // tournoi dont le chrono s'affiche sur l'accueil
+let homeSeason = '';   // saison choisie dans le classement
+function homeTournament(m, t) {
+  const season = readSeasons().find(s => s.id === m.seasonId), day = fmtDay(playedDay(m));
+  const name = undatedName(m), o = { title: season && name.startsWith(season.name + ' · ') ? name.slice(season.name.length + 3) : name, sub: season ? `${season.name}, ${day}` : cap(day), id: m.id };
+  if (m.status === 'live') {
+    const lot = lotOf(t, 1), third = isFreeroll(t) ? (lot ? [T('Premier lot', 'First prize', 'Primer premio'), esc(lot)] : null) : ['Prizepool', fmtMoney(Math.round(stats(t).pool * 100))];
+    return { ...o, live: t, kicker: t.clock.running ? T('En cours', 'In progress', 'En curso') : T('Horloge arrêtée', 'Clock stopped', 'Reloj parado'),
+      facts: [[T('Joueurs', 'Players', 'Jugadores'), `${m.active} <small>${T('sur', 'of', 'de')} ${m.entries}</small>`], [T('Pause dans', 'Break in', 'Pausa en'), '<span id="homeBreak"></span>'], ...(third ? [third] : [])],
+      go: ['resume', T('Ouvrir l’horloge', 'Open the clock', 'Abrir el reloj')], go2: ['players', T('Joueurs et tables', 'Players and tables', 'Jugadores y mesas')] };
+  }
+  const time = fmtHour(((season || {}).schedule || {}).time), n = m.entries, today = playedDay(m) === isoDay(new Date()), regs = T(`${n} inscrit${n > 1 ? 's' : ''}`, `${n} registered`, `${n} inscrito${n > 1 ? 's' : ''}`);
+  const seated = t.entrants.some(e => e.table);
+  return { ...o, kicker: seated ? T('Prêt à commencer', 'Ready to start', 'Listo para empezar') : T('Inscriptions en cours', 'Registration open', 'Inscripciones abiertas'),
+    facts: [[T('Inscrits', 'Registered', 'Inscritos'), n], ...formatFacts(t).slice(1)],
+    felt: time ? [today ? T('Aujourd’hui', 'Today', 'Hoy') : cap(fmtDay(playedDay(m), false)), esc(time), regs] : [T('Inscrits', 'Registered', 'Inscritos'), n, ''],
+    ...(seated ? { go: ['resume', T('Ouvrir l’horloge', 'Open the clock', 'Abrir el reloj')], go2: ['players', T('Joueurs et tables', 'Players and tables', 'Jugadores y mesas')] }
+      : { go: ['players', n ? T('Continuer les inscriptions', 'Continue registration', 'Seguir con las inscripciones') : T('Inscrire les joueurs', 'Register the players', 'Inscribir a los jugadores')] }) };
+}
+function homeNight({ season, n }) {
+  const days = Math.round((dayDate(n.date) - dayDate(isoDay(new Date()))) / 864e5), time = (season.schedule || {}).time || '', hour = fmtHour(time), round = `${roundWord()} ${n.n}`;
+  const when = days > 1 ? T(`Dans ${days} jours`, `In ${days} days`, `Dentro de ${days} días`) : days ? T('Demain', 'Tomorrow', 'Mañana') : time >= '17' ? T('Ce soir', 'Tonight', 'Esta noche') : T('Aujourd’hui', 'Today', 'Hoy');
+  return { kicker: days ? T('Prochaine manche', 'Next round', 'Próxima jornada') : when, title: days ? cap(fmtDay(n.date)) : round,
+    sub: days ? `${season.name}, ${round.toLowerCase()}${ofPlanned(season)}` : `${season.name}, ${fmtDay(n.date)}`, facts: formatFacts(n.t ? openedOr(n.t.id) : season.template || roundSource(season)),
+    felt: hour ? [when, esc(hour), round + ofPlanned(season)] : [round + ofPlanned(season), `<span class="nom">${when}</span>`, ''],
+    ...(n.t ? { id: n.t.id, go: ['players', T('Inscrire les joueurs', 'Register the players', 'Inscribir a los jugadores')] } : { season: season.id, go: ['night', T('Préparer la manche', 'Prepare the round', 'Preparar la jornada')] }) };
+}
+function homeHtml(all) {
+  const link = (act, txt, more = '') => `<button type="button" class="m-lien" data-home="${act}"${more}>${txt}</button>`;
+  const page = (left, felt) => `<section class="a-haut"><div class="a-g">${left}</div><div class="a-table">${tableSvg()}<div class="a-felt">${felt}</div></div></section>`;
+  const logo = '<img class="a-logo" src="itm.svg?v=2" alt="ITM">';
+  if (!all.length && !clubMode) return page(`<h1>${T('Bienvenue sur ITM', 'Welcome to ITM', 'Bienvenido a ITM')}</h1><p class="a-d">${T('Quel genre de tournois organisez-vous ?', 'What kind of tournaments do you run?', '¿Qué tipo de torneos organiza?')}</p>
+    <div class="a-choix"><button type="button" data-club="free"><b>${T('Tournois à lots', 'Prize tournaments', 'Torneos con premios')}</b><span>${T('Entrée gratuite, on joue des lots : bars, associations, ligues.', 'Free entry, played for prizes: bars, associations, leagues.', 'Entrada gratuita, se juegan premios: bares, asociaciones, ligas.')}</span></button>
+    <button type="button" data-club="money"><b>${T('Tournois avec argent', 'Money tournaments', 'Torneos con dinero')}</b><span>${T('Buy-in, prizepool et gains : parties entre amis, clubs.', 'Buy-in, prize pool and payouts: home games, clubs.', 'Buy-in, bote y premios: partidas entre amigos, clubes.')}</span></button></div>
+    <p class="a-petit">${T('Ce choix se change dans les Réglages.', 'You can change this in Settings.', 'Se puede cambiar en Ajustes.')} ${accountLink()}</p>`, logo);
+
+  const res = all.find(m => m.status === 'live') || all.find(m => m.status === 'new' && m.entries > 0), t = res && openedOr(res.id);
+  const seasons = readSeasons(), lives = allGroupIds().flatMap(g => activeSeasons(seasons, g));
+  const byDate = l => l.filter(x => x.n).sort((a, b) => (a.n.date + ((a.season.schedule || {}).time || '')).localeCompare(b.n.date + ((b.season.schedule || {}).time || '')));
+  const nights = byDate(lives.map(season => ({ season, n: nextNight(season, t ? res.id : '') })));
+  if (!all.length && !nights.length) return page(`<h1>${T('Votre premier tournoi', 'Your first tournament', 'Su primer torneo')}</h1>
+    <ol class="a-pas"><li><b>${T('Choisissez un format', 'Choose a format', 'Elija un formato')}</b><span>${T('ou gardez les réglages par défaut', 'or keep the default settings', 'o conserve los ajustes por defecto')}</span></li>
+    <li><b>${T('Inscrivez les joueurs', 'Register the players', 'Inscriba a los jugadores')}</b><span>${T('ITM tire les places et retient les noms', 'ITM draws the seats and remembers the names', 'ITM sortea los asientos y recuerda los nombres')}</span></li>
+    <li><b>${T('Lancez l’horloge', 'Start the clock', 'Inicie el reloj')}</b><span>${T('et affichez-la sur la télé', 'and show it on the TV', 'y muéstrelo en la tele')}</span></li></ol>
+    <div class="a-act"><button type="button" class="btn primary" data-home="new">${NEW_TITLE()}</button></div>
+    <p class="a-petit">${accountLink()}${T('Une sauvegarde ITM ?', 'An ITM backup?', '¿Una copia de ITM?')} ${link('import', T('Importer un fichier', 'Import a file', 'Importar un archivo'))}</p>`, logo);
+
+  const done = all.filter(m => m.status === 'done').sort((a, b) => playedDay(b).localeCompare(playedDay(a)) || b.createdAt - a.createdAt), last = done[0];
+  const h = t ? homeTournament(res, t) : nights.length ? homeNight(nights[0])
+    : { kicker: T('Aucun tournoi prévu', 'No tournament planned', 'Ningún torneo previsto'), title: T('On rejoue quand ?', 'When do we play next?', '¿Cuándo jugamos?'),
+      sub: T('Partez d’un modèle, ou reprenez les réglages du dernier tournoi.', 'Start from a template, or reuse the last tournament’s settings.', 'Parta de una plantilla, o retome los ajustes del último torneo.'), facts: [], go: ['new', NEW_TITLE()],
+      felt: last && last.winner ? [T('Dernier vainqueur', 'Last winner', 'Último ganador'), `<span class="nom">${esc(last.winner)}</span>`, esc(`${undatedName(last)}, ${shortDay(playedDay(last))}`)] : null };
+  homeLive = h.live || null;
+  const btn = ([act, txt], cls) => `<button type="button" class="btn ${cls}" data-home="${act}" data-id="${h.id || ''}" data-season="${h.season || ''}">${txt}</button>`;
+  const top = page(`<p class="a-k">${h.kicker}</p><h1>${esc(h.title)}</h1><p class="a-d">${esc(h.sub)}</p>
+    ${h.facts.length ? `<dl class="a-f">${h.facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>` : ''}
+    <div class="a-act">${btn(h.go, 'primary')}${h.go2 ? btn(h.go2, 'ghost') : ''}</div>`, h.live ? '' : h.felt ? `<span>${h.felt[0]}</span><b>${h.felt[1]}</b><span>${h.felt[2]}</span>` : logo);
+
+  // À venir : les autres tournois pas terminés, puis la prochaine date de chaque saison
+  const row = (attrs, a, b, c) => `<button type="button" class="a-l" ${attrs}><span>${esc(a)}</span><b>${esc(b)}</b><em>${esc(c)}</em></button>`;
+  const coming = t || !nights.length ? nights : byDate([...nights.slice(1), { season: nights[0].season, n: nextNight(nights[0].season, '', nights[0].n.date) }]), today = isoDay(new Date());
+  const others = all.filter(m => m.status !== 'done' && m !== res && !nights.some(x => x.n.t && x.n.t.id === m.id)).slice(0, 3);
+  const next = others.map(m => row(`data-home="${m.status === 'new' ? 'players' : 'open'}" data-id="${m.id}"`, shortDay(playedDay(m)), undatedName(m), m.status === 'live' ? T('En cours', 'In progress', 'En curso') : T('Pas commencé', 'Not started', 'Sin empezar')))
+    .concat(coming.map(({ season, n }) => row(n.t ? `data-home="${n.t.status === 'live' ? 'open' : 'players'}" data-id="${n.t.id}"` : `data-home="${n.date === today ? 'night' : 'season'}" data-id="${season.id}" data-season="${season.id}"`,
+      shortDay(n.date), lives.length > 1 ? `${season.name}, ${roundWord().toLowerCase()} ${n.n}` : `${roundWord()} ${n.n}`, fmtHour((season.schedule || {}).time)))).join('');
+  const results = done.slice(0, 4).map(m => row(`data-home="open" data-id="${m.id}"`, shortDay(playedDay(m)), undatedName(m), m.winner || '')).join('');
+  // Classement de chaque saison en cours (à défaut, de la dernière ouverte)
+  const ranks = (lives.length ? lives : [seasons.find(s => s.id === currentSeasonId) || seasons[0]].filter(Boolean)).map(s => ({ s, list: seasonStandings(s).list.slice(0, 7) })).filter(x => x.list.length);
+  const r = ranks.find(x => x.s.id === homeSeason) || ranks[0], sName = s => (hasGroups() ? groupName(s.groupId || '') + ' · ' : '') + s.name + (s.closed ? `, ${T('terminée', 'ended', 'terminada')}` : '');
+  const left = !r ? '' : `<section><header>${ranks.length > 1 ? `<div class="m-ong">${ranks.map(x => `<button type="button" data-home="rank" data-id="${x.s.id}" aria-pressed="${x === r}">${esc(sName(x.s))}</button>`).join('')}</div>` : `<h2>${esc(sName(r.s))}</h2>`}${link('season', T('Classement', 'Standings', 'Clasificación'), ` data-id="${r.s.id}"`)}</header>
+    ${r.list.map((p, i) => `<button type="button" class="a-l a-c" data-home="profile" data-id="${esc(p.key)}" data-season="${r.s.id}"><span>${i + 1}</span><b>${esc(p.name)}</b><em>${ptsTxt(p.points)}</em></button>`).join('')}</section>`;
+  const right = next || results ? `<section>${next ? `<header><h2>${others.length ? T('En cours et à venir', 'In progress and upcoming', 'En curso y próximos') : T('À venir', 'Upcoming', 'Próximos')}</h2></header>${next}` : ''}
+    ${results ? `<header class="${next ? 'a-sep' : ''}"><h2>${T('Derniers résultats', 'Latest results', 'Últimos resultados')}</h2>${link('all', T('Tous les tournois', 'All tournaments', 'Todos los torneos'))}</header>${results}` : ''}</section>` : '';
+  return top + (left || right ? `<div class="a-bas">${left}${right}</div>` : '');
+}
+function renderHome() {
+  seasonTick();
+  homeLive = null;
+  const el = $('#homeHero');
+  el.innerHTML = homeHtml(readIndex().sort((a, b) => b.updatedAt - a.updatedAt));
+  $('#btnNew').hidden = !!$('[data-home="new"], [data-club]', el);   // l'écran porte déjà ce bouton en grand
+  renderHomeClock();
+}
+/* Le chrono de l'accueil, rafraîchi avec l'horloge */
+function renderHomeClock() {
+  if (!homeLive) return;
+  const t = homeLive.id === S.id && !ghost ? S : homeLive;
+  const c = clockAt(t), lv = c.it && c.it.type === 'level', b = lv ? c.it : c.nextLevel;
+  put($('#homeHero .a-felt'), `<span>${lv ? `${T('Niveau', 'Level', 'Nivel')} ${c.level}` : T('Pause', 'Break', 'Pausa')}</span><b class="${t.clock.running ? '' : 'stop'}">${fmtTime(c.left)}</b><span>${b ? `<em>${fmtBlind(b.sb)} / ${fmtBlind(b.bb)}</em>` : ''}</span>`);
+  put($('#homeBreak'), c.toBreak == null ? '—' : c.toBreak ? fmtMin(Math.ceil(c.toBreak / 60000)) : T('en cours', 'now', 'ahora'));
+  drawRing($('#homeHero .a-table g'), ringState(itemMs(c.it), c.left, lv));
 }
 
 /* ---------- Ajouter, importer et exporter des joueurs (noms et pseudos uniquement) ---------- */
@@ -3238,30 +3386,34 @@ function initClubPlayerTools() {
   $('#cpImport').addEventListener('click', openImport);
   $('#cpExport').textContent = T('Exporter', 'Export', 'Exportar');
   $('#cpExport').addEventListener('click', exportPlayers);
+  $('#cpGroupNew').innerHTML = newGroupBtn();
+  $('#cpGroupHelp').innerHTML = `${esc(groupHelp()).replace(/\n/g, '<br>')}<br>${T('Une seule bande de joueurs ? Vous n’en avez pas besoin. Pour renommer ou supprimer un groupe : onglet Saisons.', 'Only one set of players? You do not need groups. To rename or delete a group: Seasons tab.', '¿Un solo grupo de amigos? No los necesita. Para renombrar o eliminar un grupo: pestaña Saisons.')}`;
+  addTip($('#cpGroupNew'), $('#cpGroupHelp'), T('À quoi servent les groupes ?', 'What are groups for?', '¿Para qué sirven los grupos?'));
 }
 
 /* Club : liste des joueurs enregistrés avec leur bilan */
 let clubPlayerGroup = 'all';   // filtre de la page Joueurs quand il y a des groupes
-let groupHelpOpen = false;     // la liste est redessinée à chaque frappe : on retient que l'aide est dépliée
 const groupHelp = () => T('Un groupe est un cercle de joueurs qui a son propre classement, par exemple « Famille » et « Collègues ».\nVous choisissez le groupe d’une saison ou d’un tournoi (onglet Structure) : les joueurs qui y participent apparaissent alors dans ce groupe.',
   'A group is a circle of players with its own ranking, for example “Family” and “Colleagues”.\nYou choose the group of a season or a tournament (Structure tab): the players who take part then appear in that group.',
   'Un grupo es un círculo de jugadores con su propia clasificación, por ejemplo «Familia» y «Compañeros».\nElija el grupo de una temporada o de un torneo (pestaña Structure): los jugadores que participan aparecen entonces en ese grupo.');
+const newGroupBtn = () => `<button type="button" class="btn ghost" data-grp="new" title="${esc(T('Séparer vos joueurs en plusieurs groupes, chacun avec ses saisons et son classement', 'Split your players into several groups, each with its own seasons and ranking', 'Separa a tus jugadores en varios grupos, cada uno con sus temporadas y su clasificación'))}">＋ ${T('Groupe', 'Group', 'Grupo')}</button>`;
 function renderClubPlayers() {
   const el = $('#clubPlayers'); if (!el) return;
   const q = $('#clubPlayerSearch').value.trim().toLowerCase();
   const list = allTournaments();
   if (!hasGroups() || (clubPlayerGroup !== 'all' && !allGroupIds().includes(clubPlayerGroup))) clubPlayerGroup = 'all';
-  const fg = clubPlayerGroup, chips = `<div class="group-chips">${hasGroups() ? [['all', T('Tous', 'All', 'Todos')], ...allGroupIds().map(g => [g, groupName(g)])]
-    .map(([g, l]) => `<button type="button" class="gchip ${g === fg ? 'on' : ''}" data-cpg="${g}">${esc(l)}</button>`).join('') : ''}<button type="button" class="btn small-btn ghost" data-grp="new" title="${esc(T('Séparer vos joueurs en plusieurs groupes, chacun avec ses saisons et son classement', 'Split your players into several groups, each with its own seasons and ranking', 'Separa a tus jugadores en varios grupos, cada uno con sus temporadas y su clasificación'))}">＋ ${T('Groupe', 'Group', 'Grupo')}</button></div>
-    <details class="grp-help" ${groupHelpOpen ? 'open' : ''}><summary>${T('À quoi servent les groupes ?', 'What are groups for?', '¿Para qué sirven los grupos?')}</summary><p>${esc(groupHelp()).replace(/\n/g, '<br>')}<br>${T('Une seule bande de joueurs ? Vous n’en avez pas besoin. Pour renommer ou supprimer un groupe : onglet Saisons.', 'Only one set of players? You do not need groups. To rename or delete a group: Seasons tab.', '¿Un solo grupo de amigos? No los necesita. Para renombrar o eliminar un grupo: pestaña Saisons.')}</p></details>`;
+  const fg = clubPlayerGroup, chips = $('#cpGroups');
+  chips.hidden = !hasGroups();
+  chips.innerHTML = [['all', T('Tous', 'All', 'Todos')], ...allGroupIds().map(g => [g, groupName(g)])]
+    .map(([g, l]) => `<button type="button" class="gchip ${g === fg ? 'on' : ''}" data-cpg="${g}">${esc(l)}</button>`).join('');
   const rows = DB.filter(p => !q || p.name.toLowerCase().includes(q)).map(p => ({ p, st: playerStats(p.id, fg === 'all' ? '' : 'g:' + fg, list) }))
     .filter(r => fg === 'all' || r.st.played || r.st.live)
     .sort((a, b) => b.st.played - a.st.played || b.st.wins - a.st.wins || a.p.name.localeCompare(b.p.name, 'fr'));
   if (!rows.length) {
-    el.innerHTML = chips + `<div class="lobby-empty">${fg !== 'all' && !q ? T('Aucun joueur n’a encore joué dans ce groupe.<br>Un joueur apparaît ici dès qu’il participe à un tournoi de ce groupe. Les autres sont sous « Tous ».', 'No player has played in this group yet.<br>A player appears here after joining a tournament of this group. The others are under “All”.', 'Ningún jugador ha jugado aún en este grupo.<br>Un jugador aparece aquí cuando participa en un torneo del grupo. Los demás están en «Todos».') : DB.length ? 'Aucun joueur ne correspond à la recherche.' : T('Aucun joueur enregistré pour l’instant.<br>Ajoutez un nom ci-dessus, importez une liste, ou inscrivez des joueurs dans un tournoi.', 'No players yet.<br>Add a name above, import a list, or register players in a tournament.', 'Aún no hay jugadores.<br>Añada un nombre arriba, importe una lista o inscriba jugadores en un torneo.')}</div>`;
+    el.innerHTML = `<div class="lobby-empty">${fg !== 'all' && !q ? T('Aucun joueur n’a encore joué dans ce groupe.<br>Un joueur apparaît ici dès qu’il participe à un tournoi de ce groupe. Les autres sont sous « Tous ».', 'No player has played in this group yet.<br>A player appears here after joining a tournament of this group. The others are under “All”.', 'Ningún jugador ha jugado aún en este grupo.<br>Un jugador aparece aquí cuando participa en un torneo del grupo. Los demás están en «Todos».') : DB.length ? 'Aucun joueur ne correspond à la recherche.' : T('Aucun joueur enregistré pour l’instant.<br>Ajoutez un nom ci-dessus, importez une liste, ou inscrivez des joueurs dans un tournoi.', 'No players yet.<br>Add a name above, import a list, or register players in a tournament.', 'Aún no hay jugadores.<br>Añada un nombre arriba, importe una lista o inscriba jugadores en un torneo.')}</div>`;
     return;
   }
-  el.innerHTML = chips + `<div class="table-wrap"><table class="grid club-players"><thead><tr>
+  el.innerHTML = `<div class="table-wrap"><table class="grid club-players"><thead><tr>
       <th>Joueur</th><th class="right">Tournois</th><th class="right">Victoires</th><th class="right">${freeClub() ? T('Récompensé', 'Prize', 'Premiado') : 'Payé'}</th><th class="right">Place moy.</th>${freeClub() ? '' : '<th class="right">Bilan</th>'}<th class="right">KO</th><th class="right"></th></tr></thead><tbody>
     ${rows.map(({ p, st }) => {
       const net = st.won - st.spent;
@@ -3781,9 +3933,9 @@ function seasonDates(season, idx = readIndex()) {
   return out;
 }
 /* Prochaine manche : la première date à venir (aujourd'hui compris) qui n'est ni sautée ni terminée */
-function nextNight(season) {
+function nextNight(season, except = '', after = '') {   // except, after : tournoi ou date déjà affichés ailleurs
   const today = isoDay(new Date());
-  return seasonDates(season).find(x => !x.skipped && x.date >= today && !(x.t && x.t.status === 'done')) || null;
+  return seasonDates(season).find(x => !x.skipped && x.date >= today && x.date > after && !(x.t && (x.t.status === 'done' || x.t.id === except))) || null;
 }
 /* Sans manche type : on reprend la dernière manche de cette saison (à défaut le dernier tournoi du groupe), jamais le tournoi simplement ouvert */
 function roundSource(season) {
@@ -4033,12 +4185,11 @@ function renderSeasonList() {
   const fg = seasonListGroup, inF = x => fg === 'all' || inGroup(x, fg);
   // Groupes : des pastilles « Tous · Famille · Collègues · ＋ »
   const chips = $('#groupChips');
-  chips.hidden = false;
+  chips.hidden = !multi;
   chips.innerHTML = (multi ? [['all', T('Tous', 'All', 'Todos')], ...allGroupIds().map(g => [g, groupName(g)])]
       .map(([g, l]) => `<button type="button" class="gchip ${g === fg ? 'on' : ''}" data-gf="${g}">${esc(l)}</button>`).join('')
     + (fg !== 'all' ? `<button type="button" class="btn small-btn ghost" data-grp="rename" title="${esc(T('Renommer ce groupe', 'Rename this group', 'Renombrar este grupo'))}">✎</button>`
-      + (fg ? `<button type="button" class="btn small-btn ghost" data-grp="del" title="${esc(T('Supprimer ce groupe', 'Delete this group', 'Eliminar este grupo'))}">✕</button>` : '') : '') : '')
-    + `<button type="button" class="btn small-btn ghost" data-grp="new" title="${esc(T('Séparer vos joueurs en plusieurs groupes, chacun avec ses saisons et son classement', 'Split your players into several groups, each with its own seasons and ranking', 'Separa a tus jugadores en varios grupos, cada uno con sus temporadas y su clasificación'))}">＋ ${T('Groupe', 'Group', 'Grupo')}</button>`;
+      + (fg ? `<button type="button" class="btn small-btn ghost" data-grp="del" title="${esc(T('Supprimer ce groupe', 'Delete this group', 'Eliminar este grupo'))}">✕</button>` : '') : '') : '');
   const all = readSeasons(), seasons = all.filter(inF);
   const rankOf = s => s.closed ? 3 : s.upcoming ? 1 : 0;
   seasons.sort((a, b) => rankOf(a) - rankOf(b) || b.createdAt - a.createdAt);
@@ -4492,6 +4643,7 @@ function updateSeason(fn) {
   fn(s); writeSeasons(list); renderSeason();
 }
 function bindSeasonEvents() {
+  $('#seasonGroupNew').innerHTML = newGroupBtn();
   $('#btnSeasonNew').addEventListener('click', seasonWizard);
   $('#btnSeasonBack').addEventListener('click', () => { seasonOpen = false; renderSeason(); window.scrollTo(0, 0); });
   // Liste des saisons : ouvrir une carte, lancer la manche, filtrer par groupe, autres classements
@@ -4850,6 +5002,7 @@ function showTab(name) {
   document.body.classList.toggle('on-board', name === 'tournoi');
   $$('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
   $$('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + name));
+  $('#btnNew').hidden = false;
   if (name === 'home') renderHome();
   if (name === 'lobby') renderLobby();
   if (name === 'club-players') renderClubPlayers();
@@ -4993,6 +5146,7 @@ function bindEvents() {
       if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); return redo(); }
     }
     if (CLUB_TABS.includes(activeTab) || inField || $('.modal-ov:not([hidden])') || !$('#settingsOv').hidden) return;
+    if (document.activeElement.closest('#tab-joueurs button, #tab-joueurs summary, #playerMenu')) return;   // au clavier, Espace appuie sur le bouton choisi
     if (e.code === 'Space') { e.preventDefault(); toggleRun(); }
     else if (e.key === 'ArrowRight') goTo(S.clock.index + 1);
     else if (e.key === 'ArrowLeft') goTo(S.clock.index - 1);
@@ -5019,8 +5173,7 @@ function bindEvents() {
   $('#brandLink').addEventListener('click', e => { e.preventDefault(); save(); showTab('home'); });
   $('#clubPlayerSearch').addEventListener('input', renderClubPlayers);
   initClubPlayerTools();
-  $('#clubPlayers').addEventListener('click', async e => {
-    const sm = e.target.closest('.grp-help summary'); if (sm) { groupHelpOpen = !sm.parentNode.open; return; }
+  $('#tab-club-players').addEventListener('click', async e => {
     const gc = e.target.closest('[data-cpg]'); if (gc) { clubPlayerGroup = gc.dataset.cpg; return renderClubPlayers(); }
     if (e.target.closest('[data-grp="new"]')) { await groupAction('new'); return renderClubPlayers(); }
     const b = e.target.closest('[data-cp]'); if (!b) return;
@@ -5035,9 +5188,11 @@ function bindEvents() {
     if (b.dataset.home === 'night') { const a = readSeasons().find(x => x.id === b.dataset.season && !x.closed && !x.upcoming); if (a) { setCurrentGroup(a.groupId || ''); launchNight(a, nextNight(a)); } }
     if (b.dataset.home === 'season') openSeasonPage(b.dataset.id);
     if (b.dataset.home === 'all') showTab('lobby');
-    if (b.dataset.home === 'import') { e.preventDefault(); $('#importFile').click(); }
-    if (b.dataset.home === 'account') { e.preventDefault(); openAccount(); }
-    if (b.dataset.home === 'resume' || b.dataset.home === 'open') { const s = b.dataset.id === S.id && !ghost ? S : readTournament(b.dataset.id); if (s) openTournament(s); }
+    if (b.dataset.home === 'import') $('#importFile').click();
+    if (b.dataset.home === 'account') openAccount();
+    if (b.dataset.home === 'rank') { homeSeason = b.dataset.id; renderHome(); }
+    if (b.dataset.home === 'profile') openPlayerProfile(b.dataset.id, b.dataset.season);
+    if (['resume', 'open', 'players'].includes(b.dataset.home)) { const s = openedOr(b.dataset.id); if (s) { openTournament(s); if (b.dataset.home === 'players') showTab('joueurs'); } }
   });
   $('#btnExportAll').addEventListener('click', exportAll);
   $('#btnImport').addEventListener('click', () => $('#importFile').click());
@@ -5132,60 +5287,8 @@ function bindEvents() {
   });
 
   // ----- Joueurs
-  $('#regForm').addEventListener('submit', e => {
-    e.preventDefault();
-    registerByName($('#regName').value);
-    $('#regName').value = ''; $('#regName').focus();
-  });
-  $('#dbSearch').addEventListener('input', renderPlayers);
-  $('#dbList').addEventListener('click', async e => {
-    const b = e.target.closest('[data-db]'); if (!b) return;
-    const p = DB.find(x => x.id === b.dataset.id); if (!p) return;
-    if (b.dataset.db === 'reg') register(p);
-    if (b.dataset.db === 'ren') renamePlayer(p);
-    if (b.dataset.db === 'del' && await askConfirm(`Retirer ${p.name} de la liste des joueurs mémorisés ?`)) {
-      DB = DB.filter(x => x.id !== p.id); saveDB(); renderPlayers();
-    }
-  });
-  $('#entrantsWrap').addEventListener('click', async e => {
-    const b = e.target.closest('[data-act]'); if (!b) return;
-    const ent = S.entrants.find(x => x.id === b.closest('tr').dataset.id); if (!ent) return;
-    switch (b.dataset.act) {
-      case 'rebuy+': return requestRebuy(ent);
-      case 'rebuy-':
-        if (!ent.rebuys) return;
-        checkpoint(`Retrait d'une recave (${ent.name})`);
-        ent.rebuys--; removeLastKo(ent.id, 'rebuy'); break;
-      case 'addon+': checkpoint(`Addon de ${ent.name}`); ent.addons++; break;
-      case 'addon-':
-        if (!ent.addons) return;
-        checkpoint(`Retrait d'un addon (${ent.name})`); ent.addons--; break;
-      case 'elim': return requestEliminate(ent);
-      case 'reentry': return requestReentry(ent);
-      case 'unelim': {
-        // L'ordre des éliminations est conservé ; on retire juste ce joueur de la liste
-        checkpoint(`Réintégration de ${ent.name}`);
-        ent.eliminated = false; ent.elimOrder = null;
-        removeLastKo(ent.id, 'elim');
-        if (seatingExists()) seatPlayer(ent);
-        toast(T(`${ent.name} réintégré${ent.table ? ` → Table ${ent.table}, siège ${ent.seat}` : ''}`, `${ent.name} back in${ent.table ? ` → Table ${ent.table}, seat ${ent.seat}` : ''}`, `${ent.name} reincorporado${ent.table ? ` → Mesa ${ent.table}, asiento ${ent.seat}` : ''}`));
-        break;
-      }
-      case 'unreg':
-        if (!await askConfirm(`Désinscrire ${ent.name} de ce tournoi ?`)) return;
-        checkpoint(`Désinscription de ${ent.name}`);
-        S.entrants = S.entrants.filter(x => x !== ent);
-        S.kos = S.kos.filter(k => k.victim !== ent.id).map(k => (k.by === ent.id ? { ...k, by: null } : k));
-        break;
-    }
-    save(); refreshData();
-  });
-  $('#btnSeat').addEventListener('click', async () => {
-    if (seatingExists() && !await askConfirm('Refaire un tirage au sort complet ? Tous les joueurs changeront de place.')) return;
-    generateSeating();
-  });
-  $('#btnBalance').addEventListener('click', balanceTables);
-  $$('#balanceBar, #boardAdvice').forEach(el => el.addEventListener('click', e => {
+  bindPlayers();
+  $$('#balanceBar, #boardAdvice, #playersAdvice').forEach(el => el.addEventListener('click', e => {
     const b = e.target.closest('[data-bb]'); if (!b) return;
     if (b.dataset.bb === 'later') { const a = balanceAdvice(); balanceSnooze = a ? a.sig : ''; renderBalanceBar(); }
     else openBalanceAction();
@@ -5286,7 +5389,7 @@ function settingsView(account) { $('#settingsOv').classList.toggle('only-account
 function closeSettings() { $('#settingsOv').hidden = true; }
 /* Compte, import et export (icône du haut, lien de l'accueil) */
 function openAccount() { openSettings(); settingsView(true); const m = $('#syncMail'); if (m) m.focus({ preventScroll: true }); }
-const accountLink = () => Object.keys(localStorage).some(k => /^sb-.+-auth-token$/.test(k)) ? '' : `<p class="home-import">${T('Vous avez déjà un compte ?', 'Already have an account?', '¿Ya tiene una cuenta?')} <a href="#" data-home="account">${T('Se connecter', 'Sign in', 'Iniciar sesión')}</a></p>`;
+const accountLink = () => Object.keys(localStorage).some(k => /^sb-.+-auth-token$/.test(k)) ? '' : `<span>${T('Déjà un compte ?', 'Already have an account?', '¿Ya tiene una cuenta?')} <button type="button" class="m-lien" data-home="account">${T('Se connecter', 'Sign in', 'Iniciar sesión')}</button></span>`;
 function setVoice(mode) {
   voiceMode = mode;
   try { localStorage.setItem('chipclock.voice', mode); } catch (e) { }
