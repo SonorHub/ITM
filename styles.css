@@ -882,13 +882,13 @@ h1 .ico-chips { width: 1em; height: 1em; }
 /* Écrans de gestion : le bordeaux de la barre descend derrière le haut de la page (titre et boutons), s'éteint dans l'espace
    vide en dessous, et la liste est entièrement sur le noir. Accroché à .page-head, il suit sa hauteur (téléphone, groupes, langues). */
 main { overflow-x: clip; }
-.page-head { position: relative; isolation: isolate; margin-bottom: 48px; }
+.page-head { position: relative; isolation: isolate; margin-bottom: 56px; }
 .page-head > :last-child { margin-bottom: 0; }
 :root:not([data-theme="emerald"]) .page-head { --line-2: #83505b; --muted: #c9b1b0; }
-:root:not([data-theme="emerald"]) .page-head::before { content: ""; position: absolute; z-index: -1; inset: var(--head-t, -26px) var(--head-r, calc(50% - 50vw)) -44px var(--head-l, calc(50% - 50vw)); background: linear-gradient(var(--bar) calc(100% - 38px), transparent); }
+:root:not([data-theme="emerald"]) .page-head::before { content: ""; position: absolute; z-index: -1; inset: var(--head-t, -26px) var(--head-r, calc(50% - 50vw)) -56px var(--head-l, calc(50% - 50vw)); background: linear-gradient(var(--bar) calc(100% - 140px), color-mix(in srgb, var(--bar) 84%, transparent) calc(100% - 105px), color-mix(in srgb, var(--bar) 50%, transparent) calc(100% - 70px), color-mix(in srgb, var(--bar) 16%, transparent) calc(100% - 35px), transparent); }
 :root:not([data-theme="emerald"]) body:has(#tab-home.active) { background: linear-gradient(var(--bar) 56px, var(--bg) min(380px, 48vh)) no-repeat var(--bg); }
 :root:not([data-theme="emerald"]) .subbar { background: var(--bar); }
-:root:not([data-theme="emerald"]) body:not(.in-club, .on-board) main { padding-top: 14px; background: linear-gradient(var(--bar), transparent 28px) no-repeat; }
+:root:not([data-theme="emerald"]) body:not(.in-club, .on-board) main { padding-top: 14px; background: linear-gradient(var(--bar), color-mix(in srgb, var(--bar) 84%, transparent) 24px, color-mix(in srgb, var(--bar) 50%, transparent) 48px, color-mix(in srgb, var(--bar) 16%, transparent) 72px, transparent 96px) no-repeat; }
 :root:not([data-theme="emerald"]) .subbar :is(.tname, .tpl-save) { background: none; border-color: #83505b; }
 :root:not([data-theme="emerald"]) .tpl-row[aria-pressed="true"] { background: var(--bar-hi); }
 .subbar .mini-play { background: none; color: var(--accent-2); }   /* un seul bouton doré par écran */
