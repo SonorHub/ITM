@@ -17,6 +17,11 @@ assert.strictEqual(r.skipped, 2, 'e-mail et téléphone écartés'); assert.deep
 const p = t.planImport(['paul', 'Hélène', 'Helene', 'HÉLÈNE'], [{ name: 'Paul' }]);
 assert.deepStrictEqual([...p.add], ['Hélène', 'Helene']); assert.deepStrictEqual([...p.dup], ['paul', 'HÉLÈNE']);
 
+const long = 'Jean-Christophe Dupont-Martin';
+const q = t.planImport([long, 'Maximilien de la Tour', 'Maximilien de la Tourelle'], [{ name: long }]);
+assert.deepStrictEqual([...q.add], ['Maximilien de la Tou'], 'nouveau nom coupé à 20 ; nom long déjà connu non recréé');
+assert.strictEqual(q.dup.length, 2); assert.strictEqual(q.cut, 1);
+
 assert.strictEqual(t.decodeText(Uint8Array.from([72, 233])), 'Hé', 'CSV Excel ancien codage');
 const odd = ['=1+1', 'Le "Roi"', 'A;B', '@max'];
 assert.deepStrictEqual(names(['Nom', ...odd.map(t.csvName)].join('\r\n'), true), odd, 'export puis import : noms identiques');

@@ -944,17 +944,18 @@ function renderFelt(it, fin) {
     : on ? T('Main par main', 'Hand for hand', 'Mano por mano') : just ? T(`${won} !`, `${won}!`, `¡${won}!`)
     : !it ? '—' : (brk ? T('Pause', 'Break', 'Pausa') : T(`Niveau ${ln[i]}`, `Level ${ln[i]}`, `Nivel ${ln[i]}`)) + (S.clock.running ? '' : T(', en attente', ', on hold', ', en espera'));
   const w = fin && active()[0], n = active().length;
-  const next = fin ? `<b>${esc(w ? w.name : '')}</b>${S.deal && S.deal.ended ? `, ${T('deal', 'deal', 'trato')}` : ''}`
+  const next = fin ? `<b>${esc(w ? shortName(w.name) : '')}</b><br>${T('remporte le tournoi !', 'wins the tournament!', '¡gana el torneo!')}${S.deal && S.deal.ended ? ` <small>${T('deal', 'deal', 'trato')}</small>` : ''}`
     : on && h.burst ? T(`${n} joueurs ${inMoney}`, `${n} players ${inMoney}`, `${n} jugadores ${inMoney}`)
     : on ? `${brk ? T('Pause', 'Break', 'Pausa') : T(`Niveau ${ln[i]}`, `Level ${ln[i]}`, `Nivel ${ln[i]}`)}, ${T(`<b>−${h.min} min</b> par tour`, `<b>−${h.min} min</b> per round`, `<b>−${h.min} min</b> por ronda`)}`
     : brk && after ? T(`à la reprise, niveau ${ln[after.i]}`, `then level ${ln[after.i]}`, `después, nivel ${ln[after.i]}`)
     : nxt && nxt.type === 'pause' ? T(`Ensuite <b>pause de ${nxt.min} min</b>`, `Next <b>${nxt.min} min break</b>`, `Después <b>pausa de ${nxt.min} min</b>`)
     : nxt ? `${T('Ensuite', 'Next', 'Después')} <b>${fmtBlind(nxt.sb)} / ${fmtBlind(nxt.bb)}</b>` : T('Dernier niveau', 'Last level', 'Último nivel');
-  const lab = $('#levelLabel'), strong = !!(fin || on || just), ante = S.settings.antes && lvl && lvl.ante ? `BB Ante ${fmtBlind(lvl.ante)}` : '';
+  const lab = $('#levelLabel'), strong = !!(fin || on || just), ante = !fin && S.settings.antes && lvl && lvl.ante ? `BB Ante ${fmtBlind(lvl.ante)}` : '';
+  $('#clockPanel').classList.toggle('done', fin);
   if (put(lab, label)) { lab.classList.toggle('strong', strong); fitFelt(lab, 860, .65); }
   if (put($('#blinds'), lvl ? `${fmtBlind(lvl.sb)}<i>/</i>${fmtBlind(lvl.bb)}` : '—')) fitFelt($('#blinds'), 960, .55);
   if (put($('#curAnte'), ante)) $('#curAnte').hidden = !ante;
-  if (put($('#nextLevel'), next)) fitFelt($('#nextLevel'), 800, .6);
+  if (put($('#nextLevel'), next)) fitFelt($('#nextLevel'), fin ? 960 : 800, fin ? .5 : .6);
 }
 
 /* Ligne discrète sous les chiffres de l'organisateur : inscriptions, recaves, re-entries, addons */
@@ -1109,12 +1110,12 @@ function renderTvRight() {
     if (to === from) rows.push(`<li class="gain"><span>${ordinal(to)}</span>${fmtMoney(c.final[to - 1])}</li>`);
     else if (to > from) { const a = c.final[from - 1], b = c.final[to - 1]; rows.push(`<li class="gain range"><span>${T(`${ordinal(from)} à ${ordinal(to)}`, `${ordinal(from)} to ${ordinal(to)}`, `${ordinal(from)} a ${ordinal(to)}`)}</span>${a === b ? fmtMoney(a) : T(`de ${fmtMoney(a).replace(/\s*€$/, '')} à ${fmtMoney(b)}`, `${fmtMoney(a)} to ${fmtMoney(b)}`, `de ${fmtMoney(a)} a ${fmtMoney(b)}`)}</li>`); }
   }
-  const key = JSON.stringify([up.map(x => [x.type, x.sb, x.bb]), title, rows, $('#tvStage').className]);
+  const key = JSON.stringify([up.map(x => [x.type, x.sb, x.bb, S.settings.antes && !!x.ante]), title, rows, $('#tvStage').className]);
   if (el._key === key) return;
   el._key = key;
   const draw = (nl, nr, small) => {
     const more = rows.length - nr;
-    put(el, `${up.length ? `<h3>${T('Niveaux à venir', 'Next levels', 'Próximos niveles')}</h3><ol>${up.slice(0, nl).map(x => x.type === 'pause' ? `<li class="brk">${T('Pause', 'Break', 'Pausa')}</li>` : `<li>${fmtBlind(x.sb)} / ${fmtBlind(x.bb)}</li>`).join('')}</ol>` : ''}
+    put(el, `${up.length ? `<h3>${T('Niveaux à venir', 'Next levels', 'Próximos niveles')}</h3><ol>${up.slice(0, nl).map(x => x.type === 'pause' ? `<li class="brk">${T('Pause', 'Break', 'Pausa')}</li>` : `<li>${fmtBlind(x.sb)} / ${fmtBlind(x.bb)}${S.settings.antes && x.ante ? ' <small>ante</small>' : ''}</li>`).join('')}</ol>` : ''}
       ${rows.length ? `<h3>${title}</h3><ol class="${lots ? 'lots' : ''} ${small ? 'small' : ''} ${cls}">${rows.slice(0, nr).join('')}${more > 0 ? `<li class="brk">${lots ? T(`et ${more} autre${more > 1 ? 's' : ''} lot${more > 1 ? 's' : ''}`, `and ${more} more`, `y ${more} más`) : T(`et ${more} de plus`, `and ${more} more`, `y ${more} más`)}</li>` : ''}</ol>` : ''}`);
     $$('h3, ol:first-of-type li', el).forEach(x => fitText(x, x.clientWidth, .75));
     const z = el.lastElementChild;
@@ -1397,7 +1398,7 @@ function clubList() {
 }
 function playersSide(phase) {
   const label = T('Chercher ou ajouter un joueur', 'Find or add a player', 'Buscar o añadir un jugador');
-  const field = `<input id="pSearch" placeholder="${label}" aria-label="${label}" autocomplete="off" maxlength="80" value="${esc(PV.q)}">`;
+  const field = `<input id="pSearch" placeholder="${label}" aria-label="${label}" autocomplete="off" maxlength="${NAME_MAX}" value="${esc(PV.q)}">`;
   if (phase !== 'jeu') return `<div class="t-reg"><h2 class="pc">${T('Joueurs du club', 'Club players', 'Jugadores del club')}</h2><h2 class="retard">${T('Un joueur en plus', 'One more player', 'Un jugador más')}</h2>${field}<div class="t-club" id="pClub">${clubList()}</div></div>`;
   const reg = regStatus(), rb = rebuyStatus(), closed = reg === 'closed' && !PV.late, until = n => T(`jusqu’au niveau ${n}`, `until level ${n}`, `hasta el nivel ${n}`);
   const same = reg && rb && +S.settings.regUntil === +S.settings.rebuyUntil;
@@ -1964,6 +1965,8 @@ async function renamePlayer(p) {
   if (!name || name === p.name) return;
   const other = DB.find(x => x.id !== p.id && x.name.toLowerCase() === name.toLowerCase());
   if (other) return mergePlayers(p, other);
+  if ([...name].length > NAME_MAX) return askAlert(`Nom trop long
+${NAME_MAX} caractères au maximum.`);
   const old = { ...p };
   allTournaments().forEach(t => {
     let changed = false;
@@ -2177,7 +2180,7 @@ let endHtml = '';
 function renderEndScreen() {
   const el = $('#endScreen'); if (!el) return;
   if (!isFinished() && S.endHidden) { S.endHidden = false; save(); }   // joueur réintégré : l'écran de fin se rouvrira à la prochaine fin
-  const show = isFinished() && !S.endHidden;
+  const show = isFinished() && (DISPLAY || !S.endHidden);   // « Fermer » ne concerne que l'organisateur, la TV garde le résultat
   el.hidden = !show;
   if (!show) { el.innerHTML = endHtml = ''; return; }
   loadShareLogo();   // prêt avant le clic sur Partager
@@ -2189,13 +2192,13 @@ function renderEndScreen() {
   const html = `<div class="es-box">
     <img src="itm.svg?v=2" alt="ITM" class="es-logo">
     <div class="es-kicker">${T('Tournoi terminé', 'Tournament over', 'Torneo terminado')} · ${esc(S.name)}</div>
-    <div class="es-head">
-      <div class="es-winner">${nm(r.winner)}</div>
-      <div class="es-sub">${T('remporte le tournoi', 'wins the tournament', 'gana el torneo')}${S.deal && S.deal.ended ? ' · ' + T('deal', 'deal', 'trato') : ''}</div>
-      ${wLine ? `<div class="es-wline">${esc(wLine)}</div>` : ''}
-    </div>
     <div class="es-main${k ? ' with-rank' : ''}">
       <div class="es-left">
+        <div class="es-head">
+          <div class="es-winner">${nm(r.winner)}</div>
+          <div class="es-sub">${T('remporte le tournoi', 'wins the tournament', 'gana el torneo')}${S.deal && S.deal.ended ? ' · ' + T('deal', 'deal', 'trato') : ''}</div>
+          ${wLine ? `<div class="es-wline">${esc(wLine)}</div>` : ''}
+        </div>
         <div class="es-podium">${step(pod[1], 'p2')}${step(pod[0], 'p1')}${step(pod[2], 'p3')}</div>
         ${rest.length ? `<ul class="es-rest">${rest.map(x => `<li><span>${ordinal(x.place)}</span><b>${nm(x.name)}</b><em>${esc(x.gain)}</em></li>`).join('')}</ul>` : ''}
         ${r.bounties.length ? `<div class="es-stats"><span>${T('Bounties à régler aussi', 'Bounties also to pay', 'Bounties también por pagar')}</span>${r.bounties.map(x => `<span>${nm(x.name)} <b>${esc(x.gain)}</b></span>`).join('')}</div>` : ''}
@@ -2218,19 +2221,15 @@ function renderEndScreen() {
 /* Sur la TV personne ne fait défiler : on réduit l'écran de fin jusqu'à ce qu'il tienne en entier */
 function fitEndScreen() {
   const el = $('#endScreen'), box = el && el.querySelector('.es-box'); if (!box) return;
-  // Noms longs : on rétrécit jusqu'à tenir (gagnant sur une ligne, podium sur deux au plus, sans couper un mot)
+  // Noms longs : deux lignes au plus, sans couper un mot ; seul le nom qui déborde rétrécit
   box.querySelectorAll('.es-winner, .es-pname').forEach(n => {
     n.style.fontSize = n.style.overflowWrap = '';
     if (!n.clientWidth) return;
     let size = parseFloat(getComputedStyle(n).fontSize);
-    const over = () => n.scrollWidth > n.clientWidth + 1 || (n.className === 'es-pname' && n.offsetHeight > size * 2.5);
+    const over = () => n.scrollWidth > n.clientWidth + 1 || n.offsetHeight > size * 2.5;
     while (over() && size > 11) n.style.fontSize = --size + 'px';
     if (over()) n.style.overflowWrap = 'anywhere';   // mot interminable sur petit écran : mieux vaut couper que déborder
   });
-  // Podium : les trois noms à la même taille, sinon le 3e au nom court domine le vainqueur
-  const pn = [...box.querySelectorAll('.es-pname')].filter(n => n.clientWidth);
-  const common = Math.min(...pn.map(n => parseFloat(getComputedStyle(n).fontSize)));
-  pn.forEach(n => { n.style.fontSize = common + 'px'; });
   if (!DISPLAY) return;
   el.classList.add('tv');
   box.style.scale = Math.min(1, window.innerHeight * .96 / box.offsetHeight);
@@ -3317,6 +3316,8 @@ function renderHomeClock() {
 
 /* ---------- Ajouter, importer et exporter des joueurs (noms et pseudos uniquement) ---------- */
 const cleanName = s => String(s).trim().replace(/\s+/g, ' ').slice(0, 80);
+const NAME_MAX = 20;   // nouveaux pseudos seulement : les noms déjà enregistrés restent entiers
+const shortPseudo = n => [...n].slice(0, NAME_MAX).join('').trim();
 const notAName = s => /\S+@\S+\.\S+/.test(s) || /^\+?[\d .()-]{6,}$/.test(s);   // e-mail ou téléphone : jamais gardé
 /* Une ligne CSV → ses cases (guillemets compris). Un retour à la ligne à l'intérieur d'une case n'est pas géré : un nom n'en contient pas */
 function csvCells(line, sep) {
@@ -3352,8 +3353,14 @@ function parseNames(text, isFile = false) {
 /* Doublon = même nom aux majuscules et espaces près (comme à l'inscription) */
 function planImport(names, known = DB) {
   const seen = new Set(known.map(p => p.name.toLowerCase())), add = [], dup = [];
-  names.forEach(n => { const k = n.toLowerCase(); if (seen.has(k)) dup.push(n); else { seen.add(k); add.push(n); } });
-  return { add, dup };
+  let cut = 0;
+  names.forEach(n => {
+    // comparé entier d'abord : un joueur au nom long déjà enregistré n'est pas recréé en version courte
+    const s = shortPseudo(n), k = s.toLowerCase();
+    if (seen.has(n.toLowerCase()) || seen.has(k)) return dup.push(n);
+    seen.add(k); add.push(s); if (s !== n) cut++;
+  });
+  return { add, dup, cut };
 }
 function addPlayers(names) {
   names.forEach(name => DB.push({ id: uid(), name }));
@@ -3387,6 +3394,7 @@ function openImport() {
     const r = parseNames(area.value), skipped = r.skipped + fileSkipped, n = (plan = planImport(r.names)).add.length, d = plan.dup.length;
     const list = plan.dup.slice(0, 10).join(', ') + (d > 10 ? '…' : '');
     info.textContent = error || [r.names.length ? T(`À ajouter : ${n}`, `To add: ${n}`, `Por añadir: ${n}`) : '',
+      plan.cut ? T(`Noms raccourcis à ${NAME_MAX} caractères : ${plan.cut}`, `Names shortened to ${NAME_MAX} characters: ${plan.cut}`, `Nombres acortados a ${NAME_MAX} caracteres: ${plan.cut}`) : '',
       d ? T(`Doublons ignorés : ${d} (${list})`, `Duplicates skipped: ${d} (${list})`, `Duplicados ignorados: ${d} (${list})`) : '',
       skipped ? T(`Lignes ignorées (e-mail ou téléphone) : ${skipped}`, `Lines skipped (email or phone): ${skipped}`, `Líneas ignoradas (correo o teléfono): ${skipped}`) : ''].filter(Boolean).join(' · ');
     ok.textContent = T('Ajouter', 'Add', 'Añadir') + (n ? ` (${n})` : '');
@@ -3411,7 +3419,7 @@ function openImport() {
 function initClubPlayerTools() {
   const form = $('#cpAdd'); if (!form) return;
   const label = T('Nom ou pseudo', 'Name or nickname', 'Nombre o apodo');
-  form.innerHTML = `<input type="text" id="cpName" maxlength="80" autocomplete="off" placeholder="${label}" aria-label="${label}"><button class="btn primary">${T('Ajouter', 'Add', 'Añadir')}</button>`;
+  form.innerHTML = `<input type="text" id="cpName" maxlength="${NAME_MAX}" autocomplete="off" placeholder="${label}" aria-label="${label}"><button class="btn primary">${T('Ajouter', 'Add', 'Añadir')}</button>`;
   form.addEventListener('submit', e => {
     e.preventDefault();
     const inp = $('#cpName'), name = cleanName(inp.value); if (!name) return;
