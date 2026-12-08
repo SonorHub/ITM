@@ -8,7 +8,7 @@
    Les tournois ne passent jamais par ici : ils restent dans le stockage du navigateur (localStorage). */
 const CACHE = 'itm-v1';
 const CORE = ['./', 'index.html', 'manifest.webmanifest', 'logo.svg', 'logo-emerald.svg', 'itm.svg?v=2', 'fonts/fonts.css', 'mentions.html', 'fonts/OFL.txt', 'icons/icon-192.png', 'icons/apple-touch-icon.png',
-  'aide/index.html', 'aide/structure.webp?v=1', 'aide/joueurs.webp?v=1', 'aide/horloge.webp?v=2'];
+  'aide/index.html', 'aide/structure.webp?v=2', 'aide/joueurs.webp?v=2', 'aide/horloge.webp?v=3'];
 
 /* Garde une réponse et efface les autres versions du même fichier (même adresse, « ?v= » différent) */
 function keep(req, res) {

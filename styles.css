@@ -110,7 +110,7 @@ body.on-board .subbar { display: none; }
 .btn.wide { width: 100%; margin-top: 14px; }
 .btn.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-2); }
 
-input[type=number], input[type=text], input[type=email], input:not([type]), select, textarea {
+input[type=number], input[type=text], input[type=email], input[type=date], input[type=time], input:not([type]), select, textarea {
   background: var(--bg-deep); border: 1px solid var(--line-2); border-radius: 6px; padding: 7px 10px; width: 100%; min-width: 0;
 }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); }
@@ -299,7 +299,7 @@ body.no-rebuy .rebuy-row .fmt-name, body.no-reentry .reentry-row .fmt-name, body
 .pf-hist tbody tr { cursor: pointer; }
 .pf-hist tbody tr:hover td { background: var(--accent-soft); }
 .pf-hist .pos { color: var(--good); font-weight: 700; }
-@media (max-width: 560px) { .pf-stat.wide { grid-column: auto; } .pf-head h3 { font-size: 20px; } .pf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .pf-stat.wide { grid-column: auto; } .pf-head h3 { font-size: 20px; } .pf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pf-head { flex-wrap: wrap; } .pf-head select { order: 1; width: 100%; max-width: none; } }
 .choice-list { display: grid; gap: 8px; }
 .choice-sub { margin-left: 18px; }
 .choice-sub[hidden] { display: none; }

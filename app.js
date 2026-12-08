@@ -3686,7 +3686,7 @@ function renderLobby() {
       <div class="t-stats">
         <span><b>${m.entries}</b>joueur${m.entries > 1 ? 's' : ''}</span>
         ${m.status === 'live' ? `<span><b>${m.active}</b>en jeu</span>` : ''}
-        <span><b>${money(m)}</b>prizepool</span>
+        ${m.freeroll ? '' : `<span><b>${money(m)}</b>prizepool</span>`}
       </div>
       ${m.seasonId && seasonNames[m.seasonId] ? `<div class="t-season">Saison : ${esc(seasonNames[m.seasonId])}</div>` : ''}
       <div class="t-actions">
