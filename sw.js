@@ -35,7 +35,8 @@ self.addEventListener('fetch', e => {
     // Chaque page a sa copie : les mentions et la vitrine ne doivent pas remplacer celle de l'appli
     const page = /(mentions\.html|OFL\.txt|vitrine\/|aide\/)(index\.html)?$/.exec(new URL(req.url).pathname),
       name = page ? ({ 'OFL.txt': 'fonts/OFL.txt', 'vitrine/': 'vitrine/index.html', 'aide/': 'aide/index.html' }[page[1]] || page[1]) : 'index.html';
-    e.respondWith(fetch(req).then(res => { if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(name, copy)); } return res; })
+    // « no-cache » : sans lui, le navigateur pouvait resservir une vieille page (la fenêtre TV, ?tv=1, restait sur l'ancienne version)
+    e.respondWith(fetch(req, { cache: 'no-cache' }).then(res => { if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(name, copy)); } return res; })
       .catch(() => caches.match(name).then(r => r || (name.includes('/index.html') ? Response.redirect('./') : caches.match('./')))));   // l'appli servie dans un sous-dossier ne trouverait pas ses fichiers
     return;
   }

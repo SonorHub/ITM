@@ -14,7 +14,7 @@ const ctx = {
 ctx.window = ctx; ctx.self = ctx;
 vm.createContext(ctx);
 vm.runInContext(src + `
-;globalThis.__t = { defaultState, endResult, shareExtraLines, splitName, ptsTxt, shortName, playedBefore, roundSource, roundName, roundNo, set: s => { S = s; ghost = false; },
+;globalThis.__t = { defaultState, endResult, shareExtraLines, ptsTxt, shortName, playedBefore, roundSource, roundName, roundNo, set: s => { S = s; ghost = false; },
   seed: list => { localStorage.setItem(KEY_INDEX, JSON.stringify(list)); } };`, ctx);
 const t = ctx.__t;
 
@@ -31,10 +31,7 @@ const r = { rank: {}, places: [1, 2, 3, 4].map(p => ({ place: p, name: 'J' + p, 
 assert(/J4 10 €[\s\S]*Zed 5 €/.test(t.shareExtraLines(r).join('\n')));
 assert(!/J4/.test(t.shareExtraLines({ ...r, rank: null }).join()));
 
-// noms longs : coupe seulement aux espaces et traits d'union ; « 1 pt » au singulier
-assert.strictEqual(t.splitName('Jean-Christophe Dubois').join('|'), 'Jean-Christophe|Dubois');
-assert.strictEqual(t.splitName('Maximilienne-Roselyne').join('|'), 'Maximilienne-|Roselyne');
-assert.strictEqual(t.splitName('Anthony').join('|'), 'Anthony');
+// noms longs gardés entiers ; « 1 pt » au singulier
 assert.strictEqual(t.shortName('Maximilienne-Roselyne'), 'Maximilienne-Roselyne');
 assert.strictEqual(t.ptsTxt(1) + ',' + t.ptsTxt(8), '1 pt,8 pts');
 

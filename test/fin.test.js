@@ -14,8 +14,8 @@ const ctx = {
 };
 ctx.window = ctx; ctx.self = ctx;
 vm.createContext(ctx);
-vm.runInContext(src + '\n;globalThis.__t = { defaultState, endResult, winnerLine, shareExtraLines, writeIndex, tKey, metaOf, use: s => { S = s; } };', ctx);
-const { defaultState, endResult, winnerLine, shareExtraLines, writeIndex, tKey, metaOf, use } = ctx.__t;
+vm.runInContext(src + '\n;globalThis.__t = { defaultState, endResult, winnerLine, seasonChampHtml, seasonRankHtml, seasonImage, extraRound, shareExtraLines, writeIndex, tKey, metaOf, use: s => { S = s; } };', ctx);
+const { defaultState, endResult, winnerLine, seasonChampHtml, seasonRankHtml, seasonImage, extraRound, shareExtraLines, writeIndex, tKey, metaOf, use } = ctx.__t;
 
 let n = 0;
 function night(order) {
@@ -45,4 +45,19 @@ assert.ok(open.stats.some(s => /remontée|chute/.test(s.label)));
 assert.ok(!last.stats.some(s => /remontée|chute/.test(s.label)), 'dernier soir : ni remontée ni chute');
 assert.strictEqual(shareExtraLines(last).length, 0);
 
-console.log('OK : points à la place des lots, dernier soir sans rang, remontée ni chute.');
+const champ = seasonChampHtml(last.rank);
+assert.ok(/Champion de la saison/.test(champ) && champ.includes('Coupe') && champ.includes('60 pts, 2 victoires'), 'champion : lot, points et victoires');
+const exAequoHtml = seasonChampHtml({ name: 'S', rows: ['A', 'B'].map(name => ({ name, pos: 1, tied: true, points: 5, wins: 1, lot: 'Lot à départager' })) });
+assert.ok(/Champions de la saison, ex aequo/.test(exAequoHtml) && exAequoHtml.includes('5 pts chacun') && !exAequoHtml.includes('ch-next'));
+
+const rounds = ['done', 'live', 'new'].map(status => ({ seasonId: 's', status }));
+const plan = planned => extraRound({ id: 's', prizes: { planned } }, rounds);
+assert.deepStrictEqual([plan(0), plan(3), plan(2), plan(1)], [0, 0, 3, 3], 'manche en trop : demandée dès que les manches prévues sont jouées ou en cours');
+
+const finalHtml = seasonRankHtml(last.rank);
+assert.ok(['A', 'B', 'C', 'D'].every(name => finalHtml.includes(`<b>${name}</b>`)) && finalHtml.includes('Coupe'), 'classement final : tous les joueurs et les lots');
+const img = seasonImage(last.rank);
+assert.strictEqual(img.rows.length, 4); assert.deepStrictEqual(Array.from(img.next, p => p.name), ['D', 'B']);
+assert.ok(img.felt.some(l => l[0] === 'A') && img.felt.some(l => l[0] === 'Coupe'), 'image de saison : champion et lot');
+
+console.log('OK : points à la place des lots, dernier soir sans rang, remontée ni chute ; écran du champion.');

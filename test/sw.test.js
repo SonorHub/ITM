@@ -6,7 +6,7 @@ const assert = require('assert'), vm = require('vm'), fs = require('fs');
   const ctx = { URL, Promise,
     self: { addEventListener: (n, f) => on[n] = f, location: { origin: 'http://x' } },
     caches: { open: async () => ({ put: async k => puts.push(k) }), match: async k => k },
-    fetch: async () => { if (!online) throw new Error('hors ligne'); return { ok: true, clone: () => ({}) }; } };
+    fetch: async (req, opt) => { assert.strictEqual(opt && opt.cache, 'no-cache'); if (!online) throw new Error('hors ligne'); return { ok: true, clone: () => ({}) }; } };
   vm.runInNewContext(fs.readFileSync(__dirname + '/../sw.js', 'utf8'), ctx);
   const go = path => { let r; on.fetch({ request: { method: 'GET', mode: 'navigate', url: 'http://x/ITM/' + path }, respondWith: p => r = p }); return r; };
   const cases = [['', 'index.html'], ['index.html?tv=1', 'index.html'], ['mentions.html', 'mentions.html'], ['fonts/OFL.txt', 'fonts/OFL.txt'],

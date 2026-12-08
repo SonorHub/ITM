@@ -2166,16 +2166,14 @@ function endResult() {
     const prev = {}; before.forEach(p => { prev[p.key] = p.rank; });
     const all = list.map(p => {
       const h = p.history.find(x => x.tid === S.id);
-      return { key: p.key, name: p.name, pos: p.rank, tied: p.tied, points: p.points, tonight: h ? h.pts : null, move: prev[p.key] == null ? 'new' : prev[p.key] - p.rank };
+      const lot = p.tied && p.rank <= pz.places ? T('Lot à départager', 'Prize to be decided', 'Premio por desempatar') : seasonLot(p, pz);
+      return { key: p.key, name: p.name, pos: p.rank, tied: p.tied, points: p.points, wins: p.wins, lot, tonight: h ? h.pts : null, move: prev[p.key] == null ? 'new' : prev[p.key] - p.rank };
     });
     const w = S.entrants.find(e => pm[e.id] === 1), wk = w && (w.pid || w.name.toLowerCase());
     const climb = before.length ? all.filter(x => x.tonight != null && x.move !== 'new' && x.move >= 2).sort((a, b) => b.move - a.move)[0] : null;
     const fall = before.length ? all.filter(x => x.tonight != null && x.move !== 'new' && x.move <= -2).sort((a, b) => a.move - b.move)[0] : null;
-    // Dernière manche prévue : le podium de la saison et ses lots (ex aequo : même rang)
-    const champ = pz.planned && done.length >= pz.planned && list.length ? { leaders: seasonLeaders(list), tied: list.filter(p => p.rank === 1).length > 1,
-      rows: list.filter(p => p.rank <= Math.max(3, pz.places)).map(p => ({ name: p.name, place: p.rank, points: p.points, lot: seasonLot(p, pz) })) } : null;
     // final : dernière manche prévue. La soirée ne montre alors ni classement, ni rang, ni remontée ou chute : le champion se découvre au clic
-    rank = { champ, final: !!champ, name: season.name, round: done.length, first: !before.length, rows: all, winner: all.find(x => x.key === wk) || null, climb, fall };
+    rank = { final: !!(pz.planned && done.length >= pz.planned && list.length), name: season.name, round: done.length, first: !before.length, rows: all, winner: all.find(x => x.key === wk) || null, climb, fall };
   }
   // Pas de lots de soirée : ce qu'on gagne, ce sont les points
   const secs = fr && !(nightLots() && prizePlaces());
@@ -2212,17 +2210,14 @@ function renderEndScreen() {
   if (!show) { el.innerHTML = endHtml = endView = ''; return; }
   loadShareLogo();   // prêt avant le clic sur Partager
   const r = endResult(), k = r.rank;
-  const champ = k && k.champ, champOn = champ && S.endChamp;   // l'organisateur passe de la soirée à la saison, la TV suit
-  const actions = DISPLAY ? '' : `<div class="es-actions">
-      ${champ ? `<button type="button" class="btn primary" data-es="${champOn ? 'night' : 'champ'}">${champOn ? T('Résultat de la soirée', 'Tonight’s result', 'Resultado de la noche') : T('Champion de la saison', 'Season champion', 'Campeón de la temporada')}</button>` : ''}
-      ${champOn ? '' : `<button type="button" class="btn ${champ ? '' : 'primary'}" data-es="share">${T('Partager', 'Share', 'Compartir')}</button>`}
-      <button type="button" class="btn" data-es="rank">${T('Classement complet', 'Full standings', 'Clasificación completa')}</button>
-      <button type="button" class="btn ghost" data-es="close">${T('Fermer', 'Close', 'Cerrar')}</button></div>`;
-  const view = champOn ? 'champ' : 'night', html = champOn ? seasonChampHtml(k, actions) : nightHtml(r);
+  // Dernière manche : soirée, puis champion (S.endChamp vrai), puis classement final ('rank'). Toujours au clic de l'organisateur, la TV suit
+  const view = !(k && k.final && S.endChamp) ? 'night' : S.endChamp === 'rank' ? 'rank' : 'champ';
+  const html = view === 'night' ? nightHtml(r) : view === 'champ' ? seasonChampHtml(k) : seasonRankHtml(k);
   if (endHtml !== html) {   // même contenu : on ne touche à rien, sinon l'animation d'entrée se rejouerait
     const had = el.contains(document.activeElement);
     el.innerHTML = endHtml = html;
-    if (view === endView) el.firstElementChild.classList.add('fixe');   // onglet ou nom corrigé : pas de nouvelle arrivée
+    // Onglet, nom corrigé, classement ou retour du classement au champion : pas de nouvelle arrivée
+    if (view === endView || view === 'rank' || endView === 'rank') el.firstElementChild.classList.add('fixe');
     if (had) { const b = el.querySelector('[aria-pressed=true], .btn'); if (b) b.focus(); }
     endView = view;
     if (document.fonts) document.fonts.ready.then(fitEndScreen);
@@ -2233,9 +2228,14 @@ const esMots = s => esc(s).replace(/ (€|pts?\b)/g, '\u00a0$1').split(' ').map(
 const esName = n => esc(shortName(n));
 const esMove = m => m === 'new' ? `<span class="es-mv new">${T('nouveau', 'new', 'nuevo')}</span>` : m > 0 ? `<span class="es-mv up">▲${m}</span>` : m < 0 ? `<span class="es-mv down">▼${-m}</span>` : '<span class="es-mv">=</span>';
 const esBtn = (es, txt, cls = '') => `<button type="button" class="btn ${cls}" data-es="${es}">${txt}</button>`;
+/* Un seul bouton évident au centre (la suite), les autres en retrait à droite, les statistiques à gauche */
+const esActions = (next, others, left = '') => `<div class="es-actions"><span class="ch-stats">${left}</span>${DISPLAY ? '' : `${next}<span class="es-others">${others}</span>`}</div>`;
 const ES_MAX = 12;   // au-delà, illisible sur une télé : la suite se lit sur l'ordinateur ou le téléphone
+const ES_RING = 'M600 66H810A324 324 0 0 1 810 714H390A324 324 0 0 1 390 66Z';
 const ES_RAIL = '<svg viewBox="0 0 1200 780" aria-hidden="true"><defs><linearGradient id="esWood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7a4e31"/><stop offset=".45" stop-color="#573520"/><stop offset="1" stop-color="#361f12"/></linearGradient><radialGradient id="esFelt" cx=".5" cy=".42" r=".72"><stop offset="0" style="stop-color:var(--felt-hi)"/><stop offset=".6" style="stop-color:var(--felt)"/><stop offset="1" style="stop-color:var(--felt-2)"/></radialGradient></defs>'
-  + '<rect width="1200" height="780" rx="390" fill="url(#esWood)"/><rect x="1.5" y="1.5" width="1197" height="777" rx="388" fill="none" stroke="#9a6a48" stroke-opacity=".55" stroke-width="2"/><rect x="36" y="36" width="1128" height="708" rx="354" fill="#000" fill-opacity=".6"/><rect x="40" y="40" width="1120" height="700" rx="350" fill="url(#esFelt)" stroke="#c79f5c" stroke-width="3"/><g class="es-ticks"></g><path class="es-ring" fill="none" d="M600 66H810A324 324 0 0 1 810 714H390A324 324 0 0 1 390 66Z"/></svg>';
+  + '<rect width="1200" height="780" rx="390" fill="url(#esWood)"/><rect x="1.5" y="1.5" width="1197" height="777" rx="388" fill="none" stroke="#9a6a48" stroke-opacity=".55" stroke-width="2"/><rect x="36" y="36" width="1128" height="708" rx="354" fill="#000" fill-opacity=".6"/><rect x="40" y="40" width="1120" height="700" rx="350" fill="url(#esFelt)" stroke="#c79f5c" stroke-width="3"/><g class="es-ticks"></g><path class="es-ring" fill="none" d="' + ES_RING + '"/></svg>';
+const endHead = k => [k ? T(`Manche ${k.round}`, `Round ${k.round}`, `Jornada ${k.round}`) : S.name,
+  !k ? T(`${S.entrants.length} joueurs`, `${S.entrants.length} players`, `${S.entrants.length} jugadores`) : k.final ? T('Dernière manche de la saison', 'Last round of the season', 'Última jornada de la temporada') : k.name];
 /* La soirée : le gagnant sur la table, 2e et 3e dessous, à droite le classement de la saison ou les autres lots */
 function nightHtml(r) {
   const k = r.rank, live = k && !k.final, money = !isFreeroll(), reste = r.places.slice(3), tabs = live && reste.length > 3, tab = tabs && S.endTab !== 'rank' ? 'lots' : 'rank';
@@ -2258,11 +2258,11 @@ function nightHtml(r) {
   const cls = (!right ? ' seul' : money ? ' argent' : reste.length && (tabs ? tab === 'lots' : !live) ? ' lots' : '') + (live && reste.length && !tabs ? ' suite' : '') + (DISPLAY ? ' tv' : '');
   const first = r.places[0] || { name: r.winner, gain: '' }, next = r.places.slice(1, 3), pts = k && k.winner ? winnerLine(k, r.secs) : '';
   const deal = S.deal && S.deal.ended;
-  const title = k ? T(`Manche ${k.round}`, `Round ${k.round}`, `Jornada ${k.round}`) : esc(S.name);
-  const sub = !k ? T(`${S.entrants.length} joueurs`, `${S.entrants.length} players`, `${S.entrants.length} jugadores`) : k.final ? T('Dernière manche de la saison', 'Last round of the season', 'Última jornada de la temporada') : esc(k.name);
+  const [title, sub] = endHead(k).map(esc);
   const stats = r.stats.map(x => esc(`${x.label} : ${x.value}`)).join('. ');
-  const share = T('Partager', 'Share', 'Compartir');
-  const buttons = (k && k.champ ? esBtn('champ', T('Champion de la saison', 'Season champion', 'Campeón de la temporada'), 'primary') + esBtn('share', share) : esBtn('share', share, 'primary')) + esBtn('close', T('Fermer', 'Close', 'Cerrar'), 'ghost');
+  const share = T('Partager', 'Share', 'Compartir'), close = esBtn('close', T('Fermer', 'Close', 'Cerrar'), 'ghost');
+  const suite = k && k.final ? esBtn('champ', T('Champion de la saison', 'Season champion', 'Campeón de la temporada') + ' →', 'primary es-next') : esBtn('share', share, 'primary es-next');
+  const retrait = (k && k.final ? esBtn('share', share, 'ghost') : '') + close;
   return `<div class="ch${cls}">
     <header class="ch-hd"><img src="itm.svg?v=2" alt="ITM"><h1>${title}</h1><span>${sub}</span></header>
     <div class="ch-main"><div class="ch-in"><div class="rail">${ES_RAIL}<div class="ch-felt"><div class="ch-names"><div><b>${esMots(shortName(first.name))}</b></div></div>
@@ -2271,41 +2271,50 @@ function nightHtml(r) {
       ${next.length ? `<div class="ch-next${next.length < 2 ? ' un' : ''}">${next.map((p, i) => `<div class="r${i + 2}"><i>${p.place}</i><div><b>${esName(p.name)}</b>${p.gain ? `<em>${esMots(p.gain)}</em>` : ''}</div></div>`).join('')}</div>` : ''}
       ${live && !tabs && reste.length ? `<div class="ch-suite">${reste.map(p => `<div><i>${p.place}</i><b>${esName(p.name)}</b><em>${esMots(p.gain)}</em></div>`).join('')}</div>` : ''}</div></div>
     ${right ? `<section class="ch-rank">${right}</section>` : ''}
-    <div class="es-actions">${stats ? `<span class="ch-stats">${stats}</span>` : ''}${DISPLAY ? '' : buttons}</div></div>`;
+    ${esActions(suite, retrait, stats)}</div>`;
 }
-function seasonChampHtml(k, actions) {
-  const c = k.champ, nm = n => esc(shortName(n)), pod = c.rows.slice(0, 3), rest = c.rows.slice(3);
-  const step = x => x ? `<div class="es-step p${Math.min(3, x.place)}"><div class="es-pname">${nm(x.name)}</div><div class="es-pts">${ptsTxt(x.points)}</div><div class="es-gain">${esc(x.lot)}</div><div class="es-block">${x.place}</div></div>` : '';
-  return `<div class="es-box es-champ">
-    <img src="itm.svg?v=2" alt="ITM" class="es-logo">
-    <div class="es-kicker">${T('Saison terminée', 'Season over', 'Temporada terminada')} · ${esc(k.name)}</div>
-    <div class="es-head">
-      <div class="es-winner">${esc(c.leaders)}</div>
-      <div class="es-sub">${c.tied ? T('champions de la saison, ex aequo', 'season champions (tied)', 'campeones de la temporada (empate)') : T('champion de la saison', 'season champion', 'campeón de la temporada')}</div>
-    </div>
-    <div class="es-podium">${step(pod[1])}${step(pod[0])}${step(pod[2])}</div>
-    ${rest.length ? `<ul class="es-rest">${rest.map(x => `<li><span>${ordinal(x.place)}</span><b>${nm(x.name)}</b><em>${esc(x.lot || ptsTxt(x.points))}</em></li>`).join('')}</ul>` : ''}
-    ${actions}
-  </div>`;
+/* La saison : la table remplit l'écran. Arrivée d'environ 8 secondes réglée dans styles.css */
+function seasonChampHtml(k) {
+  const un = k.rows.filter(p => p.pos === 1), next = k.rows.filter(p => p.pos === 2 || p.pos === 3), w = un[0], pts = ptsTxt(w.points);
+  const detail = un.length > 1 ? T(`${pts} chacun`, `${pts} each`, `${pts} cada uno`) : w.wins > 1 ? `${pts}, ${w.wins} ${T('victoires', 'wins', 'victorias')}` : pts;
+  return `<div class="sc"><div class="sc-table"><svg class="sc-bois" aria-hidden="true"></svg><div class="sc-lueur"></div>
+    <div class="sc-faisceaux" aria-hidden="true">${'<i></i>'.repeat(6)}</div><div class="sc-halo"></div><svg class="sc-neons" aria-hidden="true"></svg>
+    <div class="sc-in"><h1>${esc(k.name)}</h1><div class="sc-un"><div class="sc-t">${un.length > 1 ? T('Champions de la saison, ex aequo', 'Season champions (tied)', 'Campeones de la temporada (empate)') : T('Champion de la saison', 'Season champion', 'Campeón de la temporada')}</div>
+      <div class="sc-noms">${un.map(p => `<b>${esMots(shortName(p.name))}</b>`).join('')}</div>
+      <div class="sc-gain">${w.lot ? `<em>${esMots(w.lot)}</em>` : ''}<small>${detail}</small></div></div>
+      ${next.length ? `<div class="ch-next${next.length < 2 ? ' un' : ''}">${next.map((p, i) => `<div class="r${i ? 3 : 2}"><i>${p.pos}</i><div><b>${esName(p.name)}</b>${p.lot ? `<em>${esMots(p.lot)}</em>` : ''}<small>${ptsTxt(p.points)}${p.tied ? T(', ex aequo', ', tied', ', empate') : ''}</small></div></div>`).join('')}</div>` : ''}</div></div>
+    ${DISPLAY ? '' : esActions(esBtn('final', T('Classement final', 'Final standings', 'Clasificación final') + ' →', 'primary es-next'),
+    esBtn('share', T('Partager', 'Share', 'Compartir'), 'ghost') + esBtn('night', T('Revoir la soirée', 'Tonight’s result', 'Resultado de la noche'), 'ghost') + esBtn('close', T('Fermer', 'Close', 'Cerrar'), 'ghost'))}</div>`;
 }
-/* Sur la TV personne ne fait défiler : on réduit l'écran de fin jusqu'à ce qu'il tienne en entier */
+const ES_FINAL_MAX = 24;   // sur la TV, deux colonnes de 12 au plus ; l'ordinateur et le téléphone font défiler le reste
+function seasonRankHtml(k) {
+  const rows = DISPLAY ? k.rows.slice(0, ES_FINAL_MAX) : k.rows, plus = k.rows.length - rows.length, two = rows.length > 12, half = Math.ceil(rows.length / 2);
+  const li = p => `<li><i>${p.pos}</i>${two ? '' : k.first ? '<span></span>' : esMove(p.move)}<b>${esName(p.name)}</b><em>${p.lot ? esMots(p.lot) : ''}</em>${two ? '' : `<small>${p.tonight != null ? '+' + p.tonight : ''}</small>`}<strong>${p.points}</strong></li>`;
+  const list = l => `<ul><li class="t">${two ? '' : `<small>${T('ce soir', 'tonight', 'hoy')}</small>`}<strong>${T('points', 'points', 'puntos')}</strong></li>${l.map(li).join('')}</ul>`;
+  return `<div class="sc liste"><div class="sc-table"><svg class="sc-bois" aria-hidden="true"></svg><div class="sc-lueur"></div><svg class="sc-neons" aria-hidden="true"></svg>
+    <div class="sc-in"><h1>${esc(k.name)}, ${T('classement final', 'final standings', 'clasificación final')}</h1>
+      <div class="sc-listes${two ? ' deux' : ''}${k.rows.some(p => p.lot) ? '' : ' sanslot'}">${two ? list(rows.slice(0, half)) + list(rows.slice(half)) : list(rows)}</div>
+      ${plus ? `<div class="ch-plus">${T(`et ${plus} autre${plus > 1 ? 's joueurs' : ' joueur'}`, `and ${plus} more player${plus > 1 ? 's' : ''}`, `y ${plus} jugador${plus > 1 ? 'es' : ''} más`)}</div>` : ''}</div></div>
+    ${DISPLAY ? '' : esActions(esBtn('share', T('Partager', 'Share', 'Compartir'), 'primary es-next'),
+    esBtn('champ', T('Revoir le champion', 'Back to the champion', 'Volver al campeón'), 'ghost') + esBtn('close', T('Fermer', 'Close', 'Cerrar'), 'ghost'))}</div>`;
+}
+/* Sur la TV personne ne fait défiler : chaque écran de fin s'ajuste à la taille de la fenêtre */
 function fitEndScreen() {
   const el = $('#endScreen'), root = el && el.firstElementChild; if (!root || !root.clientWidth) return;
-  if (root.classList.contains('ch')) fitNight(root); else fitChampBox(el, root);
+  if (root.classList.contains('ch')) fitNight(root); else fitChamp(root);
 }
 const esPx = e => parseFloat(getComputedStyle(e).fontSize);
 /* Un nom trop large rétrécit, lui seul */
 const esShrink = (root, sel) => root.querySelectorAll(sel).forEach(b => { b.style.fontSize = ''; let z = esPx(b); while (b.scrollWidth > b.clientWidth + 1 && z > 9) b.style.fontSize = (z -= 1) + 'px'; });
+/* Anneau éteint de la table : 120 traits, un gros sur cinq (x1, y1, x2, y2, épaisseur) */
+const ringTicks = ring => { const L = ring.getTotalLength(); return Array.from({ length: 120 }, (_, i) => {
+  const a = ring.getPointAtLength(i / 120 * L), b = ring.getPointAtLength((i / 120 * L + 1) % L), dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, h = i % 5 ? 7 : 12;
+  return [a.x - dy / d * h, a.y + dx / d * h, a.x + dy / d * h, a.y - dx / d * h, i % 5 ? 3 : 5];
+}); };
 /* Nom du gagnant sur deux lignes au plus, lot sur deux lignes, liste de droite entière sans défiler */
 function fitNight(root) {
   const g = root.querySelector('.es-ticks');
-  if (!g.firstChild) {   // anneau éteint : 120 traits, un gros sur cinq
-    const ring = root.querySelector('.es-ring'), L = ring.getTotalLength();
-    g.innerHTML = Array.from({ length: 120 }, (_, i) => {
-      const a = ring.getPointAtLength(i / 120 * L), b = ring.getPointAtLength((i / 120 * L + 1) % L), dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, h = i % 5 ? 7 : 12;
-      return `<line class="tick" stroke-width="${i % 5 ? 3 : 5}" x1="${a.x - dy / d * h}" y1="${a.y + dx / d * h}" x2="${a.x + dy / d * h}" y2="${a.y - dx / d * h}"/>`;
-    }).join('');
-  }
+  if (!g.firstChild) g.innerHTML = ringTicks(root.querySelector('.es-ring')).map(([x1, y1, x2, y2, w]) => `<line class="tick" stroke-width="${w}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`).join('');
   const q = s => root.querySelector(s), box = q('.ch-names'), bs = [...box.querySelectorAll('b')], felt = q('.ch-felt'), lot = q('.ch-lot'), trop = () => felt.scrollHeight > felt.clientHeight;
   let s = 250, l = 56;
   do box.style.setProperty('--s', s); while (bs.some(b => b.scrollWidth > b.clientWidth + 1 || b.offsetHeight > esPx(b) * 2.3 || (b.offsetHeight > esPx(b) * 1.3 && s > 130)) && (s -= 4) > 30);
@@ -2319,34 +2328,62 @@ function fitNight(root) {
     r.classList.toggle('defile', trop2());
   }
 }
-/* Écran du champion (ancien dessin) : sur la TV personne ne fait défiler */
-function fitChampBox(el, box) {
-  box.querySelectorAll('.es-winner, .es-pname').forEach(n => {
-    n.style.fontSize = n.style.overflowWrap = '';
-    if (!n.clientWidth) return;
-    let size = parseFloat(getComputedStyle(n).fontSize);
-    const over = () => n.scrollWidth > n.clientWidth + 1 || n.offsetHeight > size * 2.5;
-    while (over() && size > 11) n.style.fontSize = --size + 'px';
-    if (over()) n.style.overflowWrap = 'anywhere';
+/* Champion : table dessinée aux dimensions de l'écran, néons sur son pourtour, nom ajusté, six projecteurs braqués dessus */
+function fitChamp(root) {
+  const q = s => root.querySelector(s), table = q('.sc-table'), W = table.clientWidth, H = table.clientHeight, size = `${W}x${H}`;
+  const fit = size + (document.fonts ? document.fonts.status : '');
+  if (root.dataset.fit === fit) return;   // redessiner relancerait l'arrivée
+  const redraw = root.dataset.size !== size;
+  if (redraw && root.dataset.size) root.classList.add('fixe');   // fenêtre redimensionnée : pas de nouvelle arrivée
+  root.dataset.fit = fit; root.dataset.size = size;
+  const large = innerWidth > 760, u = large ? H / 1080 : W / 620, R = (large ? 250 : 130) * u, B = 38 * u, d = B + 30 * u, r = R - d;
+  table.style.setProperty('--r', R - B + 'px'); table.style.setProperty('--b', B + 'px'); table.style.setProperty('--e', 6 * u + 'px');
+  // Néons : le long du pourtour, un gros trait sur cinq ; le bout intérieur des gros sert de départ aux projecteurs
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', `M${W / 2} ${H - d}H${d + r}A${r} ${r} 0 0 1 ${d} ${H - d - r}V${d + r}A${r} ${r} 0 0 1 ${d + r} ${d}H${W - d - r}A${r} ${r} 0 0 1 ${W - d} ${d + r}V${H - d - r}A${r} ${r} 0 0 1 ${W - d - r} ${H - d}Z`);
+  const L = path.getTotalLength(), N = Math.round(L / (36 * u) / 10) * 10, gros = [], loin = p => Math.hypot(p.x - W / 2, p.y - H / 2);
+  let neons = '';
+  for (let i = 0; i < N; i++) {
+    const g = i % 5 === 0, a = path.getPointAtLength(i / N * L), b = path.getPointAtLength((i / N * L + 1) % L), dx = b.x - a.x, dy = b.y - a.y, n = Math.hypot(dx, dy) || 1, l = (g ? 15 : 9) * u;
+    const ends = [1, -1].map(k => ({ x: a.x - k * dy / n * l, y: a.y + k * dx / n * l })), line = `x1="${ends[0].x}" y1="${ends[0].y}" x2="${ends[1].x}" y2="${ends[1].y}" stroke-width="${(g ? 6 : 4) * u}"`;
+    if (g) gros.push(loin(ends[0]) < loin(ends[1]) ? ends[0] : ends[1]);
+    neons += `<line class="eteint" ${line}/><g style="--d:${Math.min(i, N - i) / (N / 2)}"><ellipse cx="${a.x}" cy="${a.y}" rx="${(g ? 34 : 22) * u}" ry="${(g ? 44 : 28) * u}" transform="rotate(${Math.atan2(dy, dx) * 180 / Math.PI} ${a.x} ${a.y})" fill="url(#scNeon)"/><line ${line} stroke="#ffedc4"/></g>`;
+  }
+  if (redraw) {
+    const rect = (m, rx, x) => `<rect x="${m}" y="${m}" width="${W - 2 * m}" height="${H - 2 * m}" rx="${rx}" ${x}/>`;
+    q('.sc-bois').setAttribute('viewBox', `0 0 ${W} ${H}`); q('.sc-neons').setAttribute('viewBox', `0 0 ${W} ${H}`);
+    q('.sc-bois').innerHTML = '<defs><linearGradient id="scWood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7a4e31"/><stop offset=".45" stop-color="#573520"/><stop offset="1" stop-color="#361f12"/></linearGradient><radialGradient id="scFelt" cx=".5" cy=".42" r=".72"><stop offset="0" style="stop-color:var(--felt)"/><stop offset=".55" style="stop-color:var(--felt-2)"/><stop offset="1" style="stop-color:color-mix(in srgb, var(--felt-2) 62%, #000)"/></radialGradient></defs>'
+      + rect(0, R, 'fill="url(#scWood)"') + rect(1, R, 'fill="none" stroke="#9a6a48" stroke-opacity=".55" stroke-width="2"') + rect(B - 4 * u, R - B + 4 * u, 'fill="#000" fill-opacity=".6"') + rect(B, R - B, `fill="url(#scFelt)" stroke="#c79f5c" stroke-width="${3 * u}"`);
+    q('.sc-neons').innerHTML = `<defs><radialGradient id="scNeon"><stop offset="0" stop-color="#ffc869" stop-opacity=".62"/><stop offset=".35" stop-color="#f2a848" stop-opacity=".26"/><stop offset="1" stop-color="#e08a30" stop-opacity="0"/></radialGradient></defs>${neons}`;
+  }
+  const standings = q('.sc-listes');
+  if (standings) {
+    const zone = q('.sc-in'), min = standings.querySelectorAll('li:not(.t)').length > ES_FINAL_MAX ? 2.2 : 1.5;   // longue liste : elle défile plutôt que de devenir minuscule
+    if (large) { let f = 2.5; do standings.style.setProperty('--fs', f); while (zone.scrollHeight > zone.clientHeight + 1 && (f -= .05) > min); }
+    return esShrink(root, '.sc-listes b');
+  }
+  // Nom : le plus grand possible, deux lignes au plus (au-delà de trois ex aequo, on part de la taille à trois)
+  const box = q('.sc-noms'), bs = [...box.children], z = q('.sc-in');
+  const haut = () => [...z.children].reduce((n, e) => n + e.offsetHeight, 0) > z.clientHeight - 24 * u;
+  let k = (large ? [0, 350, 250, 180] : [0, 190, 120, 90])[Math.min(3, bs.length)] * u;
+  const lignes = b => b.offsetHeight / (k * 1.04);
+  do box.style.fontSize = k + 'px'; while ((box.scrollWidth > box.clientWidth + 1 || bs.some(b => b.scrollWidth > b.clientWidth + 1 || lignes(b) > 2.2 || (lignes(b) > 1.3 && k > 190 * u)) || haut()) && (k -= 2) > 14);
+  esShrink(root, '.ch-next b');
+  // Projecteurs : ils partent du bord de la table et finissent tous sur le nom (s : la table peut être encore en train de grandir)
+  const t = table.getBoundingClientRect(), m = box.getBoundingClientRect(), s = t.width / W || 1, cx = (m.left + m.width / 2 - t.left) / s, cy = (m.top + m.height / 2 - t.top) / s;
+  table.style.setProperty('--cx', cx + 'px'); table.style.setProperty('--cy', cy + 'px');
+  const depart = large ? [[.30, 1], [.70, 1], [0, .68], [1, .68], [.40, 1], [.60, 1]] : [[0, .66], [1, .66], [0, .52], [1, .52], [.12, 0], [.88, 0]];
+  [...q('.sc-faisceaux').children].forEach((e, i) => {
+    const X = Math.min(W - d, Math.max(d, depart[i][0] * W)), Y = Math.min(H - d, Math.max(d, depart[i][1] * H));
+    const { x, y } = gros.reduce((best, p) => Math.hypot(p.x - X, p.y - Y) < Math.hypot(best.x - X, best.y - Y) ? p : best);
+    const g = i % 2 ? 1 : -1, cote = i === 2 || i === 3, vise = cx + g * [.10, .10, .05, .05, .02, .02][i] * W, a = Math.atan2(cy - y, vise - x) * 180 / Math.PI, long = Math.hypot(cx - x, cy - y);
+    e.style.cssText = `left:${x}px;top:${y}px;width:${long * 1.6}px;height:${long * .54}px;--a:${a}deg;--a1:${a + g * (cote ? -22 : 34)}deg;--a2:${a - g * (cote ? -12 : 26)}deg`;
   });
-  if (!DISPLAY) return;
-  el.classList.add('tv');
-  box.style.scale = Math.min(1, window.innerHeight * .96 / box.offsetHeight);
 }
 if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('resize', fitEndScreen);
 function setEndHidden(v) { S.endHidden = v; save(); renderEndScreen(); renderH4h(); }
 const shortName = n => n.length > 24 ? n.slice(0, 23) + '…' : n;   // pseudo entier : on rétrécit ou on passe à la ligne, « … » en dernier recours
 const ptsTxt = n => `${n} ${Math.abs(n) < 2 ? 'pt' : 'pts'}`;
-/* Nom trop large pour une ligne : coupe en deux à l'espace ou au trait d'union le plus équilibré, jamais au milieu d'un mot */
-function splitName(n) {
-  let best = [n];
-  for (let i = 1; i < n.length - 1; i++) {
-    if (n[i] !== ' ' && n[i] !== '-') continue;
-    const two = [n.slice(0, i + 1).trim(), n.slice(i + 1).trim()];
-    if (best.length < 2 || Math.max(two[0].length, two[1].length) < Math.max(best[0].length, best[1].length)) best = two;
-  }
-  return best;
-}
 /* Copie d'itm.svg dans le code : un logo chargé depuis un fichier (appli ouverte en file://) interdirait d'exporter l'image de partage.
    Si le logo change, changer aussi cette copie. */
 const SHARE_LOGO_SVG = '<svg width="292" height="112" xmlns="http://www.w3.org/2000/svg" viewBox="20 10 292 112"><mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="340" height="140"><path fill="#fff" d="M0 0H340V140H0z"/><path stroke="#000" stroke-width="11" stroke-linejoin="round" d="M226 66 C234 78 250 82 248 93 C246 103 234 104 230 97 L235 107 H217 L222 97 C218 104 206 103 204 93 C202 82 218 78 226 66 Z"/></mask><g transform="translate(24 0) skewX(-12)" fill="#cda862"><g mask="url(#m)" fill="none" stroke="#cda862" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"><path d="M42 33 V95"/><path d="M116 33 V95"/><path d="M80 33 H184 V95"/><path d="M184 33 L226 62 L268 33 V95"/></g><path d="M226 66 C234 78 250 82 248 93 C246 103 234 104 230 97 L235 107 H217 L222 97 C218 104 206 103 204 93 C202 82 218 78 226 66 Z"/></g></svg>';
@@ -2362,91 +2399,120 @@ function shareExtraLines(r) {
   add(`${T('Bounties à régler aussi', 'Bounties also to pay', 'Bounties también por pagar')} : `, r.bounties.map(b => `${shortName(b.name)} ${b.gain}`));
   return lines;
 }
-/* Image de partage, dessinée par le navigateur (format portrait téléphone) : gagnant, podium, stats, puis classement de saison (ou autres places payées) */
-function drawShareImage(r, withLogo = true) {
-  const k = r.rank && !r.rank.final ? r.rank : null;
-  const rows = k ? k.rows.slice(0, 10).map(p => [`${p.pos}`, shortName(p.name), p.tonight != null ? '+' + p.tonight : '', ptsTxt(p.points), k.first ? null : p.move])
-    : r.places.slice(3, 13).map(p => [ordinal(p.place), shortName(p.name), '', p.gain]);
-  const extra = shareExtraLines(r), c0 = document.createElement('canvas');
-  // Hauteur ajustée au contenu (1440 au maximum : format portrait d'un téléphone)
-  const pod = r.places.slice(0, 3).map(p => {
-    const n = shortName(p.name), m = c0.getContext('2d'); m.font = `800 36px ${getComputedStyle(document.documentElement).getPropertyValue('--ui')}`;
-    return m.measureText(n).width > 310 ? splitName(n) : [n];
-  });
-  const lift = pod.some(l => l.length > 1) ? 42 : 0;   // un nom sur deux lignes : le podium descend d'autant
-  const H = Math.min(1440, 750 + lift + (extra.length + r.stats.length) * 42 + (rows.length ? 22 + (k ? 58 : 20) + rows.length * 42 + 30 : 0) + 45);
-  const W = 1080, c = document.createElement('canvas'); c.width = W; c.height = H;
-  const x = c.getContext('2d'), css = getComputedStyle(document.documentElement), v = n => css.getPropertyValue(n).trim();
-  const gold = v('--accent-2'), money = v('--good'), num = v('--num'), ui = v('--ui');
-  // Texte réduit jusqu'à tenir dans la largeur donnée
-  const text = (t, px, y, size, font, color, max = 960, weight = 700, align = 'center') => {
-    do x.font = `${weight} ${size}px ${font}`; while (x.measureText(t).width > max && --size > 12);
-    x.fillStyle = color; x.textAlign = align; x.fillText(t, px, y);
+/* Images de partage : chacune décrit son contenu, drawShareImage le dessine sur la table de l'écran de fin.
+   felt : [texte, taille, couleur, graisse, interligne], les couleurs étant des variables du thème */
+function nightImage(r) {
+  const k = r.rank && !r.rank.final ? r.rank : null, [title, sub] = endHead(r.rank);
+  const won = T('remporte le tournoi', 'wins the tournament', 'gana el torneo') + (S.deal && S.deal.ended ? ' ' + T('après un deal', 'after a deal', 'tras un trato') : '');
+  const gain = r.places[0] ? r.places[0].gain : '', line = r.rank && r.rank.winner ? winnerLine(r.rank, r.secs) : '';
+  return {
+    title, sub, next: r.places.slice(1, 3),
+    felt: [[shortName(r.winner), 150, '--text', 800, 1], [won, 42, '--text', 700, 1.8], gain && [gain, 52, '--good', 700, 1.5], line && [line, 32, '--text-2', 600, 1.7]].filter(Boolean),
+    lines: [...shareExtraLines(r).map(t => [t, '--good', 700]), ...r.stats.map(s => [`${s.label} : ${s.value}`, '--muted', 600])],
+    head: k ? `${T('Classement', 'Standings', 'Clasificación')}, ${k.name}` : isFreeroll() ? T('Les autres lots', 'Other prizes', 'Los otros premios') : T('Les autres gains', 'Other payouts', 'Los otros premios'),
+    cols: k ? [T('ce soir', 'tonight', 'hoy'), T('Points', 'Points', 'Puntos')] : null,
+    rows: k ? k.rows.slice(0, 10).map(p => ({ pos: p.pos, name: p.name, move: k.first ? undefined : p.move, mid: p.tonight != null ? '+' + p.tonight : '', end: String(p.points) }))
+      : r.places.slice(3, 13).map(p => ({ pos: p.place, name: p.name, gain: p.gain })),
   };
-  const bg = x.createRadialGradient(W / 2, 380, 40, W / 2, 500, 950);
-  bg.addColorStop(0, v('--felt-hi')); bg.addColorStop(.45, v('--felt')); bg.addColorStop(1, v('--felt-2'));
-  x.fillStyle = bg; x.fillRect(0, 0, W, H);
-  x.strokeStyle = 'rgba(224,189,122,.5)'; x.lineWidth = 2; x.strokeRect(22, 22, W - 44, H - 44);
+}
+function seasonImage(k) {
+  const first = k.rows.filter(p => p.pos === 1), w = first[0], pts = ptsTxt(w.points), plus = k.rows.length - ES_FINAL_MAX;
+  const detail = first.length > 1 ? T(`${pts} chacun`, `${pts} each`, `${pts} cada uno`) : w.wins > 1 ? `${pts}, ${w.wins} ${T('victoires', 'wins', 'victorias')}` : pts;
+  return {
+    title: k.name, sub: T('Saison terminée', 'Season over', 'Temporada terminada'),
+    next: k.rows.filter(p => p.pos === 2 || p.pos === 3).slice(0, 2).map(p => ({ place: p.pos, name: p.name, gain: p.lot || ptsTxt(p.points) })),
+    felt: [[first.length > 1 ? T('Champions de la saison, ex aequo', 'Season champions (tied)', 'Campeones de la temporada (empate)') : T('Champion de la saison', 'Season champion', 'Campeón de la temporada'), 42, '--text', 700, 1.2],
+      ...first.map(p => [shortName(p.name), first.length > 1 ? 90 : 150, '#ffdf9c', 800, 1.15]), w.lot && [w.lot, 52, '--text', 700, 1.5], [detail, 32, '--text-2', 600, 1.7]].filter(Boolean),
+    lines: plus > 0 ? [[T(`Les ${ES_FINAL_MAX} premiers sur ${k.rows.length} joueurs`, `Top ${ES_FINAL_MAX} of ${k.rows.length} players`, `Los ${ES_FINAL_MAX} primeros de ${k.rows.length}`), '--muted', 600]] : [],
+    head: T('Classement final', 'Final standings', 'Clasificación final'), cols: ['', T('Points', 'Points', 'Puntos')],
+    rows: k.rows.slice(0, ES_FINAL_MAX).map(p => ({ pos: p.pos, name: p.name, lot: p.lot, end: String(p.points) })),
+  };
+}
+function drawShareImage(m, withLogo = true) {
+  const { next, rows } = m;
+  const W = 1080, TW = 940, TH = TW * 780 / 1200, TX = (W - TW) / 2, TY = 250, u = TW / 1200;
+  const nextY = TY + TH + 50, statY = nextY + (next.length ? 150 : 20), listY = statY + m.lines.length * 40 + 40;
+  const H = rows.length ? listY + 96 + rows.length * 46 : listY - 25;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d'), css = getComputedStyle(document.documentElement), v = n => css.getPropertyValue(n).trim(), color = n => n[0] === '#' ? n : v(n);
+  const white = v('--text'), soft = v('--text-2'), muted = v('--muted'), good = v('--good'), gold = v('--accent-2'), num = v('--num'), ui = v('--ui');
+  const font = (size, weight, f = ui) => { x.font = `${weight} ${size}px ${f}`; };
+  // Texte réduit jusqu'à tenir dans la largeur donnée
+  const text = (t, px, y, size, fill, { f = ui, max = 960, weight = 700, align = 'center' } = {}) => {
+    do font(size, weight, f); while (x.measureText(t).width > max && --size > 12);
+    x.fillStyle = fill; x.textAlign = align; x.fillText(t, px, y);
+  };
+  const radial = (cx, cy, r0, r1, stops) => { const g = x.createRadialGradient(cx, cy, r0, cx, cy, r1); stops.forEach(([at, stop]) => g.addColorStop(at, stop)); return g; };
+  x.fillStyle = v('--bg'); x.fillRect(0, 0, W, H);
+  x.globalAlpha = .6; x.fillStyle = radial(W / 2, TY + TH / 2, 80, 900, [[0, v('--felt-2')], [1, v('--bg')]]); x.fillRect(0, 0, W, H); x.globalAlpha = 1;
   const logo = loadShareLogo();
-  if (withLogo && logo.complete && logo.naturalWidth) x.drawImage(logo, W / 2 - 130, 45, 260, 100);
-  else text('ITM', W / 2, 125, 90, ui, gold);
-  text(S.name, W / 2, 195, 32, ui, gold);
-  text(shortName(r.winner), W / 2, 295, 92, ui, gold);
-  text(T('remporte le tournoi', 'wins the tournament', 'gana el torneo') + (S.deal && S.deal.ended ? ' · deal' : ''), W / 2, 348, 32, ui, '#fff');
-  const line = r.rank && r.rank.winner ? winnerLine(r.rank, r.secs) : '';
-  if (line) text(line, W / 2, 392, 27, ui, money);
-  const base = 700 + lift;
-  const box = (bx, by, bw, bh, radii) => { x.beginPath(); if (x.roundRect) x.roundRect(bx, by, bw, bh, radii); else x.rect(bx, by, bw, bh); };   // vieux navigateurs : coins droits
-  const shade = (y1, y2, c1, c2) => { const g = x.createLinearGradient(0, y1, 0, y2); g.addColorStop(0, c1); g.addColorStop(1, c2); return g; };
-  [[1, 200, 190, '#eef0f2', '#b9bec4'], [0, 540, 240, gold, v('--accent')], [2, 880, 150, '#e6b48a', '#b27a4c']].forEach(([i, cx, top, c1, c2]) => {
-    const p = r.places[i]; if (!p) return;
-    const h = top - 40, y = base - h;
-    x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 24; x.shadowOffsetY = 8;
-    x.fillStyle = shade(y, base, c1, c2); box(cx - 150, y, 300, h, [14, 14, 0, 0]); x.fill();
-    x.shadowColor = 'transparent';
-    text(String(p.place), cx, y + h / 2 + 22, 62, num, v('--on-accent'), 280, 800);
-    if (p.gain) text(p.gain, cx, y - 16, 30, num, money, 310);
-    pod[i].forEach((line, n) => text(line, cx, y - (p.gain ? 58 : 18) - (pod[i].length - 1 - n) * 42, 36, ui, '#fff', 310, 800));
+  if (withLogo && logo.complete && logo.naturalWidth) x.drawImage(logo, W / 2 - 100, 34, 200, 77);
+  else text('ITM', W / 2, 105, 70, gold);
+  text(m.title, W / 2, 178, 46, white);
+  text(m.sub, W / 2, 222, 28, muted, { weight: 600 });
+  // La table : bois, feutre, anneau éteint (chaque forme est un stade en retrait de d)
+  const stadium = (d, fill) => { const rad = (390 - d) * u, cy = TY + TH / 2; x.beginPath(); x.arc(TX + TW - d * u - rad, cy, rad, -Math.PI / 2, Math.PI / 2); x.arc(TX + d * u + rad, cy, rad, Math.PI / 2, Math.PI * 1.5); x.closePath(); x.fillStyle = fill; x.fill(); };
+  const wood = x.createLinearGradient(0, TY, 0, TY + TH); wood.addColorStop(0, '#7a4e31'); wood.addColorStop(.45, '#573520'); wood.addColorStop(1, '#361f12');
+  stadium(0, wood); stadium(36, 'rgba(0,0,0,.6)');
+  stadium(40, radial(W / 2, TY + TH * .42, 0, TW * .66, [[0, v('--felt-hi')], [.6, v('--felt')], [1, v('--felt-2')]]));
+  x.strokeStyle = '#c79f5c'; x.lineWidth = 3 * u; x.stroke();
+  const ring = document.createElementNS('http://www.w3.org/2000/svg', 'path'); ring.setAttribute('d', ES_RING);
+  x.strokeStyle = document.documentElement.dataset.theme === 'emerald' ? '#2f8a5f' : '#7d3040'; x.lineCap = 'round';
+  ringTicks(ring).forEach(([x1, y1, x2, y2, w]) => { x.lineWidth = w * u; x.beginPath(); x.moveTo(TX + x1 * u, TY + y1 * u); x.lineTo(TX + x2 * u, TY + y2 * u); x.stroke(); });
+  // Sur le feutre, centré
+  let y = TY + TH / 2 - m.felt.reduce((s, b) => s + b[1] * b[4], 0) / 2;
+  m.felt.forEach(([t, size, fill, weight, lh]) => { y += size * lh; text(t, W / 2, y - size * (lh - 1) / 2 - size * .18, size, color(fill), { weight, max: 760 }); });
+  // 2e et 3e calés sur les deux bords de la table ; seul, il est centré
+  next.forEach((p, i) => {
+    const name = shortName(p.name), wide = (t, size, weight) => { font(size, weight); return Math.min(350, x.measureText(t).width); };
+    const w = 86 + Math.max(wide(name, 46, 800), p.gain ? wide(p.gain, 30, 600) : 0);
+    const left = next.length < 2 ? (W - w) / 2 : i ? TX + TW - w : TX;
+    text(String(p.place), left, nextY + 62, 96, soft, { f: num, align: 'left' });
+    text(name, left + 86, nextY + (p.gain ? 30 : 52), 46, white, { weight: 800, align: 'left', max: 350 });
+    if (p.gain) text(p.gain, left + 86, nextY + 74, 30, good, { weight: 600, align: 'left', max: 350 });
   });
-  let y = 750 + lift;
-  extra.forEach(t => { text(t, W / 2, y, 28, ui, money, 960, 700); y += 42; });
-  r.stats.forEach(s => { text(`${s.label} : ${s.value}`, W / 2, y, 28, ui, '#fff', 960, 600); y += 42; });
+  y = statY;
+  m.lines.forEach(([t, fill, weight]) => { text(t, W / 2, y, 28, color(fill), { weight }); y += 40; });
   if (!rows.length) return c;
-  y += 22;
-  // Cadre du classement, comme sur l'écran de fin
-  box(60, y - 42, W - 120, H - y - 6, 20); x.fillStyle = 'rgba(0,0,0,.28)'; x.fill(); x.strokeStyle = 'rgba(224,189,122,.35)'; x.stroke();
-  if (k) { text(`${T('Classement', 'Standings', 'Clasificación')} · ${k.name}`, W / 2, y + 8, 32, ui, gold, 900); y += 58; } else y += 20;
-  const step = Math.min(42, (H - 68 - y) / rows.length);
-  rows.forEach(([a, b, d, e, m]) => {
-    const size = Math.min(29, step * .74);
-    const bx = k && !k.first ? 305 : 225;   // sans flèches (1re manche, hors saison), le nom se rapproche de la place
-    text(a, 110, y, size, num, gold, 70, 700, 'left');
-    if (m != null) text(m === 'new' ? T('nouveau', 'new', 'nuevo') : m > 0 ? '▲' + m : m < 0 ? '▼' + -m : '=', 195, y, size * .78, ui,
-      m === 'new' ? gold : m > 0 ? '#7fdc8f' : m < 0 ? '#ff6b6b' : 'rgba(255,255,255,.5)', 100, 800, 'left');
-    text(b, bx, y, size, ui, '#fff', 710 - bx, 700, 'left');
-    text(d, 780, y, size * .85, ui, 'rgba(255,255,255,.65)', 90, 600, 'right');
-    text(e, 965, y, size, num, money, k ? 160 : 240, 700, 'right');
-    y += step;
+  const rule = ly => { x.fillStyle = 'rgba(255,255,255,.1)'; x.fillRect(TX, ly, TW, 2); };
+  text(m.head, TX, listY, 34, white, { align: 'left', max: m.cols ? 640 : TW });
+  if (m.cols) m.cols.forEach((t, i) => text(t, TX + TW - (i ? 6 : 180), listY, 22, muted, { align: 'right', weight: 600 }));
+  rule(listY + 18);
+  rows.forEach((p, i) => {
+    const ry = listY + 56 + i * 46, arrow = p.move !== undefined, lots = p.lot !== undefined;
+    text(String(p.pos), TX + 6, ry, 28, gold, { f: num, align: 'left', max: 60 });
+    if (arrow) text(p.move === 'new' ? T('nouveau', 'new', 'nuevo') : p.move > 0 ? '▲' + p.move : p.move < 0 ? '▼' + -p.move : '=', TX + 74, ry, 22,
+      p.move === 'new' ? gold : p.move > 0 ? '#7fdc8f' : p.move < 0 ? '#ff6b6b' : muted, { weight: 800, align: 'left', max: 70 });
+    text(shortName(p.name), TX + (arrow ? 150 : 80), ry, 29, white, { align: 'left', max: lots ? 360 : p.end ? 500 : 420 });   // sans flèches, le nom se rapproche de la place
+    if (p.lot) text(p.lot, TX + 460, ry, 25, good, { weight: 600, align: 'left', max: 360 });
+    if (p.mid) text(p.mid, TX + TW - 180, ry, 24, muted, { weight: 600, align: 'right' });
+    if (p.end) text(p.end, TX + TW - 6, ry, 29, white, { f: num, align: 'right' });
+    if (p.gain) text(p.gain, TX + TW - 6, ry, 29, good, { align: 'right', max: 380 });
+    rule(ry + 14);
   });
   return c;
 }
 function shareResult() {
-  const r = endResult(), medal = ordinal;
-  const lines = [`${S.name}`, '', ...r.places.map(x => `${medal(x.place)} ${x.name}${x.gain ? ' · ' + x.gain : ''}`)];
-  if (r.bounties.length) lines.push('', `${T('Bounties à régler aussi', 'Bounties also to pay', 'Bounties también por pagar')} : ${r.bounties.map(b => `${b.name} ${b.gain}`).join(', ')}`);
-  if (r.stats.length) lines.push('', ...r.stats.map(x => `${x.label} : ${x.value}`));
-  if (r.rank && !r.rank.final) {
-    const all = r.rank.rows, max = all.length <= 12 ? all.length : 10;
-    lines.push('', `${T('Classement', 'Standings', 'Clasificación')} · ${r.rank.name}`,
-      ...all.slice(0, max).map(x => `${x.pos}. ${x.name}${exAequo(x)} · ${ptsTxt(x.points)}${x.tonight != null ? ` (+${x.tonight})` : ''}`),
-      ...(all.length > max ? [T(`… et ${all.length - max} autres joueurs`, `… and ${all.length - max} more players`, `… y ${all.length - max} jugadores más`)] : []));
+  const r = endResult(), k = r.rank, season = k && k.final && S.endChamp;   // sur le champion ou le classement final : on partage la saison
+  const title = season ? k.name : S.name;
+  const lines = season ? [`${k.name}, ${T('classement final', 'final standings', 'clasificación final')}`, '', ...k.rows.map(p => `${p.pos}. ${p.name} · ${ptsTxt(p.points)}${p.lot ? ' · ' + p.lot : ''}`)]
+    : [S.name, '', ...r.places.map(x => `${ordinal(x.place)} ${x.name}${x.gain ? ' · ' + x.gain : ''}`)];
+  if (!season) {
+    if (r.bounties.length) lines.push('', `${T('Bounties à régler aussi', 'Bounties also to pay', 'Bounties también por pagar')} : ${r.bounties.map(b => `${b.name} ${b.gain}`).join(', ')}`);
+    if (r.stats.length) lines.push('', ...r.stats.map(x => `${x.label} : ${x.value}`));
+    if (k && !k.final) {
+      const all = k.rows, max = all.length <= 12 ? all.length : 10;
+      lines.push('', `${T('Classement', 'Standings', 'Clasificación')} · ${k.name}`,
+        ...all.slice(0, max).map(x => `${x.pos}. ${x.name}${exAequo(x)} · ${ptsTxt(x.points)}${x.tonight != null ? ` (+${x.tonight})` : ''}`),
+        ...(all.length > max ? [T(`… et ${all.length - max} autres joueurs`, `… and ${all.length - max} more players`, `… y ${all.length - max} jugadores más`)] : []));
+    }
   }
-  const text = lines.join('\n'), filename = safeName(S.name) + '.png';
+  const text = lines.join('\n'), filename = safeName(title) + '.png', image = season ? seasonImage(k) : nightImage(r);
   let file = null;
   try {   // toDataURL (immédiat) et non toBlob : le menu de partage exige de suivre le clic sans délai
     let url;
-    try { url = drawShareImage(r).toDataURL('image/png'); }
-    catch (e) { url = drawShareImage(r, false).toDataURL('image/png'); }   // navigateur qui refuse d'exporter un logo vectoriel : on l'écrit en lettres
+    try { url = drawShareImage(image).toDataURL('image/png'); }
+    catch (e) { url = drawShareImage(image, false).toDataURL('image/png'); }   // navigateur qui refuse d'exporter un logo vectoriel : on l'écrit en lettres
     const bytes = Uint8Array.from(atob(url.split(',')[1]), ch => ch.charCodeAt(0));
     file = new File([bytes], filename, { type: 'image/png' });
   } catch (e) { console.error(e); }
@@ -2652,7 +2718,7 @@ function formatName(s) {
   return `${type} ${Number.isInteger(k) ? k : String(Math.round(k * 10) / 10).replace('.', ',')}K`;
 }
 const autoName = s => `${formatName(s)} · ${dayLabel(new Date(s.createdAt || Date.now()))}`;
-function newTournament(from, name, extra = {}, keepFormat = false) {
+function newTournament(from, name, extra = {}, keepFormat = false, after = () => { }) {
   const n = defaultState();
   if (from) {
     const d = defaultState();
@@ -2675,8 +2741,26 @@ function newTournament(from, name, extra = {}, keepFormat = false) {
   const ss = n.seasonId && readSeasons().find(x => x.id === n.seasonId);
   if (ss && ss.nightLots && isFreeroll(n)) { n.payout.places = ss.nightLots.places; n.payout.lots = [...ss.nightLots.lots]; }   // lots habituels de la saison
   if (name) n.name = name; else { n.autoName = true; n.name = autoName(n); }
-  openTournament(n);
-  showTab('joueurs');   // un tournoi neuf commence par les inscriptions
+  const open = () => { openTournament(n); showTab('joueurs'); after(); };   // un tournoi neuf commence par les inscriptions
+  const no = ss ? extraRound(ss) : 0;
+  if (!no) return open();
+  // Saison rouverte ou dernière manche en cours : sans question, on jouait « 4 / 2 » et chaque manche en trop passait pour la dernière
+  const planned = seasonPrizes(ss).planned, nth = ordinal(no);
+  qqDialog({ msg: T(`Ajouter une ${nth} manche à « ${ss.name} » ?
+
+Les ${planned} manches prévues sont déjà jouées ou en cours. La saison passera à ${no} manches et se terminera après celle-ci.`,
+    `Add a ${nth} round to “${ss.name}”?
+
+The ${planned} planned rounds are already played or in progress. The season will have ${no} rounds and end after this one.`,
+    `¿Añadir una ${nth} jornada a «${ss.name}»?
+
+Las ${planned} jornadas previstas ya están jugadas o en curso. La temporada tendrá ${no} jornadas y terminará después de esta.`),
+    ok: T('Ajouter la manche', 'Add the round', 'Añadir la jornada') }).then(ok => {
+    if (!ok) return;
+    const list = readSeasons(), s = list.find(x => x.id === ss.id);
+    s.prizes.planned = no; delete s.keepOpen; writeSeasons(list);
+    open();
+  });
 }
 
 /* Fenêtre « Nouveau tournoi » : avec une saison en cours, d'abord « Saison » ou « Hors saison », puis le point de départ ;
@@ -2797,8 +2881,7 @@ function tplParts(d) {
   return parts;
 }
 function startFromTemplate(t) {
-  newTournament({ ...t.data, templateId: t.id }, `${t.name} · ${dayLabel()}`, {}, true);
-  toast(`Nouveau tournoi créé à partir du modèle « ${t.name} »`);
+  newTournament({ ...t.data, templateId: t.id }, `${t.name} · ${dayLabel()}`, {}, true, () => toast(`Nouveau tournoi créé à partir du modèle « ${t.name} »`));
 }
 async function applyTemplateHere(t) {
   if (!await askConfirm(`Appliquer le modèle « ${t.name} » à ce tournoi ?\n\nLe format, les niveaux et la répartition des gains seront remplacés. Les joueurs sont conservés. L'horloge revient au niveau 1.`)) return;
@@ -3095,8 +3178,8 @@ function openCreateDialog(t, extra = creating ? creating.extra : {}) {
   const create = () => {
     const r = read(), d = tplDataWith(t, r);
     close();
-    newTournament({ ...d, templateId: t.builtin ? '' : t.id }, r.name, extra, true);
-    toast(T(`« ${r.name} » créé : inscrivez les joueurs`, `“${r.name}” created: register the players`, `«${r.name}» creado: inscribe a los jugadores`));
+    newTournament({ ...d, templateId: t.builtin ? '' : t.id }, r.name, extra, true,
+      () => toast(T(`« ${r.name} » créé : inscrivez les joueurs`, `“${r.name}” created: register the players`, `«${r.name}» creado: inscribe a los jugadores`)));
   };
   ov.querySelector('[data-tccreate]').addEventListener('click', create);
   refresh();
@@ -4107,11 +4190,18 @@ function roundName(season, entry) {
 /* Crée (ou rouvre) le tournoi d'une manche de la saison, avec la manche type */
 function launchNight(season, entry) {
   if (entry && entry.t) { const s = entry.t.id === S.id && !ghost ? S : readTournament(entry.t.id); if (s) return openTournament(s); }
+  const no = extraRound(season);
+  if (no && !entry) entry = { n: no, date: isoDay(new Date()) };   // manche en plus du calendrier : numérotée à la suite
   const name = roundName(season, entry);
   const extra = { seasonId: season.id, seasonDate: entry ? entry.date : '', groupId: season.groupId || '' };
-  if (season.template) newTournament(clone(season.template), name, extra, true);
-  else newTournament(roundSource(season), name, extra);
-  toast(T(`${name} : prête, il n'y a plus qu'à inscrire les joueurs`, `${name}: ready, just register the players`, `${name}: lista, solo falta inscribir a los jugadores`));
+  const ready = () => toast(T(`${name} : prête, il n'y a plus qu'à inscrire les joueurs`, `${name}: ready, just register the players`, `${name}: lista, solo falta inscribir a los jugadores`));
+  if (season.template) newTournament(clone(season.template), name, extra, true, ready);
+  else newTournament(roundSource(season), name, extra, false, ready);
+}
+/* Numéro de la manche en trop qu'on s'apprête à créer, 0 s'il reste de la place (les tournois jamais commencés ne comptent pas) */
+function extraRound(season, idx = readIndex()) {
+  const planned = seasonPrizes(season).planned, used = idx.filter(m => m.seasonId === season.id && m.status !== 'new').length;
+  return planned && used >= planned ? used + 1 : 0;
 }
 const defaultScoring = () => ({ mode: 'linear', custom: '', participation: 0, ko: 0, itm: 0, bestN: 0 });
 /* Récompenses de fin de saison : nombre de tournois prévus, places récompensées et leurs lots */
@@ -4520,7 +4610,7 @@ function renderSeason() {
   const isAct = !season.virtual && !season.closed && !season.upcoming;
   $('#seasonState').innerHTML = season.closed
     ? `<span class="ss-badge closed">${T('Saison terminée', 'Season ended', 'Temporada terminada')}</span><span class="muted">${T('Elle n’accepte plus de tournois.', 'It no longer accepts tournaments.', 'Ya no acepta torneos.')}</span>`
-    : isAct ? `<span class="ss-badge live">● ${T('Saison en cours', 'Current season', 'Temporada en curso')}</span><span class="muted">${T('Les nouveaux tournois y sont ajoutés automatiquement.', 'New tournaments are added to it automatically.', 'Los torneos nuevos se añaden automáticamente.')}${seasonPrizes(season).planned ? ' ' + T('Elle se termine toute seule après le dernier tournoi prévu.', 'It ends by itself after the last planned tournament.', 'Termina sola tras el último torneo previsto.') : ''}</span>`
+    : isAct ? `<span class="ss-badge live">● ${T('Saison en cours', 'Current season', 'Temporada en curso')}</span><span class="muted">${T('Les nouveaux tournois y sont ajoutés automatiquement.', 'New tournaments are added to it automatically.', 'Los torneos nuevos se añaden automáticamente.')}${seasonPrizes(season).planned && !season.keepOpen ? ' ' + T('Elle se termine toute seule après le dernier tournoi prévu.', 'It ends by itself after the last planned tournament.', 'Termina sola tras el último torneo previsto.') : ''}</span>`
     : season.upcoming ? `<span class="ss-badge soon">${T('Saison à venir', 'Upcoming season', 'Temporada próxima')}</span><span class="muted">${validDay((season.schedule || {}).start) ? T(`Elle démarrera toute seule le ${fmtDay(season.schedule.start)}.`, `It will start by itself on ${fmtDay(season.schedule.start)}.`, `Empezará sola el ${fmtDay(season.schedule.start)}.`) : T('Choisissez la date de sa première manche (onglet Les manches).', 'Pick its first round’s date (Rounds tab).', 'Elige la fecha de su primera jornada (pestaña Las jornadas).')}</span>`
     : `<span class="ss-badge">${T('Saison ouverte', 'Open season', 'Temporada abierta')}</span>`;
   $('#seasonBadge').innerHTML = season.virtual ? `<span class="ss-badge">${T('Lecture seule', 'Read only', 'Solo lectura')}</span>`
@@ -5337,7 +5427,8 @@ function bindEvents() {
     const b = e.target.closest('[data-es]'); if (!b) return;
     if (b.dataset.es === 'share') return shareResult();
     if (b.dataset.es.startsWith('tab-')) { S.endTab = b.dataset.es.slice(4); save(); return renderEndScreen(); }   // la TV suit
-    if (b.dataset.es === 'champ' || b.dataset.es === 'night') { S.endChamp = b.dataset.es === 'champ'; save(); return renderEndScreen(); }
+    const view = { night: false, champ: true, final: 'rank' }[b.dataset.es];
+    if (view !== undefined) { S.endChamp = view; save(); return renderEndScreen(); }   // la TV suit
     setEndHidden(true);
     // Sans saison, le bloc Classement de l'horloge montre déjà toutes les places une fois le tournoi fini
     if (b.dataset.es === 'rank' && S.seasonId && readSeasons().some(x => x.id === S.seasonId)) openSeasonPage(S.seasonId);
@@ -5443,7 +5534,7 @@ function bindEvents() {
     const get = () => (id === S.id ? (save(), S) : readTournament(id));
     switch (b.dataset.lob) {
       case 'open': { const s = get(); if (s) openTournament(s); break; }
-      case 'dup': { const s = get(); if (s) { newTournament(s, `${s.name} (copie)`, {}, true); toast('Tournoi dupliqué : structure et réglages repris, sans les joueurs'); } break; }
+      case 'dup': { const s = get(); if (s) { newTournament(s, `${s.name} (copie)`, {}, true, () => toast('Tournoi dupliqué : structure et réglages repris, sans les joueurs')); } break; }
       case 'export': exportTournament(id); break;
       case 'del': deleteTournament(id); break;
     }
