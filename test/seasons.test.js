@@ -4,6 +4,7 @@ const fs = require('fs'), path = require('path'), vm = require('vm'), assert = r
 
 let src = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
 src = src.slice(0, src.lastIndexOf('(function init() {'));
+src = src.replace('const askConfirm = ', 'let askConfirm = ');   // pour répondre « oui » à la place de l'organisateur
 const stub = () => new Proxy(function () { }, { get: (t, k) => k === Symbol.toPrimitive ? () => '' : stub(), apply: () => stub() });
 const mem = {}, els = { '#groupChips': {}, '#seasonSections': {}, '#btnSeasonNew': {}, '#seasonOther': {} };
 const ctx = {
@@ -14,8 +15,8 @@ const ctx = {
 };
 ctx.window = ctx; ctx.self = ctx;
 vm.createContext(ctx);
-vm.runInContext(src + '\n;globalThis.__t = { defaultState, renderSeasonList, writeSeasons, writeIndex, tKey, metaOf };', ctx);
-const { defaultState, renderSeasonList, writeSeasons, writeIndex, tKey, metaOf } = ctx.__t;
+vm.runInContext(src + '\n;globalThis.__t = { defaultState, renderSeasonList, writeSeasons, writeIndex, tKey, metaOf, readSeasons, seasonTick, seasonPageHtml, seasonStandings, rangeRounds, bindCalDrag, miniCals, otherNights, startSeasonNow };', ctx);
+const { defaultState, renderSeasonList, writeSeasons, writeIndex, tKey, metaOf, readSeasons, seasonTick, seasonPageHtml, seasonStandings, rangeRounds, bindCalDrag, miniCals, otherNights, startSeasonNow } = ctx.__t;
 
 const list = [];
 // Manche terminée : names dans l'ordre d'arrivée
@@ -61,4 +62,67 @@ d.entrants = ['Ana', 'Bob'].map(name => ({ id: name, name, rebuys: 0, addons: 0,
 mem[tKey(d.id)] = JSON.stringify(d); list.push(metaOf(d));
 const l = show([season('direct', { prizes: { planned: 3 } })]);
 assert.ok(l.includes('Manche en cours') && l.includes('Reprendre la manche 2') && l.includes('8 janv.<small>en cours'));
-console.log('seasons : OK');
+
+// La saison remplacée va au bout de son calendrier ; calendrier passé, une manche jamais jouée ne la retient pas
+const day = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('sv'); };
+const cal = start => ({ weekday: new Date(start + 'T12:00').getDay(), start, skipped: [] });
+const pair = old => {
+  writeSeasons([season('vieille', old), season('neuve2', { upcoming: true, follows: 'vieille', schedule: cal(day(0)) })]);
+  writeIndex(list); seasonTick(false); return readSeasons();
+};
+let [a, b] = pair({ schedule: cal(day(-7)), prizes: { planned: 4 } });
+assert.ok(!a.closed && a.replaced && !b.upcoming, 'il lui reste des dates : elle continue');
+writeSeasons([{ ...a, schedule: cal(day(-70)) }, b]); seasonTick(false);
+assert.ok(readSeasons()[0].closed, 'calendrier passé : elle se termine');
+assert.ok(pair({ schedule: cal(day(-70)), prizes: { planned: 4 } })[0].closed, 'plus de date : terminée comme avant');
+assert.ok(pair({})[0].closed, 'sans calendrier : terminée comme avant');
+
+// Page d'une saison
+const page = (s, others = [], narrow = false) => { writeSeasons([s, ...others]); writeIndex(list); return seasonPageHtml(s, seasonStandings(s), narrow); };
+const cur = page(season('longue', { schedule: cal(day(0)), prizes: { planned: 20, places: 2, lots: ['Mallette', 'Cartes'] } }), [season('autre', { schedule: cal(day(7)), prizes: { planned: 2 } })]);
+assert.strictEqual((cur.head + cur.body).split('btn primary').length - 1, 1, 'un seul bouton doré');
+assert.strictEqual(count(cur.body, '<th class="rd'), 20, 'toutes les manches');
+assert.ok(cur.head.includes('Lancer la manche') && cur.body.includes('class="defile"') && cur.body.includes('2 manches tombent') && cur.body.includes('Mallette'));
+assert.ok(!page(season('longue', { schedule: cal(day(0)), prizes: { planned: 20 } }), [season('finie2', { closed: true, schedule: cal(day(7)), prizes: { planned: 2 } })]).body.includes('s-alerte'), 'saison terminée : pas d’alerte');
+const soon2 = start => page(season('s', { upcoming: true, schedule: cal(start), prizes: { planned: 3 } }), [season('Toast', { schedule: cal(day(0)), prizes: { planned: 3 } })]).body;
+assert.ok(soon2(day(7)).includes('continue jusqu') && !soon2(day(70)).includes('continue jusqu'), 'chevauchement seulement');
+assert.ok(page({ id: 'all', virtual: true, name: 'Depuis toujours', match: () => true }).head.includes('data-sp="share"'), 'partage depuis toujours');
+const end = page(season('finie', { closed: true }));
+assert.ok(end.head.includes('class="s-champ"') && end.head.includes('remporte la saison') && end.head.includes('Partager le classement'));
+// Glissé sur le calendrier : une manche par semaine, les dates sautées ne comptent pas
+assert.strictEqual(rangeRounds('2027-01-05', '2027-03-23'), 12);
+assert.strictEqual(rangeRounds('2027-01-05', '2027-01-22', ['2027-01-12']), 2);
+assert.strictEqual(miniCals('2027-01', [], otherNights('', '')).split('class="mcal-grid"').length - 1, 6, 'six mois');
+
+// Le geste : appui sur un jour, déplacement, relâchement
+const doc = {}; let over = null, got = null, down = null;
+ctx.document.addEventListener = (k, fn) => { doc[k] = fn; }; ctx.document.removeEventListener = k => { delete doc[k]; };
+ctx.document.elementFromPoint = () => over;
+const cell = day => { const c = { dataset: { calday: day }, drag: false, closest: () => c, classList: { toggle: (n, on) => { c.drag = on; } } }; return c; };
+const cells = ['2027-01-05', '2027-01-07', '2027-01-19'].map(cell);
+bindCalDrag({ addEventListener: (k, fn) => { down = fn; }, querySelectorAll: () => cells, contains: () => true }, (a, b) => { got = [a, b]; });
+const drag = (from, to, pointerType = 'mouse') => {
+  got = null; down({ target: cells[from], pointerType, button: 0, preventDefault() { } });
+  if (!doc.pointerup) return got;
+  over = cells[to]; doc.pointermove({}); const lit = cells.filter(c => c.drag).length; doc.pointerup();
+  assert.ok(cells.every(c => !c.drag) && !doc.pointermove && !doc.pointerup, 'rien ne reste accroché');
+  return got && [...got, lit];
+};
+assert.deepStrictEqual(drag(0, 2), ['2027-01-05', '2027-01-19', 3]);
+assert.deepStrictEqual(drag(2, 0), ['2027-01-05', '2027-01-19', 3], 'à l’envers');
+assert.strictEqual(drag(0, 1), null, 'moins d’une semaine : rien');
+assert.strictEqual(drag(0, 2, 'touch'), null, 'au doigt : on fait défiler');
+
+// « Démarrer maintenant » suit la même règle que le démarrage automatique
+(async () => {
+  vm.runInContext('askConfirm = async () => true; renderSeason = renderTournamentSeason = toast = () => { };', ctx);
+  const start = async old => {
+    writeSeasons([season('vieille', old), season('neuve3', { upcoming: true, follows: 'vieille', schedule: cal(day(30)) })]);
+    writeIndex(list); await startSeasonNow('neuve3'); return readSeasons();
+  };
+  const [x, y] = await start({ schedule: cal(day(-7)), prizes: { planned: 4 } });
+  assert.ok(!x.closed && x.replaced && !y.upcoming, 'il lui reste des dates');
+  assert.ok((await start({}))[0].closed, 'sans calendrier : terminée');
+  console.log('seasons : OK');
+})().catch(e => { console.error(e); process.exit(1); });
+

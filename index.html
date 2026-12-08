@@ -27,7 +27,7 @@ try {
 try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.documentElement.dataset.theme = 'emerald'; } catch (e) {}</script>
 <link rel="stylesheet" href="fonts/fonts.css">
 <!-- ?v= : numéro de version, à augmenter à chaque modification pour que les navigateurs rechargent les fichiers -->
-<link rel="stylesheet" href="styles.css?v=204">
+<link rel="stylesheet" href="styles.css?v=208">
 <meta http-equiv="Cache-Control" content="no-cache">
 </head>
 <body>
@@ -446,45 +446,10 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
 
       <!-- Une saison -->
       <div id="seasonMain" hidden>
-        <div class="page-head">
-        <button type="button" class="back-link" id="btnSeasonBack">← Mes saisons</button>
-        <div class="season-bar">
-          <div class="sb-title">
-            <h2 id="seasonTitle">Saisons</h2>
-            <span id="seasonBadge"></span>
-            <span class="muted" id="seasonSummary"></span>
-          </div>
-        </div>
-        <div class="season-actbar" id="seasonSubtabs">
-          <button type="button" class="btn cfg-btn" data-sv="settings">Configurer la saison</button>
-          <button type="button" class="btn" data-sv="tournaments">≡ Tournois de la saison <span id="stCount"></span></button>
-        </div>
-        </div>
+        <div class="page-head" id="seasonHead"></div>
 
         <!-- Classement -->
-        <div class="sv-pane" data-pane="rank">
-          <p class="help" id="virtualNote" hidden>Classement en lecture seule, calculé sur tous les tournois terminés de la période (avec ou sans saison), avec le barème « nombre de joueurs − place + 1 ».</p>
-          <div id="seasonNext"></div>
-          <div id="seasonNights" class="season-nights"></div>
-          <div id="seasonPodium" class="season-podium"></div>
-          <div class="st-tools" id="stTools">
-            <button type="button" class="btn small-btn" data-share="copy" title="Copier le classement en texte, à coller dans WhatsApp, Messenger…">Copier pour WhatsApp</button>
-            <button type="button" class="btn small-btn" data-share="csv" title="Télécharger le classement, à ouvrir dans Excel ou Google Sheets">Excel</button>
-            <button type="button" class="btn small-btn" data-share="print" title="Imprimer le classement ou l'enregistrer en PDF">Imprimer</button>
-          </div>
-          <div class="table-wrap">
-            <table class="grid standings">
-              <thead><tr>
-                <th data-sort="rank">#</th><th data-sort="name">Joueur</th><th class="right" data-sort="points">Points</th><th class="right c-sec2" data-sort="played">Tournois</th><th class="right" data-sort="wins">Victoires</th>
-                <th class="right c-sec" id="stPaidHead" data-sort="itm">Places payées</th><th class="right c-gains c-sec" data-sort="gains">Gains</th><th class="right" data-sort="kos">KO</th><th class="right c-sec" data-sort="best">Meilleure place</th><th class="right c-sec" data-sort="avg">Place moy.</th><th class="c-lot" id="stLotHead">Lot</th>
-              </tr></thead>
-              <tbody id="standingsBody"></tbody>
-            </table>
-          </div>
-          <p class="notice" id="seasonPrizeNote" hidden>Toutes les manches prévues ont été jouées : la saison est terminée, les lots reviennent aux premiers du classement.</p>
-          <p class="help" id="stRule"></p>
-          <p class="help">Cliquez sur un titre de colonne pour trier, et sur un joueur pour voir sa fiche.</p>
-        </div>
+        <div class="sv-pane" data-pane="rank" id="seasonRank"></div>
 
         <!-- Configuration -->
         <div class="sv-pane" data-pane="settings" id="seasonSettings">
@@ -554,7 +519,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
           <!-- 4. Les lots -->
           <div class="cfg-pane" data-cfgp="lots">
             <h3>Lots de fin de saison</h3>
-            <p class="help sv-sub">Pour les premiers du classement de la saison. Le classement les affiche dès maintenant (« si la saison finissait aujourd'hui »).</p>
+            <p class="help sv-sub">Pour les premiers du classement de la saison. Le classement les affiche dès maintenant, sous le nom des joueurs.</p>
             <div class="form"><label>Places récompensées<input type="number" id="spPlaces" min="0" max="50" placeholder="aucune"></label></div>
             <div id="spLots" class="sp-lots"></div>
             <h3 class="cfg-h2">Lots de chaque manche</h3>
@@ -718,7 +683,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
 <div id="playerVeil" hidden></div>
 <div id="playerMenu" class="m-menu" role="dialog" aria-label="Actions" hidden></div>
 <div id="toast" class="toast"></div>
-<script src="app.js?v=187"></script>
+<script src="app.js?v=190"></script>
 <script src="sync.js?v=16"></script>
 </body>
 </html>

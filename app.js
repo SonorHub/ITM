@@ -4040,7 +4040,8 @@ function writeSeasons(list) { if (!DISPLAY) store(KEY_SEASONS, list); }
 let seasonView = 'rank';                       // vue de la page d'une saison : classement, configuration ou tournois
 let cfgCal = { id: '', month: '' };            // mois affiché par le calendrier de la configuration
 let cfgView = 'season';                        // onglet de la configuration : season, nights, points, lots
-let seasonSort = { key: 'rank', dir: 0 };      // tri du classement (dir 0 = sens naturel de la colonne)
+let seasonSort = { key: 'rank', dir: 0 };      // tri des statistiques (dir 0 = sens naturel de la colonne)
+let seasonTab = 'rank';                        // classement affiché : rank (points), places, rounds (téléphone), stats
 let currentSeasonId = (() => { try { return localStorage.getItem('chipclock.season.current') || ''; } catch (e) { return ''; } })();
 /* Page Saisons : d'abord la liste des saisons en cartes, puis la page d'une saison (seasonOpen) */
 let seasonOpen = false;
@@ -4051,7 +4052,7 @@ function openSeasonPage(id, view = 'rank') {
   if (!s && !virtualSeason(id)) { seasonOpen = false; return showTab('saison'); }
   if (s) setCurrentGroup(s.groupId || '');
   currentSeasonId = id; try { localStorage.setItem('chipclock.season.current', id); } catch (e) { }
-  seasonOpen = true; seasonView = view;
+  seasonOpen = true; seasonView = view; seasonTab = 'rank'; seasonSort = { key: 'rank', dir: 0 };
   showTab('saison'); window.scrollTo(0, 0);
 }
 /* Une seule saison « en cours » à la fois : la plus récente qui n'est pas terminée.
@@ -4086,9 +4087,11 @@ function defaultSeasonId(g, from) {
   return from && l.some(x => x.id === from.seasonId) ? from.seasonId : '';
 }
 const seasonLabel = x => x.name + (x.closed ? T(' (terminée)', ' (ended)', ' (terminada)') : x.upcoming ? T(' (à venir)', ' (upcoming)', ' (próxima)') : '');
+const datesLeft = (x, idx = readIndex()) => !!seasonPrizes(x).planned && seasonDates(x, idx).some(e => !e.skipped && e.date >= isoDay(new Date()) && !(e.t && e.t.status === 'done'));
 /* Saisons qui se terminent et commencent toutes seules :
    - une saison se termine quand tous ses tournois prévus sont joués (sauf si l'organisateur l'a rouverte ensuite : keepOpen) ;
-   - une saison « à venir » démarre le jour de sa première manche, et la saison qu'elle remplace se termine alors. */
+   - une saison « à venir » démarre le jour de sa première manche. La saison qu'elle remplace se termine alors, sauf s'il lui
+     reste des dates : elle va au bout de son calendrier (replaced), manche jamais jouée comprise. */
 function seasonTick(announce = true) {
   if (DISPLAY) return;
   const list = readSeasons(); if (!list.length) return;
@@ -4104,29 +4107,30 @@ function seasonTick(announce = true) {
     if (x.closed || x.upcoming || x.keepOpen) return;
     const planned = seasonPrizes(x).planned; if (!planned) return;
     const mine = idx.filter(m => m.seasonId === x.id);
-    if (mine.filter(m => m.status === 'done').length >= planned && !mine.some(m => m.status === 'live')) end(x);
+    if (!mine.some(m => m.status === 'live') && (mine.filter(m => m.status === 'done').length >= planned || (x.replaced && !datesLeft(x, idx)))) end(x);
   });
   list.filter(x => x.upcoming && !x.closed && validDay((x.schedule || {}).start) && x.schedule.start <= today)
     .sort((a, b) => a.schedule.start.localeCompare(b.schedule.start))
     .forEach(x => {
-      const pr = predecessorOf(x, list); if (pr) end(pr);
+      const pr = predecessorOf(x, list), goesOn = !!pr && datesLeft(pr, idx);
+      if (goesOn) { pr.replaced = true; delete pr.keepOpen; } else if (pr) end(pr);
       x.upcoming = false; x.createdAt = Math.max(...list.map(y => y.createdAt)) + 1; changed = true;
-      msgs.push(T(`« ${x.name} » commence : les nouveaux tournois la rejoignent`, `“${x.name}” begins: new tournaments join it`, `«${x.name}» empieza: los nuevos torneos se añaden a ella`));
+      msgs.push(goesOn ? `« ${x.name} » commence. « ${pr.name} » continue jusqu’à sa dernière manche.` : T(`« ${x.name} » commence : les nouveaux tournois la rejoignent`, `“${x.name}” begins: new tournaments join it`, `«${x.name}» empieza: los nuevos torneos se añaden a ella`));
     });
   if (!changed) return;
   writeSeasons(list);
   if (announce) msgs.forEach((m, i) => setTimeout(() => toast(m), i * 3500));
 }
-/* Démarre tout de suite une saison à venir (la saison qu'elle remplace se termine) */
+/* Démarre tout de suite une saison à venir ; la saison qu'elle remplace suit la même règle qu'au démarrage automatique */
 async function startSeasonNow(id) {
   const list = readSeasons(), x = list.find(y => y.id === id); if (!x) return;
-  const prev = predecessorOf(x, list);
-  if (!await askConfirm(prev ? T(`Démarrer « ${x.name} » maintenant ?\n\n« ${prev.name} » sera terminée (vous pourrez la rouvrir).`, `Start “${x.name}” now?\n\n“${prev.name}” will be ended (you can reopen it).`, `¿Empezar «${x.name}» ahora?\n\n«${prev.name}» se terminará (podrás reabrirla).`)
+  const prev = predecessorOf(x, list), goesOn = !!prev && datesLeft(prev), more = goesOn ? `« ${prev.name} » continue jusqu’à sa dernière manche.` : '';
+  if (!await askConfirm(goesOn ? `Démarrer « ${x.name} » maintenant ?\n\n${more}` : prev ? T(`Démarrer « ${x.name} » maintenant ?\n\n« ${prev.name} » sera terminée (vous pourrez la rouvrir).`, `Start “${x.name}” now?\n\n“${prev.name}” will be ended (you can reopen it).`, `¿Empezar «${x.name}» ahora?\n\n«${prev.name}» se terminará (podrás reabrirla).`)
     : T(`Démarrer « ${x.name} » maintenant ?`, `Start “${x.name}” now?`, `¿Empezar «${x.name}» ahora?`))) return;
-  if (prev) { prev.closed = true; prev.endedAt = Date.now(); }
+  if (goesOn) { prev.replaced = true; delete prev.keepOpen; } else if (prev) { prev.closed = true; prev.endedAt = Date.now(); }
   x.upcoming = false; x.createdAt = Math.max(...list.map(y => y.createdAt)) + 1;
   writeSeasons(list); renderSeason(); renderTournamentSeason();
-  toast(T(`« ${x.name} » a démarré : les nouveaux tournois la rejoignent`, `“${x.name}” has started: new tournaments join it`, `«${x.name}» ha empezado: los nuevos torneos se añaden a ella`));
+  toast(goesOn ? `« ${x.name} » a démarré. ${more}` : T(`« ${x.name} » a démarré : les nouveaux tournois la rejoignent`, `“${x.name}” has started: new tournaments join it`, `«${x.name}» ha empezado: los nuevos torneos se añaden a ella`));
 }
 /* Menu « Saison » dans la structure du tournoi : Aucune + saison en cours (+ la saison actuelle du tournoi si elle est terminée) */
 function renderTournamentSeason() {
@@ -4262,7 +4266,7 @@ function seasonStandings(season) {
     const bs = bountyOn(t) ? bountyState(t) : null;
     t.entrants.forEach(e => {
       const key = e.pid || e.name.toLowerCase();
-      const p = players[key] = players[key] || { key, name: e.name, points: 0, played: 0, wins: 0, itm: 0, gains: 0, kos: 0, best: Infinity, sumPlace: 0, history: [], on: {} };
+      const p = players[key] = players[key] || { key, name: e.name, points: 0, played: 0, wins: 0, itm: 0, podiums: 0, gains: 0, kos: 0, best: Infinity, sumPlace: 0, history: [], on: {} };
       const place = pm[e.id];
       const kos = (t.kos || []).filter(k => k.by === e.id).length;   // KO comptés même sans bounty (« qui l'a éliminé ? » est toujours demandé)
       const prize = prizeOf(e, place, fin, t);
@@ -4273,6 +4277,7 @@ function seasonStandings(season) {
       if (place === 1) p.wins++;
       if (itm) p.itm++;
       p.best = Math.min(p.best, place); p.sumPlace += place;
+      if (place <= 3) p.podiums++;
       p.history.push({ tid: t.id, tname: t.name, date: t.createdAt, place, N, pts, gains: prize + bountyCash, kos });
     });
     // Qui a sorti qui, pour départager les ex aequo (mêmes KO que la colonne KO)
@@ -4359,13 +4364,13 @@ function shareStandings(kind) {
   const medal = p => `${p.rank}.`;
   if (kind === 'copy') {
     const nx = !season.virtual && !season.closed && !season.upcoming ? nextNight(season) : null, top = list.slice(0, 10);
-    const text = [`${season.name} — ${T(`classement après ${done.length} manche${done.length > 1 ? 's' : ''}`, `standings after ${done.length} round${done.length > 1 ? 's' : ''}`, `clasificación tras ${done.length} jornada${done.length > 1 ? 's' : ''}`)}${season.closed ? ' · ' + T('saison terminée', 'season over', 'temporada terminada') : ''}`, '',
+    const text = [`${season.name} — ${season.virtual ? `classement sur ${done.length} tournoi${done.length > 1 ? 's' : ''}` : T(`classement après ${done.length} manche${done.length > 1 ? 's' : ''}`, `standings after ${done.length} round${done.length > 1 ? 's' : ''}`, `clasificación tras ${done.length} jornada${done.length > 1 ? 's' : ''}`)}${season.closed ? ' · ' + T('saison terminée', 'season over', 'temporada terminada') : ''}`, '',
       ...top.map(p => `${medal(p)} ${p.name}${exAequo(p)} · ${p.points} pt${p.points > 1 ? 's' : ''}${seasonLot(p, pz) ? ` · ${seasonLot(p, pz)}` : ''}`),
       ...(list.length > top.length ? [T(`… et ${list.length - top.length} autres joueurs`, `… and ${list.length - top.length} more players`, `… y ${list.length - top.length} jugadores más`)] : []),
       ...(nx ? ['', `${T('Prochaine manche', 'Next round', 'Próxima jornada')} : ${fmtDay(nx.date)}${(season.schedule || {}).time ? ' · ' + fmtHour(season.schedule.time) : ''}`] : [])].join('\n');
     return copyText(text).then(ok => toast(ok ? T('Classement copié : collez-le dans WhatsApp (appui long → Coller)', 'Standings copied: paste them into WhatsApp', 'Clasificación copiada: pégala en WhatsApp') : T('Copie impossible sur cet appareil', 'Copy not possible on this device', 'No se puede copiar en este dispositivo')));
   }
-  printHtml(season.name, `<h1>${esc(season.name)}</h1><p class="sub">${esc(T(`${done.length} manche${done.length > 1 ? 's' : ''} · ${list.length} joueurs classés`, `${done.length} round${done.length > 1 ? 's' : ''} · ${list.length} ranked players`, `${done.length} jornada${done.length > 1 ? 's' : ''} · ${list.length} jugadores`))}</p>
+  printHtml(season.name, `<h1>${esc(season.name)}</h1><p class="sub">${esc(season.virtual ? `${done.length} tournoi${done.length > 1 ? 's' : ''} · ${list.length} joueurs classés` : T(`${done.length} manche${done.length > 1 ? 's' : ''} · ${list.length} joueurs classés`, `${done.length} round${done.length > 1 ? 's' : ''} · ${list.length} ranked players`, `${done.length} jornada${done.length > 1 ? 's' : ''} · ${list.length} jugadores`))}</p>
     <table><thead><tr><th>#</th><th>${T('Joueur', 'Player', 'Jugador')}</th><th class="r">${T('Points', 'Points', 'Puntos')}</th><th class="r">${T('Tournois', 'Tournaments', 'Torneos')}</th><th class="r">${T('Victoires', 'Wins', 'Victorias')}</th><th class="r">${esc(paidLbl)}</th>${money ? `<th class="r">${T('Gains', 'Winnings', 'Ganancias')}</th>` : ''}<th class="r">KO</th>${pz.places ? `<th>${T('Lot', 'Prize', 'Premio')}</th>` : ''}</tr></thead>
     <tbody>${list.map(p => `<tr><td>${medal(p)}</td><td><b>${esc(p.name)}</b>${exAequo(p)}</td><td class="r"><b>${p.points}</b></td><td class="r">${p.played}</td><td class="r">${p.wins}</td><td class="r">${p.itm}</td>${money ? `<td class="r">${fmtMoney(p.gains)}</td>` : ''}<td class="r">${p.kos}</td>${pz.places ? `<td>${esc(seasonLot(p, pz))}</td>` : ''}</tr>`).join('')}</tbody></table>`);
 }
@@ -4474,45 +4479,64 @@ function writeColorUps(ups) {
 function seasonSlots(s, done, live) {
   const planned = seasonPrizes(s).planned, today = isoDay(new Date());
   const past = [...done].sort((a, b) => playedDay(a).localeCompare(playedDay(b)) || a.createdAt - b.createdAt).map(t => ({ t, day: playedDay(t) }));
-  let todo = seasonDates(s).filter(x => !x.skipped && x.date >= today && !(x.t && x.t.status === 'done')).map(x => ({ day: x.date }));
-  if (live) todo = [{ day: playedDay(live) }, ...todo.filter(x => x.day > playedDay(live))];
+  let todo = seasonDates(s).filter(x => !x.skipped && x.date >= today && !(x.t && x.t.status === 'done')).map(x => ({ day: x.date, n: x.n }));
+  if (live) todo = [{ day: playedDay(live), n: (seasonDates(s).find(x => x.date === playedDay(live)) || {}).n }, ...todo.filter(x => x.day > playedDay(live))];
   const left = planned ? Math.max(0, planned - past.length) : Math.min(1, todo.length);
-  while (todo.length < left) todo.push({ day: '' });
+  while (!seasonDates(s).length && todo.length < left) todo.push({ day: '' });   // avec un calendrier, ses dates suffisent
   return [...past, ...todo.slice(0, left)];
 }
 const ptsLong = n => `${n} point${Math.abs(n) < 2 ? '' : 's'}`;
-/* L'en-tête est le calendrier, les lignes sont le classement ; le filet doré sépare les places à lot */
-function seasonBoard(s, { list, done }, live) {
+/* L'en-tête est le calendrier, les lignes sont le classement ; le filet doré sépare les places à lot.
+   full (page d'une saison) : toutes les manches et tous les joueurs ; { places : afficher les places, clash : dates partagées } */
+const lotCount = pz => pz.lots.slice(0, pz.places).reduce((n, lot, i) => (String(lot || '').trim() ? i + 1 : n), 0);
+const hasTies = list => list.some((p, i) => i && list[i - 1].points === p.points);
+const cls = (...l) => l.filter(Boolean).join(' ');
+function seasonBoard(s, { list, done }, live, full) {
   const pz = seasonPrizes(s), slots = seasonSlots(s, done, live), played = done.length, today = isoDay(new Date());
-  const from = Math.max(0, Math.min(played - 3, slots.length - 6)), cols = slots.slice(from, from + 6);   // six au plus : les dernières jouées et les suivantes
-  const L = pz.lots.slice(0, pz.places).reduce((n, lot, i) => (String(lot || '').trim() ? i + 1 : n), 0);
+  const from = full ? 0 : Math.max(0, Math.min(played - 3, slots.length - 6)), cols = full ? slots : slots.slice(from, from + 6);   // six au plus : les dernières jouées et les suivantes
+  const L = lotCount(pz), ega = !!full && hasTies(list);
+  const der = i => full && i === played - 1 && 'der';   // au téléphone : seule colonne de manche affichée
   const head = cols.map((c, j) => {
     const i = from + j;
     if (c.t) {
       const winner = metaOf(c.t).winner;
-      return `<th class="rd fait" scope="col"><button type="button" data-round="${c.t.id}" title="${esc(`Manche ${i + 1}, gagnée par ${winner}`)}">${esc(shortDay(c.day))}<small>${esc(winner)}</small></button></th>`;
+      return `<th class="${cls('rd', 'fait', der(i))}" scope="col"><button type="button" data-round="${c.t.id}" title="${esc(`Manche ${i + 1}, gagnée par ${winner}`)}">${esc(shortDay(c.day))}<small>${esc(winner)}</small></button></th>`;
     }
-    const note = i === played ? (live ? 'en cours' : c.day === today ? 'ce soir' : 'prochaine') : i === pz.planned - 1 ? 'dernière' : '&nbsp;';
-    return `<th class="rd ${i === played ? 'proch' : ''}" scope="col">${c.day ? esc(shortDay(c.day)) : `Manche ${i + 1}`}<small>${note}</small></th>`;
+    const double = full && full.clash.includes(c.day);
+    const note = i === played ? (live ? 'en cours' : c.day === today ? 'ce soir' : 'prochaine') : double ? 'même jour' : (c.n || i + 1) === pz.planned ? 'dernière' : '&nbsp;';
+    return `<th class="${cls('rd', i === played && 'proch', double && 'double')}" scope="col">${c.day ? esc(shortDay(c.day)) : `Manche ${i + 1}`}<small>${note}</small></th>`;
   }).join('');
-  const max = Math.max(6, L + 2), shown = list.filter((p, i) => i < max || p.rank === list[max - 1].rank);
-  const under = L ? list.find(p => p.rank > L) : null, lastIn = under ? list[list.indexOf(under) - 1] : null;
+  const max = Math.max(6, L + 2), shown = full ? list : list.filter((p, i) => i < max || p.rank === list[max - 1].rank);
+  const under = L && !(full && s.closed) ? list.find(p => p.rank > L) : null, lastIn = under ? list[list.indexOf(under) - 1] : null;
   const rows = shown.map(p => {
     const lot = p.rank <= L, gap = p === under && lastIn ? lastIn.points - p.points : 0;
     const sub = (lot && seasonLot(p, pz)) || (p.tied ? 'ex aequo' : gap > 0 ? `à ${ptsLong(gap)} d’un lot` : '');
-    const cells = cols.map(c => {
+    const cells = cols.map((c, j) => {
       const h = c.t && p.history.find(x => x.tid === c.t.id);
-      if (!h) return `<td class="rd">${c.t ? '–' : ''}</td>`;
-      return h.counted === false ? `<td class="rd hors" title="Non compté dans le total">${h.pts}</td>` : `<td class="rd ${h.place === 1 ? 'gagne' : ''}">${h.pts}</td>`;
+      if (!h) return `<td class="${cls('rd', der(j))}">${c.t ? '–' : ''}</td>`;
+      const kind = h.counted === false ? 'hors' : h.place === 1 ? 'gagne' : full && full.places && h.place <= 3 ? 'podium' : '';
+      const title = h.counted === false ? 'Non compté dans le total' : full ? `${ordinal(h.place)} sur ${h.N}, ${ptsLong(h.pts)}` : '';
+      return `<td class="${cls('rd', kind, der(j))}"${title ? ` title="${title}"` : ''}>${full && full.places ? ordinal(h.place) : h.pts}${full ? `<small class="tel">${ordinal(h.place)}</small>` : ''}</td>`;
     }).join('');
-    return `<tr data-profile="${esc(p.key)}" data-season="${s.id}" class="${[lot && 'lot', p.rank === 1 && 'un', p === under && 'coupe'].filter(Boolean).join(' ')}"><td class="rg">${p.rank}</td>
-      <td class="pl"><button type="button" class="nm" data-who="${esc(p.key)}" data-season="${s.id}">${esc(p.name)}</button>${sub ? `<small>${esc(sub)}</small>` : ''}</td>${cells}<td class="tot">${p.points}</td></tr>`;
+    return `<tr data-profile="${esc(p.key)}" data-season="${s.id}" class="${cls(lot && 'lot', p.rank === 1 && !(full && s.closed) && 'un', p === under && 'coupe')}"><td class="rg">${p.rank}</td>
+      <td class="pl"><button type="button" class="nm" data-who="${esc(p.key)}" data-season="${s.id}">${esc(p.name)}</button>${sub ? `<small>${esc(sub)}</small>` : ''}</td>${cells}<td class="tot">${p.points}</td>${ega ? `<td class="ega" data-ega="${esc(p.key)}"></td>` : ''}</tr>`;
   }).join('') || `<tr data-sopen="${s.id}"><td class="muted" colspan="${cols.length + 3}">Le classement apparaît après la première manche terminée.</td></tr>`;
+  const title = full ? `${list.length} joueur${list.length > 1 ? 's' : ''}` : L ? 'Classement et lots de fin de saison' : 'Classement';
+  const table = `<table class="${cls('club-list', 's-board', full && 'full', ega && 'avec-ega')}"><thead><tr><th class="rg" scope="col"></th><th class="pl" scope="col">${title}</th>${head}<th class="tot" scope="col">Points</th>${ega ? '<th class="ega"></th>' : ''}</tr></thead><tbody>${rows}</tbody></table>`;
+  if (full) return cols.length > 14 ? `<div class="defile" tabindex="0" role="region" aria-label="Points manche par manche, à faire défiler">${table}</div>` : table;
   const bestN = +(s.scoring || {}).bestN || 0;
   const notes = [cols.length < slots.length ? `Manches ${from + 1} à ${from + cols.length} affichées, sur ${slots.length}.` : '', bestN ? `Seuls les ${bestN} meilleurs résultats de chaque joueur comptent.` : ''].filter(Boolean).join(' ');
-  return `<table class="club-list s-board"><thead><tr><th class="rg" scope="col"></th><th class="pl" scope="col">${L ? 'Classement et lots de fin de saison' : 'Classement'}</th>${head}<th class="tot" scope="col">Points</th></tr></thead><tbody>${rows}</tbody></table>
+  return `${table}
     <div class="season-other"><button type="button" class="link-btn" data-sopen="${s.id}">${list.length > 1 ? `Voir la saison et les ${list.length} joueurs` : 'Voir la saison'}</button>${notes ? `<span class="muted">${notes}</span>` : ''}</div>`;
 }
+/* Où en est une saison en cours : la manche en cours, sinon la prochaine date ; n est son numéro */
+function seasonNow(s, idx = readIndex()) {
+  const live = idx.find(m => m.seasonId === s.id && m.status === 'live'), nx = live ? null : nextNight(s);
+  return { live, n: nx ? nx.n : roundNo(s, live ? live.id : '', idx), day: live ? playedDay(live) : nx ? nx.date : '', verb: live ? 'Reprendre' : nx && nx.t ? 'Ouvrir' : 'Lancer' };
+}
+const inDays = d => { const n = Math.round((dayDate(d) - dayDate(isoDay(new Date()))) / 864e5); return n === 0 ? 'Aujourd’hui' : n === 1 ? 'Demain' : `Dans ${n} jours`; };
+const manches = n => `${n} manche${n > 1 ? 's' : ''}`;
+const playedCount = (k, planned) => !planned ? `${manches(k)} jouée${k > 1 ? 's' : ''}.` : k > planned ? `${manches(k)} jouées, ${planned} prévue${planned > 1 ? 's' : ''}.` : `${manches(k)} jouée${k > 1 ? 's' : ''} sur ${planned}.`;
 /* Page Saisons : la saison dont la prochaine manche est la plus proche en grand, puis les autres en cours, à venir et terminées */
 function renderSeasonList() {
   const multi = hasGroups();
@@ -4523,15 +4547,11 @@ function renderSeasonList() {
   chips.hidden = !multi;
   chips.innerHTML = multi ? [['all', 'Tous'], ...allGroupIds().map(g => [g, groupName(g)])]
     .map(([g, l]) => `<button type="button" class="gchip ${g === fg ? 'on' : ''}" data-gf="${g}">${esc(l)}</button>`).join('') : '';
-  const seasons = readSeasons().filter(inF), idx = readIndex(), today = isoDay(new Date());
+  const seasons = readSeasons().filter(inF), idx = readIndex();
   const grp = x => (multi && fg === 'all' ? groupName(x.groupId) + ', ' : '');
   const when = x => { const w = scheduleLabel(x).replace(' · ', ' à '); return grp(x) ? grp(x) + w.charAt(0).toLowerCase() + w.slice(1) : w; };
-  const inDays = d => { const n = Math.round((dayDate(d) - dayDate(today)) / 864e5); return n === 0 ? 'Aujourd’hui' : n === 1 ? 'Demain' : `Dans ${n} jours`; };
-  const manches = n => `${n} manche${n > 1 ? 's' : ''}`;
   const cur = seasons.filter(x => !x.closed && !x.upcoming).map(s => {
-    const live = idx.find(m => m.seasonId === s.id && m.status === 'live'), nx = live ? null : nextNight(s);
-    const n = nx ? nx.n : roundNo(s, live ? live.id : '', idx);
-    return { s, live, n, day: live ? playedDay(live) : nx ? nx.date : '', verb: live ? 'Reprendre' : nx && nx.t ? 'Ouvrir' : 'Lancer', ...seasonStandings(s) };
+    return { s, ...seasonNow(s, idx), ...seasonStandings(s) };
   }).sort((a, b) => (a.day || '9').localeCompare(b.day || '9') || b.s.createdAt - a.s.createdAt);
   const rail = (x, cls = '') => {
     const planned = seasonPrizes(x.s).planned;
@@ -4539,7 +4559,7 @@ function renderSeasonList() {
   };
   const hero = x => {
     const { s, done, day, n, live } = x, planned = seasonPrizes(s).planned, k = done.length;
-    const count = !planned ? `${manches(k)} jouée${k > 1 ? 's' : ''}.` : k > planned ? `${manches(k)} jouées, ${planned} prévue${planned > 1 ? 's' : ''}.` : `${manches(k)} jouée${k > 1 ? 's' : ''} sur ${planned}.`;
+    const count = playedCount(k, planned);
     return `<div class="une"><div><h3><button type="button" data-sopen="${s.id}">${esc(s.name)}</button></h3><p>${esc([capFirst(when(s) || grp(s).slice(0, -2)), count].filter(Boolean).join('. '))}</p></div>
       <div class="go">${day ? `<span><b>${live ? 'Manche en cours' : inDays(day)}</b>${esc(fmtDay(day))}</span>` : ''}<button type="button" class="btn primary" data-snight="${s.id}">${x.verb} la manche ${n}</button></div>${rail(x, 'tel')}</div>${seasonBoard(s, x, live)}`;
   };
@@ -4577,15 +4597,14 @@ function renderSeasonList() {
     + years.map(y => `<button type="button" class="link-btn" data-vopen="year:${y}">année ${y}</button>`).join('')
     + '<button type="button" class="link-btn" data-vopen="all">depuis toujours</button>' : '';
 }
-/* Les manches de la saison, en pastilles (lecture seule sur la page de la saison ; cliquables dans la configuration pour sauter une date) */
-function nightChips(dates, editable) {
+/* Les dates de la configuration, en pastilles cliquables pour sauter une date */
+function nightChips(dates) {
   const today = isoDay(new Date());
   return dates.map(x => {
     const st = x.skipped ? 'skip' : x.t ? (x.t.status === 'done' ? 'done' : 'live') : x.date < today ? 'missed' : 'todo';
     const lab = x.skipped ? T('sautée', 'skipped', 'saltada') : st === 'done' ? '✓' : st === 'live' ? T('en cours', 'in progress', 'en curso') : st === 'missed' ? T('pas jouée', 'not played', 'no jugada') : '';
-    const title = x.t ? esc(x.t.name) : editable ? esc(x.skipped ? T('Cliquez pour remettre cette date', 'Click to restore this date', 'Haz clic para restaurar esta fecha') : T('Cliquez pour sauter cette date', 'Click to skip this date', 'Haz clic para saltar esta fecha')) : '';
-    const attrs = editable ? `data-day="${x.date}" ${x.t ? 'disabled' : ''}` : x.t ? `data-open="${x.t.id}"` : 'disabled';
-    return `<button type="button" class="sp-date ${st}" ${attrs} title="${title}"><b>${x.n || '—'}</b> ${esc(fmtDay(x.date, false))}${lab ? ` <small>${lab}</small>` : ''}</button>`;
+    const title = x.t ? esc(x.t.name) : esc(x.skipped ? T('Cliquez pour remettre cette date', 'Click to restore this date', 'Haz clic para restaurar esta fecha') : T('Cliquez pour sauter cette date', 'Click to skip this date', 'Haz clic para saltar esta fecha'));
+    return `<button type="button" class="sp-date ${st}" data-day="${x.date}" ${x.t ? 'disabled' : ''} title="${title}"><b>${x.n || '—'}</b> ${esc(fmtDay(x.date, false))}${lab ? ` <small>${lab}</small>` : ''}</button>`;
   }).join('');
 }
 /* ---------- Petit calendrier ITM ----------
@@ -4593,9 +4612,9 @@ function nightChips(dates, editable) {
    en préparant une nouvelle saison, on voit où s'arrête la précédente et si deux manches tombent le même jour. */
 const monthOf = k => k.slice(0, 7);
 const shiftMonth = (mk, n) => { const [y, m] = mk.split('-').map(Number), d = new Date(y, m - 1 + n, 1, 12); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
-function otherNights(groupId, exceptId) {
+function otherNights(groupId, exceptId, openOnly) {
   const map = {}, ends = [], idx = readIndex(), today = isoDay(new Date());
-  readSeasons().filter(x => x.id !== exceptId && inGroup(x, groupId)).forEach(x => {
+  readSeasons().filter(x => x.id !== exceptId && inGroup(x, groupId) && !(openOnly && x.closed)).forEach(x => {
     const d = seasonDates(x, idx).filter(e => !e.skipped); if (!d.length) return;
     const last = d[d.length - 1].date;
     d.forEach(e => (map[e.date] = map[e.date] || []).push({ name: x.name, n: e.n, last: e.date === last }));
@@ -4603,7 +4622,7 @@ function otherNights(groupId, exceptId) {
   });
   return { map, ends: ends.sort((a, b) => a.last.localeCompare(b.last)) };
 }
-function miniCal(month, mine, others, clickable) {
+function miniCal(month, mine, others) {
   const [y, m] = month.split('-').map(Number), first = new Date(y, m - 1, 1, 12), today = isoDay(new Date());
   const mineMap = Object.fromEntries(mine.map(e => [e.date, e]));
   const d = new Date(first); d.setDate(1 - ((first.getDay() + 6) % 7));   // la semaine commence le lundi
@@ -4616,14 +4635,44 @@ function miniCal(month, mine, others, clickable) {
     const tip = [me ? (me.skipped ? T('Date sautée', 'Skipped date', 'Fecha saltada') : `${T('Cette saison', 'This season', 'Esta temporada')} · ${T('manche', 'round', 'jornada')} ${me.n}`) : '',
       ...ot.map(o => `${o.name} · ${T('manche', 'round', 'jornada')} ${o.n}${o.last ? ' · ' + T('dernière', 'last', 'última') : ''}`)].filter(Boolean).join('\n');
     const fin = ot.some(o => o.last) ? '<span class="fin">◆</span>' : '';
-    cells += clickable ? `<button type="button" class="${cls}" data-calday="${k}" title="${esc(tip || T('Choisir comme première manche', 'Pick as first round', 'Elegir como primera jornada'))}">${d.getDate()}${fin}</button>`
-      : `<span class="${cls}" title="${esc(tip)}">${d.getDate()}${fin}</span>`;
+    cells += `<button type="button" class="${cls}" data-calday="${k}" title="${esc(tip)}">${d.getDate()}${fin}</button>`;
   }
   return `<div class="mcal"><div class="mcal-head"><button type="button" data-calnav="-1" aria-label="${esc(T('Mois précédent', 'Previous month', 'Mes anterior'))}">‹</button>
     <b>${esc(cap(first.toLocaleDateString(LOCALE, { month: 'long', year: 'numeric' })))}</b>
     <button type="button" data-calnav="1" aria-label="${esc(T('Mois suivant', 'Next month', 'Mes siguiente'))}">›</button></div>
-    <div class="mcal-grid">${dow}${cells}</div>
-    <div class="mcal-legend"><span><i class="lg-mine"></i>${T('Cette saison', 'This season', 'Esta temporada')}</span><span><i class="lg-other"></i>${T('Autres saisons', 'Other seasons', 'Otras temporadas')}</span><span>◆ ${T('dernière manche', 'last round', 'última jornada')}</span></div></div>`;
+    <div class="mcal-grid">${dow}${cells}</div></div>`;
+}
+// Six mois : assez pour glisser sur toute une saison (un seul au téléphone)
+function miniCals(month, mine, others) {
+  return `<div class="mcals">${Array.from({ length: 6 }, (_, i) => miniCal(shiftMonth(month, i), mine, others)).join('')}</div>
+    <div class="mcal-legend"><span><i class="lg-mine"></i>${T('Cette saison', 'This season', 'Esta temporada')}</span><span><i class="lg-other"></i>${T('Autres saisons', 'Other seasons', 'Otras temporadas')}</span><span>◆ ${T('dernière manche', 'last round', 'última jornada')}</span></div>`;
+}
+/* De from à to : une manche par semaine, les dates sautées ne comptent pas */
+function rangeRounds(from, to, skipped = []) {
+  let n = 0;
+  for (const d = dayDate(from); isoDay(d) <= to && n < 100; d.setDate(d.getDate() + 7)) if (!skipped.includes(isoDay(d))) n++;
+  return n;
+}
+/* Glisser à la souris de la première à la dernière manche. Au doigt, le geste sert à faire défiler la page.
+   Les écouteurs sont sur el : le calendrier peut être redessiné sans les perdre */
+function bindCalDrag(el, onRange) {
+  el.addEventListener('pointerdown', e => {
+    const a = e.target.closest('[data-calday]'); if (!a || e.pointerType !== 'mouse' || e.button) return;
+    e.preventDefault();   // pas de texte sélectionné pendant le geste
+    const from = a.dataset.calday; let to = from;
+    const paint = (x, y) => $$('[data-calday]', el).forEach(c => c.classList.toggle('drag', c.dataset.calday >= x && c.dataset.calday <= y));
+    const move = ev => {
+      const hit = document.elementFromPoint(ev.clientX, ev.clientY), c = hit && hit.closest('[data-calday]');
+      if (c && el.contains(c)) { to = c.dataset.calday; paint(...[from, to].sort()); }
+    };
+    const up = () => {
+      document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up);
+      const [x, y] = [from, to].sort();
+      paint('1', '0');
+      if (dayDate(y) - dayDate(x) > 6.5 * 864e5) onRange(x, y);   // au moins deux manches : un geste court ne change rien
+    };
+    document.addEventListener('pointermove', move); document.addEventListener('pointerup', up);
+  });
 }
 /* Sous le calendrier : où s'arrêtent les autres saisons, et les manches qui tombent le même jour */
 function calInfo(mine, others) {
@@ -4639,6 +4688,147 @@ function fillFields(el, html) {
   if (old.length && old.length === neu.length && el.textContent === t.content.textContent) old.forEach((x, i) => { x.value = neu[i].getAttribute('value') || ''; });
   else el.innerHTML = html;
 }
+/* ---------- La page d'une saison : le nom dans le bandeau, un seul bouton doré, le reste dans ⋯ ---------- */
+/* Dates à venir partagées avec une autre saison pas terminée du même groupe */
+function sameDay(s) {
+  if (s.closed || s.virtual) return { days: [], names: [] };
+  const today = isoDay(new Date()), others = otherNights(s.groupId || '', s.id, true);
+  const days = seasonDates(s).filter(e => !e.skipped && e.date >= today && !(e.t && e.t.status === 'done') && others.map[e.date]).map(e => e.date);
+  return { days, names: [...new Set(days.flatMap(d => others.map[d].map(o => o.name)))] };
+}
+const dayMonth = (k, year) => dayDate(k).toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', ...(year ? { year: 'numeric' } : {}) });
+// « 10, 17 et 24 janvier » : le mois n'est écrit qu'à sa dernière date
+const dayList = l => l.map((d, i) => (i < l.length - 1 && l[i + 1].slice(0, 7) === d.slice(0, 7) ? dayDate(d).getDate() : dayMonth(d))).join(', ').replace(/, ([^,]*)$/, ' et $1');
+function clashHtml({ days, names }) {
+  const n = days.length;
+  return n ? `<p class="s-alerte"><b>⚠ ${n > 1 ? `${n} manches tombent` : 'Une manche tombe'} le même jour qu’une manche de « ${esc(names.join(' », « '))} »</b> : ${n > 1 ? 'les' : 'le'} ${dayList(days)}. <button type="button" class="link-btn" data-sp="nights">Changer les dates</button></p>` : '';
+}
+/* Dernière manche tout juste jouée et champion pas encore découvert : la page ne dit rien */
+const champSecret = s => S.seasonId === s.id && isFinished() && !S.endChamp && !!(endResult().rank || {}).final;
+
+/* Avant la première manche : les dates et les lots */
+function seasonPlanHtml(s, clash) {
+  const pz = seasonPrizes(s), start = (s.schedule || {}).start, today = isoDay(new Date());
+  let cal = seasonDates(s);
+  if (!cal.length && validDay(start)) cal = [{ date: start }];
+  if (!pz.planned) cal = cal.filter(e => !e.skipped).slice(0, 1);   // sans nombre de manches, on n'en invente pas
+  const real = cal.filter(e => !e.skipped), next = real.find(e => e.date >= today);
+  const li = e => {
+    const double = clash.days.includes(e.date);
+    const note = e.skipped ? 'pas de manche' : double ? `aussi ${esc(clash.names.join(', '))}` : e === real[0] ? 'première' : e === real[real.length - 1] ? 'dernière' : '&nbsp;';
+    return `<li class="${cls(e.skipped && 'non', e === next && !s.closed && 'proch', double && 'double')}"><time datetime="${e.date}">${esc(shortDay(e.date))}</time><small>${note}</small></li>`;
+  };
+  const lots = (l, n) => `<ol>${Array.from({ length: n }, (_, i) => `<li><i>${ordinal(i + 1)}</i>${esc(String(l[i] || '').trim() || 'lot à définir')}</li>`).join('')}</ol>`;
+  const L = lotCount(pz), nl = s.nightLots || { places: 0, lots: [] }, N = lotCount(nl);
+  return `${cal.length ? `<h3 class="s-sub">${pz.planned ? manches(pz.planned) : 'Première manche'}</h3><ol class="s-dates">${cal.map(li).join('')}</ol>` : '<p class="muted">Aucune date pour l’instant.</p>'}
+    <div class="s-lots"><section class="fin"><h3 class="s-sub">À gagner en fin de saison</h3>${L ? lots(pz.lots, L) : `<p class="muted">Aucun lot prévu.${s.closed ? '' : ' <button type="button" class="link-btn" data-sp="lots">Ajouter des lots</button>'}</p>`}</section>
+    ${N ? `<section><h3 class="s-sub">À gagner à chaque manche</h3>${lots(nl.lots, N)}</section>` : ''}</div>`;
+}
+/* Statistiques : une colonne vide pour tout le monde ne s'affiche pas */
+function seasonStatsHtml(s, list) {
+  const avg = p => p.sumPlace / p.played;
+  const cols = [['points', 'Points', 'pc'], ['played', s.virtual ? 'Tournois' : 'Manches', ''], ['wins', 'Victoires', ''], ['podiums', 'Podiums', 'pc'],
+    ['itm', freeClub() ? 'Lots de manche' : 'Places payées', 'pc'], ...(freeClub() ? [] : [['gains', 'Gains', 'pc']]), ['kos', 'KO', ''], ['best', 'Meilleure place', 'pc'], ['avg', 'Place moyenne', 'pc']]
+    .filter(([k]) => k === 'avg' || list.some(p => p[k]));
+  const SORTS = { rank: p => p.i, name: p => p.name.toLowerCase(), avg };
+  const key = seasonSort.key, up = ['rank', 'name', 'best', 'avg'].includes(key), dir = seasonSort.dir || (up ? 1 : -1), get = SORTS[key] || (p => p[key]);
+  const rows = list.map((p, i) => ({ ...p, i })).sort((a, b) => { const x = get(a), y = get(b); return (x < y ? -1 : x > y ? 1 : 0) * dir || a.i - b.i; });
+  const th = (k, label, c) => `<th class="${c}" scope="col"${key === k ? ` aria-sort="${dir < 0 ? 'descending' : 'ascending'}"` : ''}><button type="button" data-sort="${k}">${label}</button></th>`;
+  const val = (p, k) => (k === 'avg' ? avg(p).toLocaleString(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : !p[k] ? '–' : k === 'best' ? ordinal(p.best) : k === 'gains' ? fmtMoney(p.gains) : p[k]);
+  const ega = hasTies(list), sid = s.virtual ? '' : s.id;
+  return `<table class="club-list s-stats"><thead><tr>${th('rank', 'N°', 'rg')}${th('name', 'Joueur', 'pl')}${cols.map(([k, l, c]) => th(k, l, cls('right', c))).join('')}${ega ? '<th class="ega"></th>' : ''}</tr></thead>
+    <tbody>${rows.map(p => `<tr data-profile="${esc(p.key)}" data-season="${sid}"><td class="rg">${p.rank}</td><td class="pl"><button type="button" class="nm" data-who="${esc(p.key)}" data-season="${sid}">${esc(p.name)}</button></td>
+      ${cols.map(([k, , c]) => `<td class="${cls('n', 'right', c, k !== 'avg' && !p[k] && 'z', k === 'points' && 'pts')}">${val(p, k)}</td>`).join('')}${ega ? `<td class="ega" data-ega="${esc(p.key)}"></td>` : ''}</tr>`).join('')}</tbody></table>`;
+}
+/* Téléphone : le calendrier en liste, ce qui reste à jouer puis les résultats, les plus récents d'abord */
+function seasonRoundsHtml(s, done, live, clash) {
+  const slots = seasonSlots(s, done, live), played = done.length, today = isoDay(new Date()), planned = seasonPrizes(s).planned;
+  const todo = slots.slice(played).map((c, j) => {
+    const double = clash.days.includes(c.day);
+    const note = !j ? (live ? 'en cours' : c.day === today ? 'ce soir' : 'prochaine') : double ? '⚠ même jour' : (c.n || played + j + 1) === planned ? 'dernière' : '';
+    return `<tr class="${cls('av', double && 'double')}"><td class="jour">${c.day ? esc(shortDay(c.day)) : '–'}</td><td>Manche ${c.n || played + j + 1}</td><td class="right">${note}</td></tr>`;
+  }).join('');
+  const past = slots.slice(0, played).map((c, i) => `<tr data-round="${c.t.id}"><td class="jour">${esc(shortDay(c.day))}</td><td><button type="button" class="nm">${esc(metaOf(c.t).winner)}</button><small>gagne la manche ${i + 1}</small></td><td class="right muted">${c.t.entrants.length} joueurs</td></tr>`).reverse().join('');
+  return `${todo ? `<table class="club-list s-rounds"><tbody>${todo}</tbody></table><h3 class="s-sub">Déjà jouées</h3>` : ''}<table class="club-list s-rounds"><tbody>${past}</tbody></table>`;
+}
+function scoringHtml(s) {
+  const sc = { ...defaultScoring(), ...s.scoring }, bonus = [sc.ko && `${ptsLong(sc.ko)} par KO`, sc.participation && `${ptsLong(sc.participation)} de participation`, sc.itm && `${ptsLong(sc.itm)} pour une place récompensée`].filter(Boolean);
+  const base = sc.mode === 'f1' ? `Les 10 premiers de chaque manche marquent ${F1.join(', ')} points.` : sc.mode === 'custom' ? `Points par place à chaque manche, à partir du 1er : ${esc(sc.custom)}.`
+    : 'À chaque manche, le dernier marque 1 point, l’avant-dernier 2, et ainsi de suite jusqu’au vainqueur.';
+  return `<details class="s-calcul"><summary>Comment le classement est calculé</summary><p>${base}${bonus.length ? ` En plus : ${bonus.join(', ')}.` : ''}${sc.bestN ? ` Seuls les ${sc.bestN} meilleurs résultats de chaque joueur comptent, les autres sont barrés.` : ''}</p>
+    <p>À égalité de points : le plus de victoires, puis la meilleure place, puis les KO entre les joueurs à égalité (mis moins subis), puis le total de KO, puis les résultats suivants (2e meilleur, 3e…). Si tout est égal, ils sont classés ex aequo et le lot est à départager.</p></details>`;
+}
+const SHARE_ICO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.5 12 4l4 3.5M6 11H5v9h14v-9h-1"/></svg>';
+/* Le bandeau et le contenu de la page ; view = rank, settings ou tournaments */
+function seasonPageHtml(s, data, narrow) {
+  const back = txt => `<button type="button" class="back-link" data-sp="back">← ${esc(txt)}</button>`;
+  if (seasonView !== 'rank') return { head: `${back(s.name)}<div class="une"><div><h2>${seasonView === 'settings' ? 'Configurer la saison' : 'Ajouter ou retirer des tournois'}</h2></div></div>`, body: '' };
+  const { list, done } = data, pz = seasonPrizes(s), sch = s.schedule || {}, start = validDay(sch.start) ? sch.start : '';
+  const when = scheduleLabel(s).replace(' · ', ' à '), hour = sch.time ? ` à ${fmtHour(sch.time)}` : '';
+  const secret = !s.virtual && !s.upcoming && champSecret(s);
+  const gold = (act, txt) => `<button type="button" class="btn primary" ${act}>${txt}</button>`;
+  const date = (day, label) => `<span><b>${label || inDays(day)}</b>${esc(fmtDay(day) + hour)}</span>`;
+  let sub, go = '', champ = '', body;
+  const clash = sameDay(s);
+  if (s.virtual) {
+    sub = `${done.length} tournoi${done.length > 1 ? 's' : ''} terminé${done.length > 1 ? 's' : ''}, ${list.length} joueur${list.length > 1 ? 's' : ''}. Barème : nombre de joueurs − place + 1.`;
+    if (list.length) go = gold('data-sp="share"', 'Partager le classement');
+    body = list.length ? seasonStatsHtml(s, list) : '<p class="muted">Aucun tournoi terminé pour l’instant.</p>';
+  } else if (s.upcoming && !s.closed) {
+    sub = `Saison à venir.${when ? ' ' + when + '.' : ''}`;
+    go = (start ? date(start) : '') + gold('data-sp="config"', 'Configurer la saison');
+    // On ne le dit que si les deux saisons se chevauchent
+    const goesOn = start ? activeSeasons(readSeasons(), s.groupId || '').map(x => ({ x, last: seasonPrizes(x).planned ? (seasonDates(x).filter(e => !e.skipped).pop() || {}).date : '' })).filter(o => o.last >= start) : [];
+    body = `<p class="s-info">${start ? `La saison démarrera toute seule le ${esc(fmtDay(start))}.` : 'Choisissez la date de sa première manche.'}${goesOn.map(o => ` « ${esc(o.x.name)} » continue jusqu’au ${dayMonth(o.last)}.`).join('')}</p>${clashHtml(clash)}${seasonPlanHtml(s, clash)}`;
+  } else if (s.closed) {
+    const days = done.map(playedDay).sort(), first = days[0], last = days[days.length - 1];
+    sub = `Saison terminée.${first ? ` ${manches(done.length)}, ${first === last ? `le ${dayMonth(last, true)}` : `du ${dayMonth(first, first.slice(0, 4) !== last.slice(0, 4))} au ${dayMonth(last, true)}`}.` : ''}`;
+    if (list.length) {
+      go = gold('data-sp="share"', 'Partager le classement');
+      const un = list.filter(p => p.rank === 1), c = un[0], lot = seasonLot(c, pz);
+      champ = `<div class="s-champ">${un.map(p => `<button type="button" class="${p.name.length > 12 ? 'long' : ''}" data-who="${esc(p.key)}" data-season="${s.id}">${esc(p.name)}</button>`).join('')}
+        <p>${un.length > 1 ? `remportent la saison, ex aequo avec ${ptsLong(c.points)}` : `remporte la saison avec ${ptsLong(c.points)}${c.wins ? ` et ${c.wins} victoire${c.wins > 1 ? 's' : ''}` : ''}`}</p>${lot ? `<p class="gain">${esc(lot)}</p>` : ''}</div>`;
+    }
+  } else {
+    const now = seasonNow(s);
+    sub = `${when ? when + '. ' : ''}${done.length ? playedCount(done.length, pz.planned) : 'Aucune manche jouée.'}`;
+    go = (now.day ? date(now.day, now.live && 'Manche en cours') : '') + gold(`data-snight="${s.id}"`, `${now.verb} la manche ${now.n}`);
+  }
+  if (secret) {
+    sub = 'La dernière manche est jouée.'; champ = ''; go = gold('data-sp="reveal"', 'Découvrir le champion');
+    body = '<p class="s-info">Le champion et le classement s’affichent quand vous le décidez.</p>';
+  } else if (body === undefined) {
+    if (!done.length) body = clashHtml(clash) + seasonPlanHtml(s, clash);
+    else {
+      const live = readIndex().find(m => m.seasonId === s.id && m.status === 'live');
+      const v = seasonTab === (narrow ? 'places' : 'rounds') ? 'rank' : seasonTab;   // Places : ordinateur ; Manches : téléphone
+      const chip = (k, label, c = '') => `<button type="button" class="${cls('gchip', c, v === k && 'on')}" aria-pressed="${v === k}" data-sp="tab-${k}">${label}</button>`;
+      const two = (pc, tel) => `<span class="pc">${pc}</span><span class="tel">${tel}</span>`;
+      body = `${clashHtml(clash)}<div class="s-outils"><div>${chip('rank', two('Points', 'Classement'))}${chip('places', 'Places', 'pc')}${chip('rounds', 'Manches', 'tel')}${chip('stats', two('Statistiques', 'Stats'))}</div>
+        ${s.closed ? '' : `<button type="button" class="btn ghost s-partage" data-sp="share" aria-label="Partager le classement">${SHARE_ICO}<span class="pc">Partager le classement</span></button>`}</div>
+        ${v === 'stats' ? seasonStatsHtml(s, list) : v === 'rounds' ? seasonRoundsHtml(s, done, live, clash) : seasonBoard(s, data, live, { places: v === 'places', clash: clash.days })}${scoringHtml(s)}`;
+    }
+  }
+  const dots = s.virtual ? '' : '<button type="button" class="btn ghost s-dots" data-sp="more" aria-label="Plus d’actions sur la saison">⋯</button>';
+  return { head: `${back('Saisons')}<div class="${cls('une', champ && 'petit')}"><div><h2>${esc(s.name)}</h2><p>${esc(sub)}</p></div><div class="go">${go}${dots}</div>${champ}</div>`, body };
+}
+async function seasonAction(b) {
+  const act = b.dataset.sp, s = readSeasons().find(x => x.id === currentSeasonId);
+  if (b.closest('#rowMenu')) $('#rowMenu').hidePopover();
+  if (act === 'share') return openRowMenu(b, [['data-share="copy"', 'Copier pour WhatsApp'], ['data-share="csv"', 'Télécharger pour Excel'], ['data-share="print"', 'Imprimer']]);
+  if (act === 'more' && s) {
+    const config = ['data-sp="config"', 'Configurer la saison'];
+    return openRowMenu(b, s.closed ? [config, ['data-sp="reopen"', 'Rouvrir la saison']] : s.upcoming ? [['data-sp="startnow"', 'Démarrer la saison maintenant']] : [config, ['data-sp="tournaments"', 'Ajouter ou retirer des tournois']]);
+  }
+  if (act === 'startnow') return startSeasonNow(currentSeasonId);
+  if (act === 'reopen') return $('#btnSeasonClose').click();
+  if (act === 'reveal') { S.endChamp = true; showTab('tournoi'); return setEndHidden(false); }   // l'écran du champion, que la TV suit
+  if (act.startsWith('tab-')) { seasonTab = act.slice(4); return renderSeason(); }
+  if (act === 'back') { if (seasonView === 'rank') seasonOpen = false; else seasonView = 'rank'; }
+  else if (act === 'tournaments') seasonView = act;
+  else { seasonView = 'settings'; cfgView = act === 'config' ? 'season' : act; }   // config, nights, lots
+  renderSeason(); window.scrollTo(0, 0);
+}
 function renderSeason() {
   seasonTick();
   $('#seasonList').hidden = seasonOpen;
@@ -4647,12 +4837,7 @@ function renderSeason() {
   const seasons = readSeasons().filter(x => inGroup(x, currentGroupId));
   const season = seasons.find(s => s.id === currentSeasonId) || virtualSeason(currentSeasonId);
   if (!season) { seasonOpen = false; return renderSeason(); }
-  $('#virtualNote').hidden = !season.virtual;
-  // Configuration et tournois : derrière deux boutons (un second clic revient au classement). Les vues « année » et « depuis toujours » n'ont que le classement.
-  if (season.virtual) seasonView = 'rank';
-  $('#seasonSubtabs').hidden = !!season.virtual;
-  $$('#seasonSubtabs [data-sv]').forEach(b => b.classList.toggle('on', b.dataset.sv === seasonView));
-  $('#seasonSubtabs [data-sv="settings"]').textContent = seasonView === 'settings' ? T('✓ Fermer la configuration', '✓ Close settings', '✓ Cerrar configuración') : T('Configurer la saison', 'Configure the season', 'Configurar la temporada');
+  if (season.virtual) seasonView = 'rank';   // « année » et « depuis toujours » : le classement seul
   $$('#tab-saison .sv-pane').forEach(el => { el.hidden = el.dataset.pane !== seasonView; });
   const sc = { ...defaultScoring(), ...season.scoring };
   const isAct = !season.virtual && !season.closed && !season.upcoming;
@@ -4661,10 +4846,6 @@ function renderSeason() {
     : isAct ? `<span class="ss-badge live">● ${T('Saison en cours', 'Current season', 'Temporada en curso')}</span><span class="muted">${T('Les nouveaux tournois y sont ajoutés automatiquement.', 'New tournaments are added to it automatically.', 'Los torneos nuevos se añaden automáticamente.')}${seasonPrizes(season).planned && !season.keepOpen ? ' ' + T('Elle se termine toute seule après le dernier tournoi prévu.', 'It ends by itself after the last planned tournament.', 'Termina sola tras el último torneo previsto.') : ''}</span>`
     : season.upcoming ? `<span class="ss-badge soon">${T('Saison à venir', 'Upcoming season', 'Temporada próxima')}</span><span class="muted">${validDay((season.schedule || {}).start) ? T(`Elle démarrera toute seule le ${fmtDay(season.schedule.start)}.`, `It will start by itself on ${fmtDay(season.schedule.start)}.`, `Empezará sola el ${fmtDay(season.schedule.start)}.`) : T('Choisissez la date de sa première manche (onglet Les manches).', 'Pick its first round’s date (Rounds tab).', 'Elige la fecha de su primera jornada (pestaña Las jornadas).')}</span>`
     : `<span class="ss-badge">${T('Saison ouverte', 'Open season', 'Temporada abierta')}</span>`;
-  $('#seasonBadge').innerHTML = season.virtual ? `<span class="ss-badge">${T('Lecture seule', 'Read only', 'Solo lectura')}</span>`
-    : season.closed ? `<span class="ss-badge closed">${T('Terminée', 'Ended', 'Terminada')}</span>`
-    : isAct ? `<span class="ss-badge live">● ${T('En cours', 'Current', 'En curso')}</span>`
-    : season.upcoming ? `<span class="ss-badge soon">${T('À venir', 'Upcoming', 'Próxima')}</span>` : `<span class="ss-badge">${T('Ouverte', 'Open', 'Abierta')}</span>`;
   $('#btnSeasonClose').textContent = season.closed ? T('↺ Rouvrir la saison', '↺ Reopen the season', '↺ Reabrir la temporada') : season.upcoming ? T('▶ Démarrer maintenant', '▶ Start now', '▶ Empezar ahora') : T('Terminer la saison', 'End the season', 'Terminar la temporada');
   // Configuration : les 4 étapes de l'assistant, en onglets
   $$('#cfgTabs [data-cfg]').forEach(b => b.classList.toggle('on', b.dataset.cfg === cfgView));
@@ -4684,12 +4865,13 @@ function renderSeason() {
   $('#spPlanned').value = pz.planned || ''; $('#spPlaces').value = pz.places || '';
   const sch = season.schedule || {};
   $('#spDay').value = sch.weekday == null ? '' : String(sch.weekday); $('#spTime').value = sch.time || ''; $('#spStart').value = sch.start || '';
-  const dates = season.virtual ? [] : seasonDates(season);
-  $('#spDates').innerHTML = nightChips(dates, true);
+  const cal = season.virtual ? [] : seasonDates(season), dates = pz.planned ? cal : cal.slice(0, 1);
+  $('#spDates').innerHTML = pz.planned ? nightChips(dates) : '';
+  $('#spDatesHelp').textContent = pz.planned ? 'Bar fermé ou jour férié ? Cliquez sur une date pour la sauter : la manche est repoussée d’une semaine et ne compte pas. Sur le calendrier, glissez la souris de la première à la dernière manche pour tout changer d’un geste.'
+    : 'Indiquez le nombre de manches, ou glissez la souris sur le calendrier de la première à la dernière : les dates s’affichent. Sans nombre, la saison continue chaque semaine jusqu’à ce que vous la terminiez.';
   if (cfgCal.id !== season.id) cfgCal = { id: season.id, month: monthOf(validDay((season.schedule || {}).start) ? season.schedule.start : isoDay(new Date())) };
   const othN = season.virtual ? null : otherNights(season.groupId || '', season.id);
-  $('#spCal').innerHTML = season.virtual ? '' : miniCal(cfgCal.month, dates, othN, false) + calInfo(dates, othN);
-  $('#seasonNights').innerHTML = dates.length ? `<h4 class="sn-h">${T('Les manches', 'The rounds', 'Las jornadas')}${scheduleLabel(season) ? ` <span class="muted">· ${esc(scheduleLabel(season))}</span>` : ''}</h4><div class="sp-dates ro">${nightChips(dates, false)}</div>` : '';
+  $('#spCal').innerHTML = season.virtual ? '' : miniCals(cfgCal.month, dates, othN) + calInfo(dates, othN);
   // 2. Format des manches : le dernier tournoi, un modèle, ou le tournoi ouvert
   const tpls = readTemplates().sort((x, y) => x.name.localeCompare(y.name, LOCALE));
   const fmtVal = !season.template ? '' : season.templateId && tpls.some(t => t.id === season.templateId) ? 'tpl:' + season.templateId : 'cur';
@@ -4712,75 +4894,21 @@ function renderSeason() {
   fillFields($('#spLots'), Array.from({ length: Math.min(50, pz.places || 0) }, (_, i) => `<label class="sp-lot"><span>${i + 1}${i ? 'e' : 'er'}</span>
     <input type="text" maxlength="80" data-splot="${i}" value="${esc(pz.lots[i] || '')}" placeholder="${esc(T('Lot de fin de saison', 'End-of-season prize', 'Premio de fin de temporada'))}"></label>`).join(''));
 
-  const { list, tournaments, done } = seasonStandings(season);
-  $('#seasonTitle').textContent = season.name;
-  $('#seasonSummary').textContent = (pz.planned ? T(`${done.length} / ${pz.planned} manches jouées`, `${done.length} / ${pz.planned} rounds played`, `${done.length} / ${pz.planned} jornadas jugadas`)
-    : season.virtual ? T(`${done.length} tournoi${done.length > 1 ? 's' : ''} terminé${done.length > 1 ? 's' : ''}`, `${done.length} tournament${done.length > 1 ? 's' : ''} finished`, `${done.length} torneo${done.length > 1 ? 's' : ''} terminado${done.length > 1 ? 's' : ''}`)
-    : T(`${done.length} manche${done.length > 1 ? 's' : ''} jouée${done.length > 1 ? 's' : ''}`, `${done.length} round${done.length > 1 ? 's' : ''} played`, `${done.length} jornada${done.length > 1 ? 's' : ''} jugada${done.length > 1 ? 's' : ''}`)) + ` · ${list.length} joueur${list.length > 1 ? 's' : ''} classé${list.length > 1 ? 's' : ''}`
-    + (tournaments.length > done.length ? ` · ${tournaments.length - done.length} en cours (non comptés)` : '')
-    + (season.virtual ? T(' · barème : nb joueurs − place + 1', ' · scoring: players − place + 1', ' · baremo: jugadores − puesto + 1') : '')
-    + (sc.bestN ? T(` · ${sc.bestN} meilleurs résultats comptés`, ` · best ${sc.bestN} results count`, ` · cuentan los ${sc.bestN} mejores resultados`) : '');
-  const seasonDone = pz.planned && done.length >= pz.planned;
-  const showGains = !freeClub() && list.some(p => p.gains), showLot = pz.places > 0;
-  $('#stPaidHead').textContent = freeClub() ? T('Places récompensées', 'Prize places', 'Puestos premiados') : T('Places payées', 'Paid places', 'Puestos pagados');
   $('#scItmLbl').textContent = freeClub() ? T('Bonus places récompensées', 'Bonus for prize places', 'Bonus puestos premiados') : T('Bonus places payées', 'Bonus for paid places', 'Bonus puestos pagados');
-  const tbl = $('#standingsBody').closest('table');
-  tbl.classList.toggle('no-gains', !showGains); tbl.classList.toggle('with-lot', showLot);
-  $('#stLotHead').textContent = seasonDone ? T('Lot gagné', 'Prize won', 'Premio ganado') : T('Lot (si la saison finissait aujourd\'hui)', 'Prize (if the season ended today)', 'Premio (si la temporada acabara hoy)');
-  // Prochaine manche de cette saison (comme sur l'accueil) : seulement pour la saison en cours de son groupe
-  const nxs = !season.virtual && isAct ? nextNight(season) : null;
-  const st1 = (season.schedule || {}).start;
-  $('#seasonNext').innerHTML = season.upcoming && !season.closed ? `<div class="season-next soon">
-    <div class="sn-txt"><b>${validDay(st1) ? T('Première manche', 'First round', 'Primera jornada') + ' : ' + esc(fmtDay(st1)) + ((season.schedule || {}).time ? ' · ' + esc(fmtHour(season.schedule.time)) : '') : T('Date de la première manche à choisir', 'First round’s date to set', 'Fecha de la primera jornada por elegir')}</b>
-      <span class="muted">${T('Saison à venir : elle démarrera toute seule ce jour-là, et la saison en cours se terminera.', 'Upcoming season: it will start by itself on that day, and the current season will end.', 'Temporada próxima: empezará sola ese día y la temporada en curso terminará.')}</span></div>
-    <div class="sn-acts"><button type="button" class="btn primary" id="btnSeasonPrep">${T('Préparer la saison', 'Prepare the season', 'Preparar la temporada')}</button>
-      <button type="button" class="btn ghost small-btn" id="btnSeasonStart">▶ ${T('Démarrer maintenant', 'Start now', 'Empezar ahora')}</button></div></div>`
-    : season.virtual || !isAct ? '' : `<div class="season-next">
-    <div class="sn-txt">${nxs
-      ? `<b>${nxs.date === isoDay(new Date()) ? T('Aujourd’hui', 'Today', 'Hoy') : esc(cap(fmtDay(nxs.date)))}${(season.schedule || {}).time ? ' · ' + esc(fmtHour(season.schedule.time)) : ''}</b>
-         <span class="muted">${T('Manche', 'Round', 'Jornada')} ${nxs.n}${pz.planned ? ' / ' + pz.planned : ''}${nxs.t ? ' · ' + T('tournoi déjà créé', 'tournament already created', 'torneo ya creado') : ''}</span>`
-      : `<b>${T('Nouvelle manche de la saison', 'New round of the season', 'Nueva jornada de la temporada')}</b><span class="muted">${season.template ? esc(tplSummary(season.template)) : T('Format du dernier tournoi', 'Format of the last tournament', 'Formato del último torneo')}</span>`}</div>
-    <button type="button" class="btn primary" id="btnSeasonNight">▶ ${nxs && nxs.t ? T('Ouvrir la manche', 'Open the round', 'Abrir la jornada') : T('Lancer la manche', 'Start the round', 'Iniciar la jornada')}</button></div>`;
-  // Podium : les premiers du classement et leur lot de fin de saison
-  let podN = list.length ? Math.max(Math.min(3, list.length), Math.min(pz.places || 0, 5, list.length)) : 0;
-  while (podN && podN < list.length && list[podN].rank === list[podN - 1].rank) podN++;   // jamais un seul des ex aequo sur le podium
-  $('#seasonPodium').innerHTML = list.slice(0, podN).map(p => {
-    const lot = showLot && p.rank <= pz.places ? (seasonLot(p, pz) || T('lot à définir', 'prize to set', 'premio por definir')) : '';
-    return `<div class="pod-card ${p.rank === 1 ? 'first' : ''}" data-key="${esc(p.key)}" title="${esc(T('Voir la fiche', 'View profile', 'Ver ficha'))}">
-      <div class="pod-place">${ordinal(p.rank)}</div>
-      <div class="pod-name">${esc(p.name)}</div><div class="pod-pts">${ptsTxt(p.points)}${exAequo(p)}</div>
-      ${lot ? `<div class="pod-lot">${esc(lot)}<small>${seasonDone ? T('lot gagné', 'prize won', 'premio ganado') : T('si la saison finissait aujourd’hui', 'if the season ended today', 'si la temporada acabara hoy')}</small></div>` : ''}</div>`;
-  }).join('');
-  // Tri des colonnes (le # reste la place au classement)
-  const avg = p => p.sumPlace / p.played;
-  const SORTS = { rank: p => p.idx, name: p => p.name.toLowerCase(), points: p => p.points, played: p => p.played, wins: p => p.wins, itm: p => p.itm, gains: p => p.gains, kos: p => p.kos, best: p => p.best, avg };
-  const ASC = { rank: 1, name: 1, best: 1, avg: 1 };   // sens naturel : petit d'abord
-  const key = SORTS[seasonSort.key] ? seasonSort.key : 'rank', dir = seasonSort.dir || (ASC[key] ? 1 : -1);
-  const rows = list.map((p, i) => ({ ...p, idx: i })).sort((a, b) => { const x = SORTS[key](a), y = SORTS[key](b); return (x < y ? -1 : x > y ? 1 : 0) * dir || a.idx - b.idx; });
-  $$('#tab-saison .standings th[data-sort]').forEach(th => { th.classList.toggle('sorted', th.dataset.sort === key); th.dataset.dir = th.dataset.sort === key ? (dir > 0 ? 'asc' : 'desc') : ''; });
-  $('#standingsBody').innerHTML = rows.map(p => {
-    const inPrize = showLot && p.rank <= pz.places, lot = inPrize ? seasonLot(p, pz) : '';
-    return `<tr class="st-row ${inPrize ? 'prize' : ''}" data-key="${esc(p.key)}" title="Voir la fiche de ${esc(p.name)}">
-      <td class="num">${p.rank}</td><td><b>${esc(p.name)}</b>${p.tied ? ` <small class="muted">${exAequo(p).trim()}</small>` : ''}</td><td class="right pts">${p.points}${p.allPoints != null ? `<small class="pts-all" title="${esc(T('Total sans la règle des meilleurs résultats', 'Total without the best-results rule', 'Total sin la regla de los mejores resultados'))}">/ ${p.allPoints}</small>` : ''}</td><td class="right c-sec2">${p.played}</td>
-      <td class="right">${p.wins}</td><td class="right c-sec">${p.itm}</td><td class="money c-gains c-sec">${fmtMoney(p.gains)}</td><td class="right">${p.kos}</td>
-      <td class="right c-sec">${ordinal(p.best)}</td><td class="right c-sec">${avg(p).toLocaleString(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</td>
-      <td class="c-lot">${inPrize ? esc(lot || T('lot à définir', 'prize to set', 'premio por definir')) : ''}</td></tr>`;
-  }).join('') || `<tr><td colspan="11" class="empty">Aucun tournoi terminé dans cette saison pour l'instant.<br>Un tournoi compte dès qu'il a un vainqueur.</td></tr>`;
-  // « ⓘ » à côté des points quand deux joueurs en ont autant : le critère qui les a départagés
-  $$('#standingsBody .st-row').forEach((tr, i) => {
-    const lines = tieLines(list, rows[i]); if (!lines.length) return;
-    const cell = $('.pts', tr), tip = document.createElement('div');
-    tip.innerHTML = lines.map(esc).join('<br>'); cell.append(tip);
-    addTip(cell, tip, T('Pourquoi ce rang ?', 'Why this rank?', '¿Por qué este puesto?'));
+  const data = seasonStandings(season), page = seasonPageHtml(season, data, matchMedia('(max-width: 760px)').matches);
+  $('#seasonHead').innerHTML = page.head;
+  const pane = $('#seasonRank'), calcul = $('.s-calcul', pane), unfolded = !!calcul && calcul.open;
+  pane.innerHTML = page.body;
+  if (unfolded && $('.s-calcul', pane)) $('.s-calcul', pane).open = true;
+  // « ⓘ » quand deux joueurs ont autant de points : le critère qui les a départagés
+  $$('[data-ega]', pane).forEach(td => {
+    const lines = tieLines(data.list, { key: td.dataset.ega }); if (!lines.length) return;
+    const tip = document.createElement('div'); tip.innerHTML = lines.map(esc).join('<br>'); td.append(tip);
+    addTip(td, tip, 'Pourquoi ce rang ?');
   });
-  $('#seasonPrizeNote').hidden = !seasonDone;
-  $('#stRule').textContent = T('À égalité de points : le plus de victoires, puis la meilleure place, puis les KO entre les joueurs à égalité (mis moins subis), puis le total de KO, puis les résultats suivants (2e meilleur, 3e…). Si tout est égal, ils sont classés ex aequo et le lot est à départager.',
-    'Equal points: most wins, then best place, then knockouts between the tied players (made minus received), then total knockouts, then the next best results (2nd, 3rd…). If still equal, they share the rank and the prize is yours to decide.',
-    'Con los mismos puntos: más victorias, luego mejor puesto, luego KO entre los empatados (hechos menos recibidos), KO totales y los resultados siguientes (2º mejor, 3º…). Si todo es igual, comparten puesto y el premio queda por decidir.');
-  $('#stTools').hidden = !list.length;
-
+  const scroll = $('.defile', pane), next = scroll && $('th.proch', scroll);
+  if (next) scroll.scrollLeft = next.offsetLeft - scroll.clientWidth + 260;   // la prochaine manche est visible d'office
   const all = readIndex().filter(m => inGroup(m, season.groupId)).sort((a, b) => b.createdAt - a.createdAt);
-  $('#stCount').textContent = season.virtual ? '' : `(${all.filter(m => m.seasonId === season.id).length})`;
   $('#stLocked').hidden = !season.closed && !season.upcoming;
   $('#stLocked').textContent = season.upcoming ? T('Saison à venir : les tournois la rejoindront à partir de sa première manche.', 'Upcoming season: tournaments will join it from its first round.', 'Temporada próxima: los torneos se añadirán desde su primera jornada.') : T('Saison terminée : rouvrez-la pour modifier ses tournois.', 'Season ended: reopen it to change its tournaments.', 'Temporada terminada: reábrela para modificar sus torneos.');
   // Trois groupes : dans cette saison, sans saison (à ajouter), dans une autre saison (déplacement avec confirmation)
@@ -4830,14 +4958,14 @@ function seasonWizard() {
         ${hasGroups() ? `<label>${T('Groupe de joueurs', 'Player group', 'Grupo de jugadores')}<select data-w="groupId">${allGroupIds().map(g => `<option value="${g}" ${g === w.groupId ? 'selected' : ''}>${esc(groupName(g))}</option>`).join('')}</select></label>` : ''}</div>
         <p class="wz-err" data-err hidden></p>
         ${prev ? `<div class="choice-list wz-when">
-          <button type="button" class="btn choice ${w.when === 'later' ? 'on' : ''}" data-wwhen="later"><b>${w.when === 'later' ? '✓ ' : ''}${T('La préparer pour plus tard', 'Prepare it for later', 'Prepararla para más tarde')}</b><small>${T(`« ${esc(prev.name)} » continue jusqu’au bout. La nouvelle saison démarrera toute seule le jour de sa première manche.`, `“${esc(prev.name)}” carries on to the end. The new season will start by itself on its first round.`, `«${esc(prev.name)}» sigue hasta el final. La nueva temporada empezará sola el día de su primera jornada.`)}</small></button>
+          <button type="button" class="btn choice ${w.when === 'later' ? 'on' : ''}" data-wwhen="later"><b>${w.when === 'later' ? '✓ ' : ''}${T('La préparer pour plus tard', 'Prepare it for later', 'Prepararla para más tarde')}</b><small>${seasonPrizes(prev).planned ? '' : `« ${esc(prev.name)} » se terminera alors. `}${T(`${seasonPrizes(prev).planned ? `« ${esc(prev.name)} » continue jusqu’au bout. ` : ''}La nouvelle saison démarrera toute seule le jour de sa première manche.`, `“${esc(prev.name)}” carries on to the end. The new season will start by itself on its first round.`, `«${esc(prev.name)}» sigue hasta el final. La nueva temporada empezará sola el día de su primera jornada.`)}</small></button>
           <button type="button" class="btn choice ${w.when === 'parallel' ? 'on' : ''}" data-wwhen="parallel"><b>${w.when === 'parallel' ? '✓ ' : ''}${T('En même temps', 'At the same time', 'Al mismo tiempo')}</b><small>${T(`« ${esc(prev.name)} » continue aussi : par exemple un tournoi turbo le mardi et un deepstack le samedi, chacun avec son classement.`, `“${esc(prev.name)}” carries on too: for example a turbo on Tuesdays and a deepstack on Saturdays, each with its own ranking.`, `«${esc(prev.name)}» también sigue: por ejemplo un turbo los martes y un deepstack los sábados, cada uno con su clasificación.`)}</small></button>
           <button type="button" class="btn choice ${w.when === 'now' ? 'on' : ''}" data-wwhen="now"><b>${w.when === 'now' ? '✓ ' : ''}${T('La démarrer maintenant', 'Start it now', 'Empezarla ahora')}</b><small>${T(`« ${esc(prev.name)} » se termine aujourd’hui (vous pourrez la rouvrir).`, `“${esc(prev.name)}” ends today (you can reopen it).`, `«${esc(prev.name)}» termina hoy (podrás reabrirla).`)}</small></button>
         </div>` : ''}
         <p class="help">${T('Les tournois créés ensuite rejoindront automatiquement cette saison.', 'Tournaments created afterwards will join this season automatically.', 'Los torneos creados después se añadirán automáticamente a esta temporada.')}</p>`;
     }
     if (step === 1) return `<h3>${T('Quand jouez-vous ?', 'When do you play?', '¿Cuándo jugáis?')}</h3>
-        ${w.when === 'later' && prevOf() ? `<p class="notice">${T(`Saison à venir : elle démarrera toute seule le jour de sa première manche, et « ${esc(prevOf().name)} » se terminera alors.`, `Upcoming season: it will start by itself on its first round, and “${esc(prevOf().name)}” will then end.`, `Temporada próxima: empezará sola el día de su primera jornada y «${esc(prevOf().name)}» terminará entonces.`)}</p>` : ''}
+        ${w.when === 'later' && prevOf() ? `<p class="notice">${`Saison à venir : elle démarrera toute seule le jour de sa première manche. « ${esc(prevOf().name)} » ${seasonPrizes(prevOf()).planned ? 'continue jusqu’à sa dernière manche' : 'se terminera alors'}.`}</p>` : ''}
         <div class="form">
           <label>${T('Jour des manches', 'Round day', 'Día de las jornadas')}<select data-w="weekday"><option value="">${T('Variable', 'Varies', 'Variable')}</option>${days}</select></label>
           <label>${T('Heure', 'Time', 'Hora')}<input type="time" data-w="time" value="${esc(w.time)}"></label>
@@ -4881,13 +5009,13 @@ function seasonWizard() {
   // Calendrier de l'étape 2 : les manches de la nouvelle saison et celles des autres saisons du groupe
   const myNights = () => {
     const d = w.weekday === '' ? [] : seasonDates({ id: '__new', schedule: { weekday: +w.weekday, start: w.start, skipped: [] }, prizes: { planned: Math.round(num(w.planned)) || 0 } }, []);
-    return d.length ? d : validDay(w.start) ? [{ date: w.start, n: 1 }] : [];
+    return d.length ? d.slice(0, Math.round(num(w.planned)) || 1) : validDay(w.start) ? [{ date: w.start, n: 1 }] : [];
   };
   const drawCal = () => {
     const el = ov.querySelector('[data-cal]'); if (!el) return;
     if (!w.calMonth) w.calMonth = monthOf(validDay(w.start) ? w.start : isoDay(new Date()));
     const mine = myNights(), oth = otherNights(w.groupId || '', '');
-    el.innerHTML = miniCal(w.calMonth, mine, oth, true) + calInfo(mine, oth);
+    el.innerHTML = miniCals(w.calMonth, mine, oth) + calInfo(mine, oth);
   };
   const err = msg => { const e = ov.querySelector('[data-err]'); if (e) { e.textContent = msg; e.hidden = false; } };
   const valid = () => {
@@ -4924,24 +5052,32 @@ function seasonWizard() {
     if (e.key === 'Escape') { e.stopPropagation(); close(); }
     else if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); e.stopPropagation(); next(); }
   };
+  // Jour choisi sur le calendrier : première manche (et son jour de semaine) ; planned seulement quand on a glissé
+  const pick = (from, planned) => {
+    collect(); w.start = from; w.weekday = String(dayDate(from).getDay()); if (planned) w.planned = planned;
+    ['start', 'weekday', 'planned'].forEach(k => { ov.querySelector(`[data-w="${k}"]`).value = w[k]; });
+    const er = ov.querySelector('[data-err]'); if (er) er.hidden = true;
+    drawCal();
+  };
+  bindCalDrag(ov, (from, to) => pick(from, rangeRounds(from, to)));
+  let pressed = null;
+  ov.addEventListener('pointerdown', e => { pressed = e.target; });
   ov.addEventListener('click', e => {
-    if (e.target === ov || e.target.closest('[data-cancel]')) return close();
+    if ((e.target === ov && pressed === ov) || e.target.closest('[data-cancel]')) return close();   // un glissé qui déborde ne ferme pas
     if (e.target.closest('[data-wback]')) { collect(); step--; return render(); }
     if (e.target.closest('[data-wnext]')) return next();
     const m = e.target.closest('[data-wmode]'); if (m) { collect(); w.mode = m.dataset.wmode; render(); }
     const cn = e.target.closest('[data-calnav]'); if (cn) { w.calMonth = shiftMonth(w.calMonth, +cn.dataset.calnav); return drawCal(); }
     const cd = e.target.closest('[data-calday]');
     if (cd) {   // un clic sur un jour : première manche ce jour-là, et ce jour de la semaine
-      collect(); w.start = cd.dataset.calday; w.weekday = String(dayDate(w.start).getDay()); w.calMonth = monthOf(w.start);
-      ov.querySelector('[data-w="start"]').value = w.start; ov.querySelector('[data-w="weekday"]').value = w.weekday;
-      const er = ov.querySelector('[data-err]'); if (er) er.hidden = true;
-      return drawCal();
+      return pick(cd.dataset.calday);
     }
     const wh = e.target.closest('[data-wwhen]'); if (wh) { collect(); w.when = wh.dataset.wwhen; if (w.when === 'later' && prevOf() && w.start <= isoDay(new Date())) w.start = afterPrev(prevOf()); if (w.when !== 'later') w.start = isoDay(new Date()); if (w.when === 'parallel') w.weekday = ''; render(); }
   });
   ov.addEventListener('input', e => {
     if (e.target.dataset.wlot !== undefined) w.lots[+e.target.dataset.wlot] = e.target.value;
     else if (e.target.dataset.w) w[e.target.dataset.w] = e.target.value;
+    if (e.target.dataset.w === 'start' && validDay(w.start)) { w.weekday = String(dayDate(w.start).getDay()); ov.querySelector('[data-w="weekday"]').value = w.weekday; }
     if (['weekday', 'start', 'planned'].includes(e.target.dataset.w)) { if (e.target.dataset.w === 'start' && validDay(w.start)) w.calMonth = monthOf(w.start); drawCal(); }
     if (e.target.dataset.w === 'places') { const box = ov.querySelector('[data-wlots]'); if (box) box.innerHTML = lotInputs(); }   // seulement la liste des lots : le champ garde son curseur
     const er = ov.querySelector('[data-err]'); if (er) er.hidden = true;
@@ -5011,7 +5147,6 @@ function updateSeason(fn) {
 }
 function bindSeasonEvents() {
   $('#btnSeasonNew').addEventListener('click', seasonWizard);
-  $('#btnSeasonBack').addEventListener('click', () => { seasonOpen = false; renderSeason(); window.scrollTo(0, 0); });
   // Liste des saisons. Écouté sur toute la section : le menu « ⋯ » s'y pose
   $('#tab-saison').addEventListener('click', e => {
     const t = e.target;
@@ -5024,6 +5159,14 @@ function bindSeasonEvents() {
     const gb = t.closest('[data-grp]'); if (gb) { $('#rowMenu').hidePopover(); if (seasonListGroup !== 'all') setCurrentGroup(seasonListGroup); return groupAction(gb.dataset.grp); }
     const gf = t.closest('[data-gf]'); if (gf) { setListGroup(gf.dataset.gf); if (gf.dataset.gf !== 'all') setCurrentGroup(gf.dataset.gf); return renderSeason(); }
     if (t.closest('[data-snew]')) return seasonWizard();
+    const sp = t.closest('[data-sp]'); if (sp) return seasonAction(sp);
+    const share = t.closest('[data-share]'); if (share) { $('#rowMenu').hidePopover(); return shareStandings(share.dataset.share); }
+    const so = t.closest('[data-sort]');
+    if (so) {
+      const k = so.dataset.sort, natural = ['rank', 'name', 'best', 'avg'].includes(k) ? 1 : -1;
+      seasonSort = seasonSort.key === k ? { key: k, dir: -(seasonSort.dir || natural) } : { key: k, dir: natural };
+      return renderSeason();
+    }
     const nb = t.closest('[data-snight]');
     if (nb) {
       const se = readSeasons().find(x => x.id === nb.dataset.snight); if (!se) return;
@@ -5035,11 +5178,6 @@ function bindSeasonEvents() {
     if (t.closest('[data-profile]')) return;   // la fiche s'ouvre toute seule (écouteur général)
     const vb = t.closest('[data-vopen]'); if (vb) return openSeasonPage(vb.dataset.vopen);
     const c = t.closest('[data-sopen]'); if (c) openSeasonPage(c.dataset.sopen);
-  });
-  $('#stTools').addEventListener('click', e => { const b = e.target.closest('[data-share]'); if (b) shareStandings(b.dataset.share); });
-  $('#seasonNights').addEventListener('click', e => {
-    const b = e.target.closest('[data-open]'); if (!b) return;
-    const s = b.dataset.open === S.id && !ghost ? S : readTournament(b.dataset.open); if (s) openTournament(s);
   });
   $('#btnSeasonClose').addEventListener('click', async () => {
     const list = readSeasons(), s = list.find(x => x.id === currentSeasonId); if (!s) return;
@@ -5128,7 +5266,18 @@ function bindSeasonEvents() {
   $('#spTime').addEventListener('change', e => setSchedule({ time: e.target.value }));
   $('#spStart').addEventListener('change', e => {
     if (e.target.value && !validDay(e.target.value)) { toast(T('Date invalide : choisissez une date entre 2000 et 2100', 'Invalid date: pick a date between 2000 and 2100', 'Fecha no válida: elige una fecha entre 2000 y 2100')); return; }
-    setSchedule({ start: e.target.value });
+    const start = e.target.value;
+    if (start) cfgCal.month = monthOf(start);
+    setSchedule({ start, ...(start ? { weekday: dayDate(start).getDay() } : {}) });   // le jour des manches suit la date choisie
+  });
+  bindCalDrag($('#spCal'), async (from, to) => {
+    const s = readSeasons().find(x => x.id === currentSeasonId); if (!s) return;
+    const planned = rangeRounds(from, to, (s.schedule || {}).skipped), mine = readIndex().filter(m => m.seasonId === s.id);
+    const over = !!mine.length && mine.filter(m => m.status === 'done').length >= planned;
+    const starts = !!s.upcoming && !s.closed && from <= isoDay(new Date());   // des dates passées la feraient démarrer tout de suite
+    if ((mine.length || starts) && !await askConfirm(`Remplacer le calendrier de « ${s.name} » ?\n\n${manches(planned)} à partir du ${fmtDay(from)}.${over ? ' Autant ou plus ont déjà été jouées : la saison se terminera.' : ''}${starts ? ' La saison démarrera tout de suite.' : ''}`)) return;
+    updateSeason(x => { x.schedule = { skipped: [], ...x.schedule, start: from, weekday: dayDate(from).getDay() }; x.prizes = { ...seasonPrizes(x), planned }; });
+    toast(`${manches(planned)} à partir du ${fmtDay(from)}`);
   });
   $('#spCal').addEventListener('click', e => { const b = e.target.closest('[data-calnav]'); if (b) { cfgCal.month = shiftMonth(cfgCal.month, +b.dataset.calnav); renderSeason(); } });
   $('#spDates').addEventListener('click', e => {
@@ -5162,18 +5311,6 @@ function bindSeasonEvents() {
     setTournamentSeason(id, e.target.checked ? currentSeasonId : '');
     renderSeason(); renderTournamentSeason();
   });
-  $('#seasonSubtabs').addEventListener('click', e => {
-    const b = e.target.closest('[data-sv]'); if (!b) return;
-    seasonView = seasonView === b.dataset.sv ? 'rank' : b.dataset.sv;
-    if (seasonView === 'settings') cfgView = 'season';
-    renderSeason();
-  });
-  $('#tab-saison .standings thead').addEventListener('click', e => {
-    const th = e.target.closest('th[data-sort]'); if (!th) return;
-    const k = th.dataset.sort, natural = ['rank', 'name', 'best', 'avg'].includes(k) ? 1 : -1;
-    seasonSort = seasonSort.key === k ? { key: k, dir: -(seasonSort.dir || natural) } : { key: k, dir: natural };
-    renderSeason();
-  });
   // Jetons à prévoir
   ['#cpRebuys', '#cpAddons'].forEach(id => $(id).addEventListener('input', renderChipPlan));
   $('#cpChange').addEventListener('change', e => { saveChipPrefs({ style: e.target.checked ? 'change' : 'light' }); renderChipPlan(); });
@@ -5199,21 +5336,6 @@ function bindSeasonEvents() {
   });
   translateMarked(); setupFormatTips(); setupStructBoxes();
   $('#genMode').addEventListener('click', e => { const b = e.target.closest('[data-gmode]'); if (b) setGenMode(b.dataset.gmode); });
-  $('#seasonNext').addEventListener('click', e => {
-    if (e.target.closest('#btnSeasonStart')) return startSeasonNow(currentSeasonId);
-    if (e.target.closest('#btnSeasonPrep')) { seasonView = 'settings'; cfgView = 'nights'; renderSeason(); return window.scrollTo(0, 0); }
-    if (!e.target.closest('#btnSeasonNight')) return;
-    const se = readSeasons().find(x => x.id === currentSeasonId); if (!se) return;
-    setCurrentGroup(se.groupId || ''); launchNight(se, nextNight(se));
-  });
-  $('#seasonPodium').addEventListener('click', e => {
-    const c = e.target.closest('.pod-card'); if (!c) return;
-    openPlayerProfile(c.dataset.key, virtualSeason(currentSeasonId) ? '' : currentSeasonId);
-  });
-  $('#standingsBody').addEventListener('click', e => {
-    const r = e.target.closest('.st-row'); if (!r || e.target.closest('.info-i, .tip')) return;
-    openPlayerProfile(r.dataset.key, virtualSeason(currentSeasonId) ? '' : currentSeasonId);
-  });
 }
 
 /* =========================================================
@@ -5814,7 +5936,7 @@ function initSettings() {
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#profileOv') && !$('.modal-ov:not(#profileOv):not([hidden])')) { e.stopPropagation(); closePlayerProfile(); } }, true);
   document.addEventListener('click', e => {
     const p = e.target.closest('[data-profile]');
-    if (p && !e.target.closest('button')) { e.preventDefault(); openPlayerProfile(p.dataset.profile, p.dataset.season || (p.closest('#clubPlayers') ? clubProfileScope() : '')); }
+    if (p && !e.target.closest('button, .tip')) { e.preventDefault(); openPlayerProfile(p.dataset.profile, p.dataset.season || (p.closest('#clubPlayers') ? clubProfileScope() : '')); }
   });
 }
 
