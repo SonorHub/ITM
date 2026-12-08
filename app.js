@@ -245,7 +245,7 @@ function baseStructure(settings) {
   return { plan: baseCache.plan, structure: baseCache.plan.structure.map(it => ({ ...it, id: uid() })) };
 }
 function defaultState() {
-  const settings = { startStack: 10000, rebuyChips: 10000, addonChips: 10000, antes: false, anteFrom: 5, rebuysOn: false, addonsOn: false, rebuyUntil: 0, regUntil: 0, reentryOn: false, reentryMax: 1, assist: { ...BASE_ASSIST } };
+  const settings = { startStack: 10000, rebuyChips: 10000, addonChips: 10000, antes: false, anteFrom: 5, rebuysOn: false, addonsOn: false, rebuyUntil: 0, regUntil: 0, reentryOn: false, reentryMax: 1, addonMax: 1, assist: { ...BASE_ASSIST } };
   const { plan, structure } = baseStructure(settings);
   settings.gen = { sbStart: plan.sb0, minutes: plan.minutes, levels: plan.levels + plan.reserve, breakEvery: plan.breakEvery, breakMin: plan.breakMin };
   return {
@@ -1374,7 +1374,7 @@ const nPlayers = n => T(`${n} joueur${n > 1 ? 's' : ''}`, `${n} player${n > 1 ? 
 const manageBtn = e => `<button type="button" class="t-m" data-p="menu" data-id="${e.id}" aria-label="${esc(T(`Autres actions pour ${e.name}`, `More actions for ${e.name}`, `Más acciones para ${e.name}`))}">···</button>`;
 const elimBtn = e => playersPhase() === 'jeu' ? `<button type="button" class="btn ghost" data-p="elim" data-id="${e.id}">${T('Éliminer', 'Eliminate', 'Eliminar')}</button>` : '';
 const backBtns = e => (canReenter(e) ? `<button type="button" class="btn ghost re" data-p="reentry" data-id="${e.id}" title="${T('Nouvelle entrée payante : tapis neuf, nouvelle place', 'New paid entry: fresh stack, new seat', 'Nueva entrada pagada: stack nuevo, nuevo asiento')}">Re-entry</button>` : '')
-  + `<button type="button" class="btn ghost" data-p="unelim" data-id="${e.id}" title="${T('Annule une élimination enregistrée par erreur', 'Undo an elimination recorded by mistake', 'Anula una eliminación registrada por error')}">${T('Réintégrer', 'Put back in', 'Reincorporar')}</button>`;
+  + `<button type="button" class="btn ghost" data-p="unelim" data-id="${e.id}" title="${T('Annule une élimination enregistrée par erreur', 'Undo an elimination recorded by mistake', 'Anula una eliminación registrada por error')}">${T('Annuler l’élimination', 'Undo elimination', 'Anular eliminación')}</button>`;
 const stepper = (act, v, id = '') => `<span class="t-cpt"><button type="button" data-p="${act}-" data-id="${id}" aria-label="${T('Moins', 'Less', 'Menos')}">−</button><b>${v}</b><button type="button" data-p="${act}+" data-id="${id}" aria-label="${T('Plus', 'More', 'Más')}">+</button></span>`;
 /* Recaves, addons, re-entries et KO d'un joueur, en toutes lettres */
 function playerExtras(e, bs) {
@@ -1406,8 +1406,11 @@ function playersSide(phase) {
       : reg ? `${same ? T('Inscriptions et recaves', 'Registration and rebuys', 'Inscripciones y recompras') : T('Inscriptions', 'Registration', 'Inscripciones')} ${until(S.settings.regUntil)}` : T('Inscriptions ouvertes', 'Registration open', 'Inscripciones abiertas'),
     same || !rb ? '' : rb === 'closed' ? T('recaves terminées', 'rebuys closed', 'recompras cerradas') : `${T('recaves', 'rebuys', 'recompras')} ${until(S.settings.rebuyUntil)}`].filter(Boolean).join(', ');
   const pm = placesMap(), out = S.entrants.filter(e => e.eliminated).sort((a, b) => pm[a.id] - pm[b.id]), box = $('.t-out'), open = box ? box.open : innerWidth > 1100;
+  // Re-entry refusée : écrite dans la liste (une seule fois si c'est la même raison pour tous)
+  const why = e => (reentryOpen(e) && reentryBlock(e) ? `${T('Re-entry fermée', 'Re-entry closed', 'Re-entry cerrada')} : ${reentryBlock(e)}` : '');
+  const all = out.length && out.every(e => why(e) === why(out[0])) ? why(out[0]) : '';
   return `<div class="t-reg ${closed ? 'clos' : ''}"><p>${info}</p>${closed ? `<button type="button" class="m-lien" data-p="late">${T('Inscrire quand même', 'Register anyway', 'Inscribir de todos modos')}</button>` : `${field}<div class="t-club" id="pClub">${PV.q ? clubList() : ''}</div>`}</div>
-    <details class="t-out" ${open ? 'open' : ''}><summary>${T('Éliminés', 'Eliminated', 'Eliminados')} <span>${out.length}</span></summary>${out.map(e => `<div class="t-l ${canReenter(e) ? 'deux' : ''}"><span class="t-n">${ordinal(pm[e.id])}</span><button type="button" class="t-q" data-p="menu" data-id="${e.id}"><b>${esc(e.name)}</b></button>${backBtns(e)}</div>`).join('') || `<p class="m-vide">${T('Personne pour l’instant.', 'Nobody yet.', 'Nadie por ahora.')}</p>`}</details>`;
+    <details class="t-out" ${open ? 'open' : ''}><summary>${T('Éliminés', 'Eliminated', 'Eliminados')} <span>${out.length}</span></summary>${all ? `<p class="m-vide">${all}</p>` : ''}${out.map(e => `<div class="t-l ${canReenter(e) ? 'deux' : ''}"><span class="t-n">${ordinal(pm[e.id])}</span><button type="button" class="t-q" data-p="menu" data-id="${e.id}"><b>${esc(e.name)}</b>${!all && why(e) ? `<small>${why(e)}</small>` : ''}</button>${backBtns(e)}</div>`).join('') || `<p class="m-vide">${T('Personne pour l’instant.', 'Nobody yet.', 'Nadie por ahora.')}</p>`}</details>`;
 }
 /* Sièges autour de la table (dessin de 1500 x 900, centre à 0,0), dans le même ordre que l'horloge : croupier en bas, siège 1 à sa gauche.
    Plaques plus écartées que sur la TV : ici la table est petite et le nom doit rester lisible */
@@ -1417,6 +1420,7 @@ function planSpots(c) {
   return [...low.map(x => [-x, 390]), [-590, 180], [-590, -180], ...Array.from({ length: top }, (_, i) => [(i - (top - 1) / 2) * gap, -390]), [590, -180], [590, 180], ...low.slice().reverse().map(x => [x, 390])];
 }
 const playerLine = (e, n, bs) => `<div class="t-l"><span class="t-n">${n}</span><button type="button" class="t-q" data-p="menu" data-id="${e.id}"><b>${esc(e.name)}</b>${playerExtras(e, bs) ? `<small>${playerExtras(e, bs)}</small>` : ''}</button>${elimBtn(e)}${manageBtn(e)}</div>`;
+const plateTag = e => [S.settings.rebuysOn && e.rebuys ? `R${e.rebuys}` : '', S.settings.addonsOn && e.addons ? `A${e.addons > 1 ? e.addons : ''}` : ''].filter(Boolean).join(' ');
 function tablesPlan(bs) {
   const g = tableGroups(), nums = Object.keys(g).map(Number).sort((a, b) => a - b);
   return `<div class="t-plans n${Math.min(nums.length, 3)}">${nums.map(t => {
@@ -1424,7 +1428,7 @@ function tablesPlan(bs) {
     return `<section class="t-un"><h3>${title}<span>${nPlayers(l.length)}</span></h3>
       <div class="t-plan">${tableSvg()}<div class="t-nom"><b>${title}</b><span>${nPlayers(l.length)}</span></div>${planSpots(Math.max(capFor(nums.length), ...l.map(e => e.seat))).map(([x, y], i) => {
         const e = l.find(z => z.seat === i + 1), at = `style="left:${((750 + x) / 15).toFixed(2)}%;top:${((450 + y) / 9).toFixed(2)}%"`, more = e && playerExtras(e, bs);
-        return e ? `<button type="button" class="t-s" ${at} data-p="menu" data-id="${e.id}" title="${esc(e.name)}${more ? ' : ' + more : ''}" aria-label="${T('Siège', 'Seat', 'Asiento')} ${e.seat}, ${esc(e.name)}"><i>${e.seat}</i><span>${esc(nameInitial(e.name, names))}</span>${S.settings.rebuysOn && e.rebuys ? `<sup>+${e.rebuys}</sup>` : ''}</button>`
+        return e ? `<button type="button" class="t-s" ${at} data-p="menu" data-id="${e.id}" title="${esc(e.name)}${more ? ' : ' + more : ''}" aria-label="${T('Siège', 'Seat', 'Asiento')} ${e.seat}, ${esc(e.name)}"><i>${e.seat}</i><span>${esc(nameInitial(e.name, names))}</span>${plateTag(e) ? `<sup>${plateTag(e)}</sup>` : ''}</button>`
           : `<span class="t-s libre" ${at}><i>${i + 1}</i></span>`;
       }).join('')}</div>
       <div class="t-liste">${l.map(e => playerLine(e, e.seat, bs)).join('')}</div></section>`;
@@ -1448,7 +1452,7 @@ function playersMain(phase) {
   const act = active(), n = act.length, total = S.entrants.length, bs = bountyOn() ? bountyState() : null, seated = seatingExists();
   if (phase === 'fini') {
     const pm = placesMap();
-    return `<header class="t-tete1"><div><h2>${esc(T(`${act[0].name} remporte le tournoi`, `${act[0].name} wins the tournament`, `${act[0].name} gana el torneo`))}</h2><p>${T('Tournoi terminé. Réintégrez un joueur si une élimination était une erreur.', 'Tournament over. Put a player back in if an elimination was a mistake.', 'Torneo terminado. Reincorpore a un jugador si una eliminación fue un error.')}</p></div>
+    return `<header class="t-tete1"><div><h2>${esc(T(`${act[0].name} remporte le tournoi`, `${act[0].name} wins the tournament`, `${act[0].name} gana el torneo`))}</h2><p>${T('Tournoi terminé. Une élimination par erreur ? Annulez-la.', 'Tournament over. Eliminated someone by mistake? Undo it.', 'Torneo terminado. ¿Una eliminación por error? Anúlela.')}</p></div>
       <div class="t-act"><button type="button" class="btn primary t-go" data-p="result">${T('Voir le résultat', 'See the result', 'Ver el resultado')}</button></div></header>
       <div class="t-ins">${S.entrants.slice().sort((a, b) => pm[a.id] - pm[b.id]).map(e => `<div class="t-l"><span class="t-n">${ordinal(pm[e.id])}</span><button type="button" class="t-q" data-p="menu" data-id="${e.id}"><b>${esc(e.name)}</b></button>${e.eliminated ? backBtns(e) : ''}</div>`).join('')}</div>`;
   }
@@ -1497,7 +1501,7 @@ function playerMenuHtml(e) {
   const where = e.eliminated || phase === 'fini' ? T(`${ordinal(pm[e.id])} place`, `${ordinal(pm[e.id])} place`, `${ordinal(pm[e.id])} puesto`) : e.table ? cap(seatTxt(e)) : phase === 'insc' ? `${T('Inscription n°', 'Entry no.', 'Inscripción n.º')} ${S.entrants.indexOf(e) + 1}` : T('Sans place', 'No seat', 'Sin asiento');
   const count = (on, act, txt, v) => (on && !e.eliminated ? `<div class="m-c"><span>${txt}</span>${stepper(act, v, e.id)}</div>` : '');
   return `<h3>${esc(e.name)}</h3><p>${where}</p>${count(S.settings.rebuysOn, 'rebuy', T('Recaves', 'Rebuys', 'Recompras'), e.rebuys)}${count(S.settings.addonsOn, 'addon', 'Addons', e.addons)}
-    ${e.eliminated ? (canReenter(e) ? btn('reentry', 'Re-entry', 'fort') : '') + btn('unelim', T('Réintégrer', 'Put back in', 'Reincorporar')) : phase === 'jeu' ? btn('elim', T('Éliminer', 'Eliminate', 'Eliminar'), 'fort') : ''}
+    ${e.eliminated ? (!reentryOpen(e) ? '' : reentryBlock(e) ? `<p>${T('Re-entry fermée', 'Re-entry closed', 'Re-entry cerrada')} : ${reentryBlock(e)}</p>` : btn('reentry', 'Re-entry', 'fort')) + btn('unelim', T('Annuler l’élimination', 'Undo elimination', 'Anular eliminación')) : phase === 'jeu' ? btn('elim', T('Éliminer', 'Eliminate', 'Eliminar'), 'fort') : ''}
     ${!e.eliminated && e.table && phase !== 'fini' ? btn('moveseat', T('Changer de place', 'Change seat', 'Cambiar de asiento')) : ''}
     ${btn('profile', T('Voir sa fiche', 'See profile', 'Ver su ficha'))}${btn('unreg', T('Désinscrire', 'Unregister', 'Dar de baja'))}`;
 }
@@ -1532,7 +1536,12 @@ async function playersClick(ev) {
     if (what === 'rebuy' && up) { if (bountyOn() || rebuyStatus() === 'closed') closePlayerMenu(); await requestRebuy(ent); }
     else {
       if (what === 'rebuy') { if (!ent.rebuys) return; checkpoint(`Retrait d'une recave (${ent.name})`); ent.rebuys--; removeLastKo(ent.id, 'rebuy'); }
-      else if (what === 'addon') { if (!up && !ent.addons) return; checkpoint(up ? `Addon de ${ent.name}` : `Retrait d'un addon (${ent.name})`); ent.addons += up ? 1 : -1; }
+      else if (what === 'addon') {
+        if (!up && !ent.addons) return;
+        const max = S.settings.addonMax == null ? 1 : S.settings.addonMax;   // 0 = sans limite
+        if (up && max && ent.addons >= max) return toast(T(`${ent.name} a déjà ses addons (maximum ${max}, réglable dans Structure)`, `${ent.name} already has the maximum add-ons (${max}, see Structure)`, `${ent.name} ya tiene el máximo de addons (${max}, ver Estructura)`));
+        checkpoint(up ? `Addon de ${ent.name}` : `Retrait d'un addon (${ent.name})`); ent.addons += up ? 1 : -1;
+      }
       else { const v = Math.max(2, Math.min(12, S.table[what] + (up ? 1 : -1))); if (v === S.table[what]) return; checkpoint(T('Places par table', 'Seats per table', 'Asientos por mesa')); S.table[what] = v; }
       save(); refreshData();
     }
@@ -1557,7 +1566,9 @@ async function playersClick(ev) {
     case 'reg': case 'new': {
       const name = PV.q, p = DB.find(x => x.id === id), typed = !!name && matchMedia('(pointer: fine)').matches;
       PV.q = '';
+      const before = S.entrants.length;
       if (act === 'new') await registerByName(name); else if (p) await register(p);
+      if (S.entrants.length > before) PV.late = false;   // inscriptions closes : un retardataire à la fois
       renderPlayers();   // même si la confirmation a été refusée, la recherche repart vide
       if (typed && $('#pSearch')) $('#pSearch').focus();
       return;
@@ -1566,11 +1577,11 @@ async function playersClick(ev) {
     case 'reentry': return ent && requestReentry(ent);
     case 'unelim':   // l'ordre des éliminations est conservé ; on retire juste ce joueur de la liste
       if (!ent) return;
-      checkpoint(`Réintégration de ${ent.name}`);
+      checkpoint(`Annulation de l’élimination de ${ent.name}`);
       ent.eliminated = false; ent.elimOrder = null;
       removeLastKo(ent.id, 'elim');
       if (seatingExists()) seatPlayer(ent);
-      toast(T(`${ent.name} réintégré${ent.table ? ` → Table ${ent.table}, siège ${ent.seat}` : ''}`, `${ent.name} back in${ent.table ? ` → Table ${ent.table}, seat ${ent.seat}` : ''}`, `${ent.name} reincorporado${ent.table ? ` → Mesa ${ent.table}, asiento ${ent.seat}` : ''}`));
+      toast(T(`${ent.name} de retour en jeu${ent.table ? ` → Table ${ent.table}, siège ${ent.seat}` : ''}`, `${ent.name} back in${ent.table ? ` → Table ${ent.table}, seat ${ent.seat}` : ''}`, `${ent.name} de vuelta${ent.table ? ` → Mesa ${ent.table}, asiento ${ent.seat}` : ''}`));
       break;
     case 'unreg':
       if (!ent || !await askConfirm(T(`Désinscrire ${ent.name} de ce tournoi ?`, `Unregister ${ent.name} from this tournament?`, `¿Dar de baja a ${ent.name} de este torneo?`))) return;
@@ -1706,10 +1717,11 @@ function balanceAdvice() {
   return { kind: 'move', from, to, seat, sig: `move:${from}:${to}:${act.length}` };
 }
 let balanceSnooze = '';   // « Plus tard » : masqué jusqu'au prochain changement (élimination, inscription…)
+let balanceShown = '';   // conseil déjà affiché : le bandeau ne pulse qu'à son apparition
 function renderBalanceBar() {
   const els = $$('#balanceBar, #boardAdvice, #playersAdvice');   // bandeau des autres onglets ; sur l'horloge, à la place du titre ; en haut de Joueurs et tables
   const a = balanceAdvice();
-  if (!a || a.sig === balanceSnooze) { els.forEach(el => { el.hidden = true; el.innerHTML = ''; }); return; }
+  if (!a || a.sig === balanceSnooze) { balanceShown = ''; els.forEach(el => { el.hidden = true; el.innerHTML = ''; el.classList.remove('bb-new'); }); return; }
   const txt = a.kind === 'break'
     ? (a.final ? T(`Table finale : réunissez tout le monde (la table ${a.table} est cassée)`, `Final table: bring everyone together (table ${a.table} breaks)`, `Mesa final: reúna a todos (se rompe la mesa ${a.table})`)
                : T(`Table ${a.table} à casser : ses joueurs vont sur les places libres`, `Break table ${a.table}: its players go to the empty seats`, `Romper la mesa ${a.table}: sus jugadores van a los asientos libres`))
@@ -1719,6 +1731,11 @@ function renderBalanceBar() {
     <button type="button" class="btn primary small-btn" data-bb="go">${go}</button>
     <button type="button" class="btn ghost small-btn" data-bb="later">${T('Plus tard', 'Later', 'Más tarde')}</button>`;
   els.forEach(el => { el.innerHTML = html; el.hidden = false; });
+  const what = a.sig.slice(0, a.sig.lastIndexOf(':'));   // sans le nombre de joueurs : une élimination ailleurs ne relance pas
+  if (what === balanceShown) return;
+  balanceShown = what;
+  els.forEach(el => el.classList.add('bb-new'));
+  setTimeout(() => els.forEach(el => el.classList.remove('bb-new')), 2500);   // retirée : changer d'onglet ne rejoue pas
 }
 function movePlayer(e, to, seat) {
   checkpoint(T('Déplacement de joueur', 'Player move', 'Cambio de jugador'));
@@ -1886,14 +1903,17 @@ async function requestRebuy(e) {
 }
 /* Re-entry : un joueur éliminé repaie une entrée et revient avec un tapis neuf, à une nouvelle place (table la moins remplie).
    Seulement tant que les inscriptions sont ouvertes, jamais à la bulle ni dans les places payées, ni en main par main. */
-function canReenter(e) {
-  const st = S.settings, max = st.reentryMax == null ? 1 : st.reentryMax;
-  if (!st.reentryOn || !e.eliminated || isFinished()) return false;
-  if (max && (e.reentries || 0) >= max) return false;
-  if (regStatus() === 'closed' || (S.h4h && S.h4h.on)) return false;
+const reentryOpen = e => !!(S.settings.reentryOn && e.eliminated && !isFinished());   // la question se pose
+/* Pourquoi elle est refusée ('' = permise) */
+function reentryBlock(e) {
+  const max = S.settings.reentryMax == null ? 1 : S.settings.reentryMax;
+  if (max && (e.reentries || 0) >= max) return T(`maximum atteint (${max} par joueur)`, `maximum reached (${max} per player)`, `máximo alcanzado (${max} por jugador)`);
+  if (regStatus() === 'closed') return T('inscriptions terminées (Structure → Fin des inscriptions)', 'registration closed (Structure → End of registration)', 'inscripciones cerradas (Estructura → Fin de inscripciones)');
   const n = prizePlaces();
-  return !(n > 0 && active().length <= n + 1);   // bulle atteinte : plus d'entrée
+  if ((S.h4h && S.h4h.on) || (n > 0 && active().length <= n + 1)) return T('la bulle est atteinte', 'the bubble is reached', 'se ha llegado a la burbuja');   // bulle atteinte : plus d'entrée
+  return '';
 }
+const canReenter = e => reentryOpen(e) && !reentryBlock(e);
 async function requestReentry(e) {
   if (!canReenter(e)) return;
   const price = isFreeroll() ? '' : T(` : encaisser ${fmtMoney(Math.round(S.payout.buyin * 100))}`, `: collect ${fmtMoney(Math.round(S.payout.buyin * 100))}`, `: cobrar ${fmtMoney(Math.round(S.payout.buyin * 100))}`);
@@ -2065,7 +2085,7 @@ function applySameHand(ranked) {
   ranked.forEach((x, i) => { x.elimOrder = orders[i]; });
   save(); refreshData();
   const pm = placesMap();
-  toast(`Même main : ${ranked.map(x => `${x.name} ${pm[x.id]}e`).join(' · ')}`);
+  toast(`Même main : ${ranked.map(x => `${x.name} ${ordinal(pm[x.id])}`).join(' · ')}`);
 }
 
 /* =========================================================
@@ -2141,7 +2161,7 @@ function endResult() {
   let rank = null;
   if (season) {
     const upTo = m => m.seasonId === season.id && (m.id === S.id || playedBefore(m, S));   // classement arrêté à cette manche, même rouverte plus tard
-    const list = seasonStandings({ ...season, match: upTo }).list;
+    const { list, done } = seasonStandings({ ...season, match: upTo }), pz = seasonPrizes(season);
     const before = seasonStandings({ ...season, match: m => m.id !== S.id && upTo(m) }).list;   // classement d'avant ce tournoi, pour les flèches
     const prev = {}; before.forEach(p => { prev[p.key] = p.rank; });
     const here = new Set(S.entrants.map(e => e.pid || e.name.toLowerCase()));
@@ -2153,7 +2173,10 @@ function endResult() {
     const w = S.entrants.find(e => pm[e.id] === 1), wk = w && (w.pid || w.name.toLowerCase());
     const climb = before.length ? all.filter(x => x.here && x.move !== 'new' && x.move >= 2).sort((a, b) => b.move - a.move)[0] : null;
     const fall = before.length ? all.filter(x => x.here && x.move !== 'new' && x.move <= -2).sort((a, b) => a.move - b.move)[0] : null;
-    rank = { name: season.name, first: !before.length, more: list.length - max, rows: all.slice(0, max), winner: all.find(x => x.key === wk) || null, climb, fall };
+    // Dernière manche prévue : le podium de la saison et ses lots (ex aequo : même rang)
+    const champ = pz.planned && done.length >= pz.planned && list.length ? { leaders: seasonLeaders(list), tied: list.filter(p => p.rank === 1).length > 1,
+      rows: list.filter(p => p.rank <= Math.max(3, pz.places)).map(p => ({ name: p.name, place: p.rank, points: p.points, lot: seasonLot(p, pz) })) } : null;
+    rank = { champ, name: season.name, first: !before.length, more: list.length - max, rows: all.slice(0, max), winner: all.find(x => x.key === wk) || null, climb, fall };
   }
   // Statistiques de la soirée : le plus de KO (éliminations seulement), la plus belle remontée au classement de saison
   const stats = [], kos = {};
@@ -2179,7 +2202,7 @@ function winnerLine(k) {
 let endHtml = '';
 function renderEndScreen() {
   const el = $('#endScreen'); if (!el) return;
-  if (!isFinished() && S.endHidden) { S.endHidden = false; save(); }   // joueur réintégré : l'écran de fin se rouvrira à la prochaine fin
+  if (!isFinished() && (S.endHidden || S.endChamp)) { S.endHidden = S.endChamp = false; save(); }   // joueur réintégré : l'écran de fin se rouvrira à la prochaine fin
   const show = isFinished() && (DISPLAY || !S.endHidden);   // « Fermer » ne concerne que l'organisateur, la TV garde le résultat
   el.hidden = !show;
   if (!show) { el.innerHTML = endHtml = ''; return; }
@@ -2189,7 +2212,13 @@ function renderEndScreen() {
   const step = (x, cls) => x ? `<div class="es-step ${cls}"><div class="es-pname">${nm(x.name)}</div><div class="es-gain">${esc(x.gain)}</div><div class="es-block">${x.place}</div></div>` : '';
   const arrow = m => m === 'new' ? `<span class="es-mv new">${T('nouveau', 'new', 'nuevo')}</span>` : m > 0 ? `<span class="es-mv up">▲${m}</span>` : m < 0 ? `<span class="es-mv down">▼${-m}</span>` : '<span class="es-mv">=</span>';
   const k = r.rank, wLine = k && k.winner ? winnerLine(k) : '';
-  const html = `<div class="es-box">
+  const champ = k && k.champ, champOn = champ && S.endChamp;   // l'organisateur passe de la soirée à la saison, la TV suit
+  const actions = DISPLAY ? '' : `<div class="es-actions">
+      ${champ ? `<button type="button" class="btn primary" data-es="${champOn ? 'night' : 'champ'}">${champOn ? T('Résultat de la soirée', 'Tonight’s result', 'Resultado de la noche') : T('Champion de la saison', 'Season champion', 'Campeón de la temporada')}</button>` : ''}
+      ${champOn ? '' : `<button type="button" class="btn ${champ ? '' : 'primary'}" data-es="share">${T('Partager', 'Share', 'Compartir')}</button>`}
+      <button type="button" class="btn" data-es="rank">${T('Classement complet', 'Full standings', 'Clasificación completa')}</button>
+      <button type="button" class="btn ghost" data-es="close">${T('Fermer', 'Close', 'Cerrar')}</button></div>`;
+  const html = champOn ? seasonChampHtml(k, actions) : `<div class="es-box">
     <img src="itm.svg?v=2" alt="ITM" class="es-logo">
     <div class="es-kicker">${T('Tournoi terminé', 'Tournament over', 'Torneo terminado')} · ${esc(S.name)}</div>
     <div class="es-main${k ? ' with-rank' : ''}">
@@ -2210,13 +2239,25 @@ function renderEndScreen() {
         ${k.more > 0 ? `<div class="es-more">${T(`… et ${k.more} autres joueurs`, `… and ${k.more} more players`, `… y ${k.more} jugadores más`)}</div>` : ''}
       </div>` : ''}
     </div>
-    ${DISPLAY ? '' : `<div class="es-actions">
-      <button type="button" class="btn primary" data-es="share">${T('Partager', 'Share', 'Compartir')}</button>
-      <button type="button" class="btn" data-es="rank">${T('Classement complet', 'Full standings', 'Clasificación completa')}</button>
-      <button type="button" class="btn ghost" data-es="close">${T('Fermer', 'Close', 'Cerrar')}</button></div>`}
+    ${actions}
   </div>`;
   if (endHtml !== html) el.innerHTML = endHtml = html;   // même contenu : on ne touche à rien, sinon l'animation d'entrée se rejouerait
   fitEndScreen();
+}
+function seasonChampHtml(k, actions) {
+  const c = k.champ, nm = n => esc(shortName(n)), pod = c.rows.slice(0, 3), rest = c.rows.slice(3);
+  const step = x => x ? `<div class="es-step p${Math.min(3, x.place)}"><div class="es-pname">${nm(x.name)}</div><div class="es-pts">${ptsTxt(x.points)}</div><div class="es-gain">${esc(x.lot)}</div><div class="es-block">${x.place}</div></div>` : '';
+  return `<div class="es-box es-champ">
+    <img src="itm.svg?v=2" alt="ITM" class="es-logo">
+    <div class="es-kicker">${T('Saison terminée', 'Season over', 'Temporada terminada')} · ${esc(k.name)}</div>
+    <div class="es-head">
+      <div class="es-winner">${esc(c.leaders)}</div>
+      <div class="es-sub">${c.tied ? T('champions de la saison, ex aequo', 'season champions (tied)', 'campeones de la temporada (empate)') : T('champion de la saison', 'season champion', 'campeón de la temporada')}</div>
+    </div>
+    <div class="es-podium">${step(pod[1])}${step(pod[0])}${step(pod[2])}</div>
+    ${rest.length ? `<ul class="es-rest">${rest.map(x => `<li><span>${ordinal(x.place)}</span><b>${nm(x.name)}</b><em>${esc(x.lot || ptsTxt(x.points))}</em></li>`).join('')}</ul>` : ''}
+    ${actions}
+  </div>`;
 }
 /* Sur la TV personne ne fait défiler : on réduit l'écran de fin jusqu'à ce qu'il tienne en entier */
 function fitEndScreen() {
@@ -4392,6 +4433,13 @@ function calInfo(mine, others) {
   return `<div class="mcal-info">${others.ends.map(e => `<span>« ${esc(e.name)} »${e.upcoming ? ' (' + T('à venir', 'upcoming', 'próxima') + ')' : ''} : ${T('dernière manche le', 'last round on', 'última jornada el')} <b>${esc(fmtDay(e.last))}</b></span>`).join('')}
     ${clash.length ? `<span class="warn">⚠ ${T(`${clash.length} manche${clash.length > 1 ? 's' : ''} en même temps que « ${names.join(' », « ')} »`, `${clash.length} round${clash.length > 1 ? 's' : ''} at the same time as “${names.join('”, “')}”`, `${clash.length} jornada${clash.length > 1 ? 's' : ''} a la vez que «${names.join('», «')}»`)}</span>` : ''}</div>`;
 }
+// Chaque saisie redessine la page : si seules les valeurs changent, on garde les champs, sinon le curseur se perd
+function fillFields(el, html) {
+  const t = document.createElement('template'); t.innerHTML = html;
+  const old = $$('input', el), neu = $$('input', t.content);
+  if (old.length && old.length === neu.length && el.textContent === t.content.textContent) old.forEach((x, i) => { x.value = neu[i].getAttribute('value') || ''; });
+  else el.innerHTML = html;
+}
 function renderSeason() {
   seasonTick();
   $('#seasonList').hidden = seasonOpen;
@@ -4458,12 +4506,12 @@ function renderSeason() {
   // 4. Lots de chaque manche : saisis ici, seulement pour les manches avec lots (club à lots ou format freeroll)
   const nl = season.nightLots || { places: 0, lots: [] };
   const lotNights = freeClub() || !!(season.template && season.template.payout && season.template.payout.freeroll) || nl.places > 0;
-  $('#spNight').innerHTML = lotNights ? `<p class="help sv-sub">${T('Le bar donne les mêmes lots à chaque manche ? Écrivez-les ici : chaque nouvelle manche de la saison les reprend (on peut toujours les changer dans l’onglet Lots du tournoi).', 'Same prizes every round? Write them here: each new round of the season reuses them (you can still change them in the tournament’s Prizes tab).', '¿Los mismos premios cada jornada? Escríbelos aquí: cada nueva jornada de la temporada los reutiliza.')}</p>
+  fillFields($('#spNight'), lotNights ? `<p class="help sv-sub">${T('Le bar donne les mêmes lots à chaque manche ? Écrivez-les ici : chaque nouvelle manche de la saison les reprend (on peut toujours les changer dans l’onglet Lots du tournoi).', 'Same prizes every round? Write them here: each new round of the season reuses them (you can still change them in the tournament’s Prizes tab).', '¿Los mismos premios cada jornada? Escríbelos aquí: cada nueva jornada de la temporada los reutiliza.')}</p>
       <div class="form"><label>${T('Places récompensées', 'Prize places', 'Puestos premiados')}<input type="number" id="spNightPlaces" min="0" max="20" value="${nl.places || ''}" placeholder="${esc(T('aucune', 'none', 'ninguno'))}"></label></div>
       <div class="sp-lots">${Array.from({ length: Math.min(20, nl.places || 0) }, (_, i) => `<label class="sp-lot"><span>${i + 1}${i ? 'e' : 'er'}</span><input type="text" maxlength="80" data-nlot="${i}" value="${esc(nl.lots[i] || '')}" placeholder="${esc(T('ex. une tournée offerte', 'e.g. a free round', 'p. ej. una ronda gratis'))}"></label>`).join('')}</div>`
-    : `<p class="help">${T('Vos manches se jouent avec de l’argent : chaque manche paie ses gagnants selon le Payout du tournoi. Les lots de chaque manche servent aux manches gratuites (freeroll) ou au mode « club à lots ».', 'Your rounds are played for money: each round pays its winners according to the tournament’s Payout. Prizes for each round are for free rounds (freeroll) or the “prize club” mode.', 'Tus jornadas se juegan con dinero: cada jornada paga según el Payout del torneo. Los premios de cada jornada sirven para jornadas gratuitas (freeroll) o el modo «club con premios».')}</p>`;
-  $('#spLots').innerHTML = Array.from({ length: Math.min(50, pz.places || 0) }, (_, i) => `<label class="sp-lot"><span>${i + 1}${i ? 'e' : 'er'}</span>
-    <input type="text" maxlength="80" data-splot="${i}" value="${esc(pz.lots[i] || '')}" placeholder="${esc(T('Lot de fin de saison', 'End-of-season prize', 'Premio de fin de temporada'))}"></label>`).join('');
+    : `<p class="help">${T('Vos manches se jouent avec de l’argent : chaque manche paie ses gagnants selon le Payout du tournoi. Les lots de chaque manche servent aux manches gratuites (freeroll) ou au mode « club à lots ».', 'Your rounds are played for money: each round pays its winners according to the tournament’s Payout. Prizes for each round are for free rounds (freeroll) or the “prize club” mode.', 'Tus jornadas se juegan con dinero: cada jornada paga según el Payout del torneo. Los premios de cada jornada sirven para jornadas gratuitas (freeroll) o el modo «club con premios».')}</p>`);
+  fillFields($('#spLots'), Array.from({ length: Math.min(50, pz.places || 0) }, (_, i) => `<label class="sp-lot"><span>${i + 1}${i ? 'e' : 'er'}</span>
+    <input type="text" maxlength="80" data-splot="${i}" value="${esc(pz.lots[i] || '')}" placeholder="${esc(T('Lot de fin de saison', 'End-of-season prize', 'Premio de fin de temporada'))}"></label>`).join(''));
 
   const { list, tournaments, done } = seasonStandings(season);
   $('#seasonTitle').textContent = season.name;
@@ -4731,6 +4779,26 @@ async function groupAction(act) {
   }
   renderSeason(); renderTournamentSeason();
 }
+/* Lots habituels écrits ou changés après coup : les manches pas terminées sans lots à elles (ou avec les anciens lots habituels) les prennent */
+const lotKey = (places, lots) => Array.from({ length: places }, (_, i) => String((lots || [])[i] || '').trim()).join('|');
+function takeNightLots(t, nl, old) {
+  if (!nl || !isFreeroll(t) || isFinished(t)) return false;
+  if (lastLot(t) && !(old && lotKey(t.payout.places, t.payout.lots) === lotKey(old.places, old.lots))) return false;
+  t.payout.places = nl.places; t.payout.lots = [...nl.lots]; t.payout.percents = presetPercents(nl.places);
+  return true;
+}
+function spreadNightLots(season, old) {
+  readIndex().filter(m => m.seasonId === season.id).forEach(m => {
+    const t = m.id === S.id ? S : readTournament(m.id);
+    if (!t || !takeNightLots(t, season.nightLots, old)) return;
+    if (t === S) { save(); populateBinds(); renderPayoutTable(); renderBoard(); } else writeTournament(t);
+  });
+}
+function updateNightLots(fn) {
+  let season, old;
+  updateSeason(x => { old = x.nightLots && clone(x.nightLots); fn(x); season = x; });
+  if (season) spreadNightLots(season, old);
+}
 function setTournamentSeason(id, seasonId) {
   const se = seasonId && readSeasons().find(x => x.id === seasonId);
   const t = id === S.id ? S : readTournament(id); if (!t) return;
@@ -4797,9 +4865,10 @@ function bindSeasonEvents() {
     if (b.dataset.ls === 'struct') return showTab('structure');
     if (b.dataset.ls === 'season') return openSeasonPage(S.seasonId);
     const list = readSeasons(), x = list.find(y => y.id === S.seasonId); if (!x) return;
+    const old = x.nightLots;
     x.nightLots = { places: S.payout.places, lots: (S.payout.lots || []).slice(0, S.payout.places).map(v => String(v || '').trim()) };
     while (x.nightLots.lots.length < x.nightLots.places) x.nightLots.lots.push('');
-    writeSeasons(list); renderLotSeason();
+    writeSeasons(list); spreadNightLots(x, old); renderLotSeason();
     toast(T(`Lots enregistrés pour chaque manche de « ${x.name} »`, `Prizes saved for each round of “${x.name}”`, `Premios guardados para cada jornada de «${x.name}»`));
   });
   // Lots de chaque manche, saisis directement dans la configuration
@@ -4807,14 +4876,14 @@ function bindSeasonEvents() {
     const t = e.target;
     if (t.id === 'spNightPlaces') {
       const n = Math.max(0, Math.min(20, Math.round(num(t.value))));
-      return updateSeason(x => {
+      return updateNightLots(x => {
         if (!n) { delete x.nightLots; return; }
         const lots = ((x.nightLots || {}).lots || []).slice(0, n); while (lots.length < n) lots.push('');
         x.nightLots = { places: n, lots };
       });
     }
     if (t.dataset.nlot === undefined) return;
-    updateSeason(x => { const nl = x.nightLots || { places: 0, lots: [] }; nl.lots[+t.dataset.nlot] = t.value.trim().slice(0, 80); x.nightLots = nl; });
+    updateNightLots(x => { const nl = x.nightLots || { places: 0, lots: [] }; nl.lots[+t.dataset.nlot] = t.value.trim().slice(0, 80); x.nightLots = nl; });
   });
   $('#tGroupSel').addEventListener('change', async e => {
     const g = e.target.value;
@@ -4829,8 +4898,10 @@ function bindSeasonEvents() {
   $('#tSeasonSel').addEventListener('change', e => {
     setTimeout(renderFormatSummary, 0);
     checkpoint(T('Saison du tournoi', 'Tournament season', 'Temporada del torneo'));
-    S.seasonId = e.target.value; save(); renderTournamentSeason();
+    S.seasonId = e.target.value;
     const x = readSeasons().find(y => y.id === S.seasonId);
+    if (x && takeNightLots(S, x.nightLots)) { populateBinds(); renderPayoutTable(); renderBoard(); }
+    save(); renderTournamentSeason();
     toast(x ? T(`Ce tournoi compte pour « ${x.name} »`, `This tournament counts for “${x.name}”`, `Este torneo cuenta para «${x.name}»`) : T('Ce tournoi ne compte pour aucune saison', 'This tournament counts for no season', 'Este torneo no cuenta para ninguna temporada'));
   });
   $('#scChoices').addEventListener('click', e => { const b = e.target.closest('[data-scmode]'); if (b) updateSeason(s => { s.scoring.mode = b.dataset.scmode; }); });
@@ -5139,7 +5210,7 @@ function bindEvents() {
     let v = el.type === 'checkbox' ? el.checked : el.dataset.type === 'text' ? el.value : Math.max(0, num(el.value));
     if (path === 'table.maxPlayers') v = Math.round(v) >= 2 ? Math.round(v) : 0;   // 0 ou vide = sans limite
     else if (path.startsWith('table.')) v = Math.max(2, Math.round(v));
-    if (path === 'settings.rebuyUntil' || path === 'settings.regUntil' || path === 'settings.reentryMax') v = Math.round(v);
+    if (path === 'settings.rebuyUntil' || path === 'settings.regUntil' || path === 'settings.reentryMax' || path === 'settings.addonMax') v = Math.round(v);
     if (path === 'payout.buyin') {   // recave et addon au même prix que le buy-in : ils suivent
       const old = S.payout.buyin;
       if (S.payout.rebuyCost === old) S.payout.rebuyCost = v;
@@ -5204,6 +5275,7 @@ function bindEvents() {
   $('#endScreen').addEventListener('click', e => {
     const b = e.target.closest('[data-es]'); if (!b) return;
     if (b.dataset.es === 'share') return shareResult();
+    if (b.dataset.es === 'champ' || b.dataset.es === 'night') { S.endChamp = b.dataset.es === 'champ'; save(); return renderEndScreen(); }
     setEndHidden(true);
     // Sans saison, le bloc Classement de l'horloge montre déjà toutes les places une fois le tournoi fini
     if (b.dataset.es === 'rank' && S.seasonId && readSeasons().some(x => x.id === S.seasonId)) openSeasonPage(S.seasonId);

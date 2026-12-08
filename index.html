@@ -27,7 +27,7 @@ try {
 try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.documentElement.dataset.theme = 'emerald'; } catch (e) {}</script>
 <link rel="stylesheet" href="fonts/fonts.css">
 <!-- ?v= : numéro de version, à augmenter à chaque modification pour que les navigateurs rechargent les fichiers -->
-<link rel="stylesheet" href="styles.css?v=186">
+<link rel="stylesheet" href="styles.css?v=189">
 <meta http-equiv="Cache-Control" content="no-cache">
 </head>
 <body>
@@ -303,7 +303,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
             <div class="fmt-row addon-row">
               <label class="fmt-switch"><input type="checkbox" data-bind="settings.addonsOn"><span></span></label>
               <div class="fmt-name"><b>Addon</b></div>
-              <div class="fmt-fields addon-only"><span class="unit-in money-f"><input type="number" min="0" step="any" data-bind="payout.addonCost" aria-label="Prix de l'addon"><i>€</i></span><span class="unit-in"><input type="number" min="0" step="500" data-bind="settings.addonChips" aria-label="Jetons de l'addon"><i data-en="chips" data-es="fichas">jetons</i></span></div>
+              <div class="fmt-fields addon-only"><span class="unit-in money-f"><input type="number" min="0" step="any" data-bind="payout.addonCost" aria-label="Prix de l'addon"><i>€</i></span><span class="unit-in"><input type="number" min="0" step="500" data-bind="settings.addonChips" aria-label="Jetons de l'addon"><i data-en="chips" data-es="fichas">jetons</i></span><span class="unit-in"><input type="number" min="0" step="1" placeholder="∞" data-bind="settings.addonMax" aria-label="Addon : maximum par joueur"><i>max</i></span></div>
             </div>
           </div>
 
@@ -720,7 +720,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
 <div id="playerVeil" hidden></div>
 <div id="playerMenu" class="m-menu" role="dialog" aria-label="Actions" hidden></div>
 <div id="toast" class="toast"></div>
-<script src="app.js?v=168"></script>
+<script src="app.js?v=173"></script>
 <script src="sync.js?v=16"></script>
 </body>
 </html>
