@@ -1,0 +1,64 @@
+/* Page Saisons : la saison la plus proche en grand avec son tableau, puis les autres en cours, à venir et terminées.
+   Lancer :  node test/seasons.test.js   (rien à installer) */
+const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert');
+
+let src = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+src = src.slice(0, src.lastIndexOf('(function init() {'));
+const stub = () => new Proxy(function () { }, { get: (t, k) => k === Symbol.toPrimitive ? () => '' : stub(), apply: () => stub() });
+const mem = {}, els = { '#groupChips': {}, '#seasonSections': {}, '#btnSeasonNew': {}, '#seasonOther': {} };
+const ctx = {
+  localStorage: { getItem: k => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: k => { delete mem[k]; } },
+  document: { querySelector: q => els[q] || null, querySelectorAll: () => [], getElementById: () => null, addEventListener() { }, createElement: stub, body: stub(), documentElement: stub() },
+  location: { search: '', href: 'http://localhost/' }, navigator: { language: 'fr-FR' }, speechSynthesis: undefined,
+  setTimeout, clearTimeout, setInterval: () => 0, console, Intl, Date, Math, JSON, URLSearchParams, URL, Blob,
+};
+ctx.window = ctx; ctx.self = ctx;
+vm.createContext(ctx);
+vm.runInContext(src + '\n;globalThis.__t = { defaultState, renderSeasonList, writeSeasons, writeIndex, tKey, metaOf };', ctx);
+const { defaultState, renderSeasonList, writeSeasons, writeIndex, tKey, metaOf } = ctx.__t;
+
+const list = [];
+// Manche terminée : names dans l'ordre d'arrivée
+const round = (seasonId, day, names) => {
+  const t = defaultState(); t.id = t.name = seasonId + day; t.seasonId = seasonId; t.seasonDate = day;
+  t.entrants = names.map((name, i) => ({ id: name, name, rebuys: 0, addons: 0, reentries: 0, eliminated: i > 0, out: i ? names.length - i : 0 }));
+  mem[tKey(t.id)] = JSON.stringify(t); list.push(metaOf(t));
+};
+const season = (id, over) => ({ id, name: id, createdAt: 1, ...over });
+const show = seasons => { writeSeasons(seasons); writeIndex(list); renderSeasonList(); return els['#seasonSections'].innerHTML; };
+const count = (h, w) => h.split(w).length - 1;
+
+assert.ok(show([]).includes('Aucune saison') && els['#btnSeasonNew'].hidden, 'club vide');
+
+for (let i = 1; i <= 8; i++) round('longue', `2026-0${i}-10`, ['Ana', 'Bob', 'Cat', 'Dan']);
+round('finie', '2025-03-01', ['Eve', 'Fay']);
+const h = show([
+  season('longue', { prizes: { planned: 10, places: 2, lots: ['Mallette', 'Cartes'] }, scoring: { bestN: 3 } }),
+  season('plus-tard', { upcoming: true, schedule: { weekday: 2, start: '2099-01-06' } }),
+  season('finie', { closed: true }),
+]);
+assert.ok(h.includes('8 manches jouées sur 10') && h.includes('Lancer la manche 9'));
+assert.strictEqual(count(h, '<th class="rd'), 6, 'six manches au plus');
+assert.ok(h.includes('Manches 5 à 10 affichées, sur 10') && h.includes('Seuls les 3 meilleurs') && h.includes('class="rd hors"'));
+assert.ok(h.includes('<small>Mallette</small>') && h.includes('class="coupe"') && h.includes('d’un lot'), 'lots et filet');
+assert.ok(h.indexOf('À venir') < h.indexOf('Terminées') && h.includes('<b>Eve</b>'));
+assert.strictEqual(count(h, 'btn primary'), 1, 'un seul bouton doré');
+assert.strictEqual(els['#btnSeasonNew'].className, 'btn ghost');
+assert.ok(els['#seasonOther'].innerHTML.includes('année 2025'), 'année jouée, pas année de création');
+
+// Manche en trop, et ex aequo parfaits sur une place à lot
+round('trop', '2026-01-01', ['Ana', 'Bob']); round('trop', '2026-01-08', ['Bob', 'Ana']); round('trop', '2026-01-15', ['Cat', 'Dan']);
+const t = show([season('trop', { keepOpen: true, prizes: { planned: 2, places: 2, lots: ['A', 'B'] } })]);
+assert.ok(t.includes('3 manches jouées, 2 prévues') && t.includes('Lancer la manche 4') && t.includes('à départager'));
+
+// Sans nombre de manches ni manche jouée
+const v = show([season('neuve', {})]);
+assert.ok(v.includes('0 manche jouée.') && v.includes('après la première manche') && !v.includes('class="s-rail'));
+// Manche en cours, commencée à une date déjà passée : on la reprend, sa colonne garde sa date
+round('direct', '2026-01-01', ['Ana', 'Bob']);
+const d = defaultState(); d.id = d.name = 'live'; d.seasonId = 'direct'; d.seasonDate = '2026-01-08'; d.clock.elapsed = 1000;
+d.entrants = ['Ana', 'Bob'].map(name => ({ id: name, name, rebuys: 0, addons: 0, reentries: 0 }));
+mem[tKey(d.id)] = JSON.stringify(d); list.push(metaOf(d));
+const l = show([season('direct', { prizes: { planned: 3 } })]);
+assert.ok(l.includes('Manche en cours') && l.includes('Reprendre la manche 2') && l.includes('8 janv.<small>en cours'));
+console.log('seasons : OK');

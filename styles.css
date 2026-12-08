@@ -211,15 +211,6 @@ table.grid { width: 100%; border-collapse: collapse; }
 .lobby-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .lobby-actions .search { width: 220px; margin: 0; }
 .lobby-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
-.t-card { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px 18px 14px; display: flex; flex-direction: column; gap: 10px; transition: border-color .15s, transform .15s; }
-.t-card:hover { border-color: var(--line-2); transform: translateY(-1px); }
-.t-card.current { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-soft); }
-.t-card .t-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
-.t-card h4 { margin: 0; font-size: 19px; font-weight: 700; cursor: pointer; overflow-wrap: anywhere; }
-.t-card h4:hover { color: var(--accent-2); }
-.t-dates { color: var(--muted); font-size: 12px; }
-.t-actions { display: flex; gap: 6px; align-items: center; border-top: 1px solid var(--line); padding-top: 10px; }
-.t-actions .spacer { flex: 1; }
 .status { font-size: 12px; font-weight: 800; padding: 3px 9px; border-radius: 99px; white-space: nowrap; }
 .status.new { background: var(--panel-2); color: var(--muted); }
 .status.live { background: var(--accent-soft); color: var(--accent-2); }
@@ -247,7 +238,6 @@ table.grid { width: 100%; border-collapse: collapse; }
 .subbar { display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(200px, 520px) minmax(max-content, 1fr); align-items: center; gap: 10px; }
 .subbar-side.right { justify-self: end; }
 .tpl-save { border-color: var(--accent); color: var(--accent-2); }
-.lobby-sub { font-size: 17px; color: var(--accent-2); margin: 8px 0 12px; }
 .tpl-empty { margin-top: 12px; border: 1px dashed var(--line-2); border-radius: 8px; }
 .fmt-row { display: grid; grid-template-columns: 44px minmax(150px, 1fr) auto; align-items: center; gap: 14px; padding: 14px 0; border-top: 1px solid var(--line); transition: opacity .2s; }
 .fmt-ico { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-2); font-size: 16px; font-weight: 800; }
@@ -430,7 +420,10 @@ body.no-reentry .reentry-only, body:not(.rebuy-reentry) .rebuy-reentry-only { di
 .standings .st-row { cursor: pointer; }
 .standings .st-row.open td { background: var(--sel); }
 .standings .num { font-size: 18px; }
-.standings .pts { white-space: nowrap; }   /* le ⓘ reste à côté des points sur téléphone */
+.standings .pts { white-space: nowrap; }
+/* Place réservée au ⓘ sur toutes les lignes : les points restent alignés, avec ou sans */
+.standings td.pts, .standings th[data-sort="points"] { padding-right: 30px; position: relative; }
+.standings .pts .info-i { position: absolute; right: 4px; top: 50%; translate: 0 -50%; margin: 0; }
 .standings .tip { text-align: left; font: 400 12.5px/1.45 var(--ui); color: var(--text); white-space: normal; }
 .st-list { display: grid; gap: 4px; }
 .st-t { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; font-size: 13px; }
@@ -522,7 +515,7 @@ body.no-reentry .reentry-only, body:not(.rebuy-reentry) .rebuy-reentry-only { di
 .club-list td > small { display: block; color: var(--muted); font-size: 12px; }
 .club-list .go-cell { width: 1%; }
 .club-sub { margin: 56px 0 8px; font-size: 17px; font-weight: 700; }
-#lobbyList > .club-sub:first-child { margin-top: 0; }
+#lobbyList > .club-sub:first-child, #seasonSections > .club-sub:first-child { margin-top: 0; }
 /* Tournois : le tournoi en cours, posé sur le noir sans cadre */
 .une { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 20px 40px; }
 .une h3 { margin: 0; font-size: 44px; line-height: 1.1; font-weight: 700; letter-spacing: -.025em; overflow-wrap: anywhere; }
@@ -536,6 +529,51 @@ body.no-reentry .reentry-only, body:not(.rebuy-reentry) .rebuy-reentry-only { di
 .une-chif dt { color: var(--muted); font-size: 13px; }
 .une-chif dd { margin: 0; font: 600 26px/1.3 var(--num); letter-spacing: -.02em; }
 .une-chif dd small { font-size: 16px; font-weight: 400; color: var(--muted); }
+/* Saisons : l'échéance à côté du bouton, le tableau de la saison, l'avancement en traits */
+.une .go > span { text-align: right; color: var(--muted); }
+.une .go > span b { display: block; color: var(--text); font-size: 16px; }
+.club-list.s-board { table-layout: fixed; margin-top: 30px; }
+.s-board thead th { padding: 12px 0 10px; vertical-align: top; position: relative; font-size: 13px; line-height: 1.35; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; }
+.s-board .rd { text-align: center; padding-inline: 0; }
+.s-board th.rd::before { content: ""; position: absolute; top: 0; left: 2px; right: 2px; height: 2px; background: var(--line-2); }
+.s-board th.rd.fait::before { background: var(--accent); }
+.s-board th.rd.proch::before { background: var(--text); }
+.s-board th.rd.proch { color: var(--text); font-weight: 700; }
+.s-board th small { display: block; font-size: 12px; font-weight: 500; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.club-list.s-board th button { display: block; width: 100%; padding: 0; overflow: hidden; text-align: center; }
+.s-board td.rd { font-family: var(--num); color: var(--muted); }
+.s-board td.rd.gagne { color: var(--accent-2); font-weight: 600; }
+.s-board td.rd.hors { text-decoration: line-through; opacity: .55; }
+.s-board .rg { width: 44px; font-family: var(--num); color: var(--muted); }
+.s-board .pl { width: 300px; }
+.club-list.s-board tr > .tot { width: 90px; text-align: right; font-family: var(--num); }
+.s-board td.tot { font-weight: 600; font-size: 16px; }
+.s-board tr.lot td { height: 60px; }
+.s-board tr.lot .nm { font-size: 16px; }
+.s-board tr.lot td.rg { color: var(--accent-2); font-weight: 600; }
+.s-board tr.lot td > small { color: var(--accent-2); font-size: 13px; }
+.s-board tr.un td { height: 78px; }
+.s-board tr.un .nm { font-size: 24px; letter-spacing: -.015em; }
+.s-board tr.un td.tot { font-size: 26px; }
+.s-board tr.coupe td { border-top-color: var(--accent); }
+.s-rail { display: flex; gap: 4px; }
+.s-rail i { flex: 1; min-width: 4px; height: 2px; background: var(--line-2); }
+.s-rail i.fait { background: var(--accent); }
+.s-rail i.proch { background: var(--text); }
+.s-rail.tel { display: none; flex-basis: 100%; }
+td .s-rail { width: 150px; margin-bottom: 6px; }
+.club-list td.when { white-space: nowrap; }
+@media (max-width: 900px) { .s-board .pl { width: 210px; } }
+@media (max-width: 760px) {
+  .s-rail.tel { display: flex; }
+  .une .go:has(> span) { flex-direction: column; align-items: stretch; }
+  .une .go > span { text-align: left; }
+  .club-list.s-board { margin-top: 10px; }
+  .s-board .rd { display: none; }
+  .s-board .pl { width: auto; }
+  .s-board .rg { width: 34px; }
+  .club-list.s-board tr > .tot { width: 70px; }
+}
 /* Journal des tournois terminés, par mois */
 * + .journal { margin-top: 48px; }
 .club-list.journal .mois { cursor: default; }
@@ -602,16 +640,7 @@ body.no-reentry .reentry-only, body:not(.rebuy-reentry) .rebuy-reentry-only { di
 
 /* ---------- Tournois : en cours (blocs) / terminés (tableau) ---------- */
 #lobbyList { display: block; }
-.lobby-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
 .lobby-empty.small { padding: 22px 16px; }
-.done-table tbody tr { cursor: pointer; }
-.done-table tbody tr:hover td { background: var(--accent-soft); }
-.done-table tbody tr.current td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
-.done-table .dt { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--muted); }
-.done-table .c-win { white-space: nowrap; }
-.done-table .acts { white-space: nowrap; text-align: right; width: 1%; }
-@media (max-width: 760px) { .done-table .c-season, .done-table .c-pool { display: none; } }
-@media (max-width: 480px) { .done-table .c-players { display: none; } .lobby-grid { grid-template-columns: minmax(0, 1fr); } }
 
 /* Écrans tactiles : cibles assez grandes pour le doigt */
 @media (pointer: coarse) {
@@ -652,7 +681,7 @@ body.freeroll .money-f { display: none !important; }
 body.free-club .freeroll-row { display: none !important; }
 
 /* Saisons : total sans la règle des meilleurs résultats */
-.standings .pts-all{margin-left:4px;font-size:.75em;font-weight:400;color:var(--muted,#999)}
+.standings .pts-all{display:block;font-size:.75em;font-weight:400;color:var(--muted,#999)}
 
 /* Saison en cours / terminée */
 .season-state{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:8px 0;font-size:.9em}
@@ -771,13 +800,6 @@ body.free-club .freeroll-row { display: none !important; }
 .gchip { border: 1px solid var(--line-2); background: var(--panel); color: var(--text-2); border-radius: 999px; padding: 5px 14px; font: inherit; font-weight: 600; cursor: pointer; }
 .gchip:hover { color: var(--text); border-color: var(--accent); }
 .gchip.on { background: var(--accent-soft); color: var(--accent-2); border-color: var(--accent); }
-.season-card { cursor: pointer; }
-.season-card .t-top .ss-badge { font-size: 12px; white-space: nowrap; }
-.sc-lead { font-size: 14px; }
-.sc-next { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 8px; background: var(--accent-soft); font-size: 13.5px; font-weight: 600; }
-.season-add { border: 1px dashed var(--line-2); background: none; color: var(--accent-2); border-radius: 8px; padding: 22px 18px; font: inherit; font-weight: 700; font-size: 16px; cursor: pointer; display: grid; place-content: center; gap: 6px; text-align: center; min-height: 140px; }
-.season-add small { color: var(--muted); font-weight: 500; font-size: 13px; }
-.season-add:hover { border-color: var(--accent); background: var(--accent-soft); }
 .season-other { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 18px; font-size: 14px; }
 .season-other .spacer { flex: 1; }
 .link-btn { background: none; border: 0; padding: 2px 0; color: var(--accent-2); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-2); }
@@ -796,7 +818,7 @@ body.free-club .freeroll-row { display: none !important; }
 .modal.wizard .choice-list { margin-bottom: 12px; }
 .choice.on { border-color: var(--accent); background: var(--accent-soft); }
 .modal-actions .spacer { flex: 1; }
-@media (max-width: 700px) { .sc-next { flex-wrap: wrap; } .season-other .spacer { display: none; } }
+@media (max-width: 700px) { .season-other .spacer { display: none; } }
 /* ---- Configuration d'une saison : les 4 étapes de l'assistant en onglets ---- */
 .cfg-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 18px; overflow-x: auto; scrollbar-width: none; }
 .cfg-tabs button { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted); padding: 10px 16px; font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; margin-bottom: -1px; }
@@ -816,7 +838,6 @@ body.free-club .freeroll-row { display: none !important; }
 #cfgName { width: 100%; }
 @media (max-width: 520px) { .cfg-tabs { display: grid; grid-template-columns: 1fr 1fr; overflow: visible; } .cfg-tabs button { text-align: left; } .cfg-pane .form label.cfg-wide { grid-template-columns: minmax(0, 1fr); gap: 6px; } }
 .ss-badge.soon { color: var(--accent-2); border-style: dashed; border-color: var(--line-2); }
-.sc-next.soon { background: var(--panel-2); border: 1px dashed var(--line-2); }
 .season-next.soon { border-style: dashed; }
 .wz-when { margin: 4px 0 10px; }
 /* ---- Petit calendrier ITM (autres saisons, dernière soirée, chevauchements) ---- */
@@ -851,9 +872,6 @@ button.mcal-d:hover { box-shadow: inset 0 0 0 1px var(--accent); }
 .season-actbar .cfg-btn { border-color: var(--accent); color: var(--accent-2); }
 .season-actbar .cfg-btn:hover { background: var(--accent-soft); }
 .sn-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.season-up .season-card { gap: 8px; }
-.season-done .c-pts { font-family: var(--num); font-weight: 600; }
-@media (max-width: 760px) { .season-done .c-grp, .season-done .c-period { display: none; } }
 /* ---- Partager le classement ---- */
 .st-tools { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; margin: 0 0 8px; }
 #annText { width: 100%; resize: vertical; font: inherit; margin-bottom: 8px; }
@@ -934,8 +952,8 @@ h1 .ico-chips { width: 1em; height: 1em; }
    Titres, cadres et fond
    ========================================================= */
 /* Titres en blanc cassé : l'or est réservé à l'essentiel (bouton principal, onglet actif, montants, niveau en cours) */
-:is(.side h3, .toolbar h3.inline, .modal h3, .lobby-sub, .sp-h, .gen-box summary, .settings-head h3,
-  .set-block h4, .sb-title h2, .modal.profile h4, .st-h, .tname, .back-club, .season-add) { color: var(--text); }
+:is(.side h3, .toolbar h3.inline, .modal h3, .sp-h, .gen-box summary, .settings-head h3,
+  .set-block h4, .sb-title h2, .modal.profile h4, .st-h, .tname, .back-club) { color: var(--text); }
 .gen-box summary::before { color: var(--muted); }
 /* Cadres et pastilles neutres */
 :is(.tpl-save, .assist-box) { border-color: var(--line-2); }
