@@ -3343,20 +3343,20 @@ function importData(obj) {
   const list = raw.filter(isTournament);
   if (!list.length && !(Array.isArray(obj.players) && obj.players.length) && !Array.isArray(obj.templates) && !Array.isArray(obj.seasons) && !Array.isArray(obj.groups)) throw new Error('vide');
   save();
-  list.forEach(t => {
-    const s = normalize(t);
-    if (localStorage.getItem(tKey(s.id))) { s.id = uid(); s.name += ' (importé)'; }
-    s.clock.running = false;
-    writeTournament(s);
-  });
+  // Un tournoi dont l'identifiant existe déjà sur l'appareil est ignoré : la version de l'appareil est gardée (sinon la manche compterait deux fois)
+  const fresh = list.filter(t => !localStorage.getItem(tKey(t.id))).map(normalize), skipped = list.length - fresh.length;
   let added = 0;
   (obj.players || []).forEach(p => {
     if (p && p.name && !DB.some(x => x.name.toLowerCase() === p.name.toLowerCase())) { DB.push({ id: p.id || uid(), name: p.name }); added++; }
   });
-  // Les joueurs inscrits dans les tournois importés rejoignent aussi la liste mémorisée
-  list.forEach(t => (t.entrants || []).forEach(e => {
-    if (e.name && !DB.some(x => x.name.toLowerCase() === e.name.toLowerCase())) { DB.push({ id: e.pid || uid(), name: e.name }); added++; }
+  // Les inscrits des tournois importés rejoignent la liste mémorisée, et prennent l'id du joueur déjà connu sous le même nom
+  fresh.forEach(s => s.entrants.forEach(e => {
+    if (!e.name) return;
+    let p = DB.find(x => x.name.toLowerCase() === e.name.toLowerCase());
+    if (!p) { p = { id: e.pid || uid(), name: e.name }; DB.push(p); added++; }
+    e.pid = p.id;
   }));
+  fresh.forEach(s => { s.clock.running = false; writeTournament(s); });
   DB.sort((a, b) => a.name.localeCompare(b.name, 'fr')); saveDB();
   if (Array.isArray(obj.groups)) {
     const groups = readGroups();
@@ -3375,7 +3375,7 @@ function importData(obj) {
     writeTemplates(tpls);
   }
   renderLobby(); renderPlayers();
-  toast(`${list.length} tournoi${list.length > 1 ? 's' : ''} importé${list.length > 1 ? 's' : ''}${added ? ` · ${added} joueur(s) ajouté(s)` : ''}`);
+  toast(`${fresh.length} tournoi${fresh.length > 1 ? 's' : ''} importé${fresh.length > 1 ? 's' : ''}${skipped ? ` · ${skipped} déjà présent${skipped > 1 ? 's' : ''}` : ''}${added ? ` · ${added} joueur(s) ajouté(s)` : ''}`);
 }
 
 /* ---------- Accueil : en haut ce qui se passe (un seul bouton doré), à droite la table de l'horloge ; dessous le classement et les résultats ---------- */
