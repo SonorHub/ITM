@@ -13,14 +13,12 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 const num = (v, d = 0) => { const n = parseFloat(String(v).replace(',', '.')); return isFinite(n) ? n : d; };
 const pad = n => String(n).padStart(2, '0');
 const sum = a => a.reduce((x, y) => x + y, 0);
-const initials = name => name.trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
 
 /* Langues : ITM sera trilingue (français, anglais, espagnol).
    Pour l'instant l'interface est en français ; LANG ne change pas encore.
    RÈGLE : tout NOUVEAU texte affiché passe par T(fr, en, es), traduit dès son écriture.
    Exemple : T('Main terminée', 'Hand finished', 'Mano terminada')
    Les anciens textes seront convertis lors du passage au mode trilingue. */
-const LANGS = ['fr', 'en', 'es'];
 const LANG = 'fr';
 const T = (fr, en, es) => (LANG === 'en' ? en : LANG === 'es' ? es : fr) || fr;
 const LOCALE = { fr: 'fr-FR', en: 'en-GB', es: 'es-ES' }[LANG];   // dates et nombres (à utiliser dans le nouveau code)
@@ -40,10 +38,6 @@ function fmtTime(ms) {
   const s = Math.max(0, Math.ceil(ms / 1000));
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
   return h ? `${h}:${pad(m)}:${pad(x)}` : `${pad(m)}:${pad(x)}`;
-}
-function fmtElapsed(ms) {
-  const s = Math.floor(ms / 1000);
-  return `${Math.floor(s / 3600)}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
 }
 const fmtHM = min => `${Math.floor(min / 60)}h${pad(Math.round(min % 60))}`;
 
@@ -1988,10 +1982,7 @@ function allTournaments() {   // le tournoi ouvert + tous les autres
 }
 function storeQuietly(t) {    // enregistre sans changer la date « modifié » ni l'ordre de Mes tournois
   if (t === S) return save();
-  try {
-    localStorage.setItem(tKey(t.id), JSON.stringify(t));
-    writeIndex(readIndex().map(m => (m.id === t.id ? { ...metaOf(t), updatedAt: m.updatedAt } : m)));
-  } catch (e) { }
+  if (store(tKey(t.id), t)) writeIndex(readIndex().map(m => (m.id === t.id ? { ...metaOf(t), updatedAt: m.updatedAt } : m)));   // stockage plein : store() le dit
 }
 async function renamePlayer(p) {
   const input = await askText(`Nouveau nom pour « ${p.name} » :\n\n(Si vous tapez le nom d'un autre joueur enregistré, ITM propose de fusionner les deux.)`, p.name);
@@ -2895,9 +2886,6 @@ function tplParts(d) {
   if (d.settings.antes) opts.push((d.settings.anteFrom || 1) > 1 ? `BB ante dès niv. ${d.settings.anteFrom}` : 'BB ante');
   parts.push(opts.length ? opts.join(', ') : 'freezeout');
   return parts;
-}
-function startFromTemplate(t) {
-  newTournament({ ...t.data, templateId: t.id }, `${t.name} · ${dayLabel()}`, {}, true, () => toast(`Nouveau tournoi créé à partir du modèle « ${t.name} »`));
 }
 async function applyTemplateHere(t) {
   if (!await askConfirm(`Appliquer le modèle « ${t.name} » à ce tournoi ?\n\nLe format, les niveaux et la répartition des gains seront remplacés. Les joueurs sont conservés. L'horloge revient au niveau 1.`)) return;
@@ -6053,7 +6041,11 @@ function bindEvents() {
   $('#btnImport').addEventListener('click', () => $('#importFile').click());
   $('#importFile').addEventListener('change', e => {
     const f = e.target.files[0]; if (!f) return;
-    f.text().then(txt => importData(JSON.parse(txt))).catch(() => toast('Fichier invalide : choisissez un export ITM (.json)'));
+    const bad = () => toast('Fichier invalide : choisissez un export ITM (.json)');
+    f.text().then(txt => JSON.parse(txt)).then(obj => {
+      try { importData(obj); }
+      catch (er) { if (/^(format|vide)$/.test(er.message)) bad(); else toast('Import interrompu : une partie a pu être ajoutée. Vérifiez Mes tournois avant de réessayer'); }   // après ces deux refus, l'import a déjà commencé à écrire
+    }, bad);
     e.target.value = '';
   });
   $('#tab-lobby').addEventListener('click', e => {
@@ -6339,6 +6331,8 @@ function initFullscreen() {
   if (document.fonts) document.fonts.ready.then(refitBoard);
   $('#boardRank').addEventListener('mouseenter', () => { rankScroll.hover = true; });
   $('#boardRank').addEventListener('mouseleave', () => { rankScroll.hover = false; rankScroll.pos = $('#boardRank').scrollTop; });
+  // Demande au navigateur de ne pas effacer les données de lui-même (manque de place, site peu visité)
+  if (!DISPLAY && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { });
   // Appli installable et utilisable hors connexion (seulement en ligne : pas en ouvrant le fichier depuis l'ordinateur)
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(reg => {
     const files = [...document.querySelectorAll('script[src], link[rel="stylesheet"]')].map(el => el.src || el.href);
