@@ -5613,8 +5613,10 @@ function bindSeasonEvents() {
    ========================================================= */
 const playerKey = e => e.pid || e.name.toLowerCase();
 function playerStats(key, seasonId = '', all = null) {
-  const list = (all || allTournaments()).filter(t => !seasonId || (seasonId.startsWith('g:') ? inGroup(t, seasonId.slice(2)) : t.seasonId === seasonId));
-  const res = { name: '', played: 0, live: 0, wins: 0, podiums: 0, itm: 0, finals: 0, sumPlace: 0, best: Infinity,
+  // seasonId : '' = tout, 'g:<groupe>', 'year:AAAA' ou l'identifiant d'une saison
+  const list = (all || allTournaments()).filter(t => !seasonId || (seasonId.startsWith('g:') ? inGroup(t, seasonId.slice(2))
+    : seasonId.startsWith('year:') ? playedDay(t).startsWith(seasonId.slice(5)) : t.seasonId === seasonId));
+  const res = { name: '', played: 0, live: 0, wins: 0, podiums: 0, itm: 0, withPrize: 0, finals: 0, sumPlace: 0, best: Infinity,
     spent: 0, won: 0, biggest: 0, rebuys: 0, withRebuy: 0, reentries: 0, addons: 0, kos: 0, busted: 0, victims: {}, killers: {}, history: [] };
   list.forEach(t => {
     const e = t.entrants.find(x => playerKey(x) === key);
@@ -5630,7 +5632,10 @@ function playerStats(key, seasonId = '', all = null) {
     res.played++; res.sumPlace += place; res.best = Math.min(res.best, place);
     if (place === 1) res.wins++;
     if (place <= 3) res.podiums++;
-    if (prize > 0 || place <= prizePlaces(t)) res.itm++;
+    // Tournoi sans lot écrit ni gain (lots en fin de saison seulement, ou format argent à 0 €) : ni dedans ni dehors, il ne compte pas
+    const rewarded = prize > 0 || lastLot(t) > 0 || fin.some(v => v > 0), itm = rewarded ? prize > 0 || place <= lastLot(t) : null;
+    if (rewarded) res.withPrize++;
+    if (itm) res.itm++;
     if (place <= Math.min(t.table.finalTable, N)) res.finals++;
     res.spent += spent; res.won += prize; res.biggest = Math.max(res.biggest, prize);
     res.rebuys += e.rebuys; res.addons += e.addons; res.reentries += e.reentries || 0; if (e.rebuys) res.withRebuy++;
@@ -5638,12 +5643,12 @@ function playerStats(key, seasonId = '', all = null) {
       if (k.by === e.id) { res.kos++; const n = nameOf(k.victim); if (n) res.victims[n] = (res.victims[n] || 0) + 1; }
       if (k.victim === e.id && k.type === 'elim') { res.busted++; const n = nameOf(k.by); if (n) res.killers[n] = (res.killers[n] || 0) + 1; }
     });
-    res.history.push({ id: t.id, name: t.name, date: t.createdAt, day: playedDay(t), place, N, rebuys: e.rebuys, addons: e.addons, spent, prize, itm: prize > 0 || place <= prizePlaces(t),
+    res.history.push({ id: t.id, name: t.name, season: t.seasonId, date: t.createdAt, day: playedDay(t), place, N, rebuys: e.rebuys, addons: e.addons, spent, prize, itm,
       lot: isFreeroll(t) && place <= p.places ? lotOf(t, place) : '' });
   });
   res.history.sort((a, b) => b.day.localeCompare(a.day) || b.date - a.date);
-  // Série en cours (à partir du tournoi le plus récent)
-  const h = res.history;
+  // Série en cours (à partir du tournoi le plus récent), sur les seuls tournois avec des lots ou des gains
+  const h = res.history.filter(x => x.itm !== null);
   let streak = 0; const itmNow = h.length && h[0].itm;
   for (const x of h) { if (x.itm === itmNow) streak++; else break; }
   res.streak = h.length ? { n: streak, itm: itmNow } : null;
@@ -5652,14 +5657,18 @@ function playerStats(key, seasonId = '', all = null) {
   return res;
 }
 
-let profileKey = null, profileSeason = '';
+let profileKey = null, profileSeason = '', profileCurveAll = false;
 function openPlayerProfile(key, seasonId = '') {
-  profileKey = key; profileSeason = seasonId;
+  profileKey = key; profileSeason = seasonId; profileCurveAll = false;
   let ov = $('#profileOv');
   if (!ov) {
     ov = document.createElement('div'); ov.id = 'profileOv'; ov.className = 'modal-ov';
     ov.addEventListener('click', e => {
       if (e.target === ov || e.target.closest('[data-close]')) return closePlayerProfile();
+      const m = e.target.closest('[data-pf-mode]');
+      if (m) { profileSeason = m.dataset.pfMode; return renderPlayerProfile(); }
+      const c = e.target.closest('[data-pf-curve]');
+      if (c) { profileCurveAll = c.dataset.pfCurve === 'all'; return renderPlayerProfile(); }
       const o = e.target.closest('[data-open-t]');
       if (o) { const s = o.dataset.openT === S.id ? S : readTournament(o.dataset.openT); if (s) { closePlayerProfile(); openTournament(s); } }
     });
@@ -5669,65 +5678,112 @@ function openPlayerProfile(key, seasonId = '') {
   renderPlayerProfile();
 }
 function closePlayerProfile() { const ov = $('#profileOv'); if (ov) ov.remove(); profileKey = null; }
+/* Courbe des places : le plus ancien à gauche, la 1re place en haut, la pire place affichée en bas.
+   Échelle en racine carrée : l'écart entre 1er et 5e se voit mieux que celui entre 19e et 30e ; les chiffres restent les vraies places */
+function placeCurve(history, all) {
+  const narrow = matchMedia('(max-width: 560px)').matches, base = narrow ? 8 : 10;
+  const h = (all ? history : history.slice(0, base)).slice().reverse();
+  if (h.length < 2) return '';
+  const W = base * (narrow ? 52 : 76), step = Math.min(W / base, W / h.length), H = 150, top = 28, bot = 30;
+  const dense = step < 30;   // beaucoup de tournois : chiffres sur les podiums seulement, quelques dates
+  const worst = Math.max(2, ...h.map(x => x.place)), every = Math.ceil(h.length / (narrow ? 5 : base));
+  const pt = h.map((x, i) => ({ ...x, x: +(step / 2 + i * step).toFixed(1), y: +(top + Math.sqrt((x.place - 1) / (worst - 1)) * (H - top - bot)).toFixed(1) }));
+  const day = x => dayDate(x.day).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', ...(dense ? { year: '2-digit' } : {}) });
+  const r = p => (dense ? (p.place === 1 ? 4.5 : 3) : p.place === 1 ? 7 : 5);
+  return `<svg class="${cls('pf-curve', dense && 'dense')}" viewBox="0 0 ${step * h.length} ${H}" width="${step * h.length}" role="img" aria-label="Places sur ${h.length} tournois">
+    <line class="g" x1="0" x2="${step * h.length}" y1="${top}" y2="${top}"/><line class="g" x1="0" x2="${step * h.length}" y1="${H - bot}" y2="${H - bot}"/>
+    <polyline points="${pt.map(p => `${p.x},${p.y}`).join(' ')}"/>
+    ${pt.map((p, i) => `<g data-open-t="${p.id}" class="${p.place === 1 ? 'win' : p.place <= 3 ? 'pod' : ''}"><title>${esc(p.name)}, ${p.place} sur ${p.N}</title>
+      <circle cx="${p.x}" cy="${p.y}" r="${r(p)}"/>${!dense || p.place <= 3 ? `<text x="${p.x}" y="${p.y - (dense ? 8 : 12)}">${p.place}</text>` : ''}${!dense || (h.length - 1 - i) % every === 0 ? `<text class="d" x="${p.x}" y="${H - 8}">${day(p)}</text>` : ''}</g>`).join('')}
+  </svg>`;
+}
 function renderPlayerProfile() {
   const ov = $('#profileOv'); if (!ov) return;
-  const st = playerStats(profileKey, profileSeason);
+  const all = allTournaments(), seasons = readSeasons(), scope = profileSeason;
+  const mode = scope.startsWith('year:') ? 'year' : scope && !scope.startsWith('g:') ? 'season' : 'all';
+  const st = playerStats(profileKey, scope, all);
+  const life = scope ? playerStats(profileKey, '', all) : st;
   const dbp = DB.find(p => p.id === profileKey);
-  const name = (dbp && dbp.name) || st.name || '?';
-  const seasons = readSeasons();
-  const pct = (a, b) => (b ? Math.round((a / b) * 100) + ' %' : '—');
-  const net = st.won - st.spent;
-  const card = (k, v, cls = '') => `<div class="pf-stat ${cls}"><div class="v">${v}</div><div class="k">${k}</div></div>`;
+  const name = (dbp && dbp.name) || st.name || life.name || '?';
+  const money = !freeClub();
   const ord = n => `${n}${n === 1 ? 'er' : 'e'}`;
-  const form = st.history.slice(0, 5).map(x => `<span class="pf-form ${x.place === 1 ? 'win' : x.itm ? 'itm' : ''}" title="${esc(x.name)}">${x.place}</span>`).join('');
-  const body = !st.played ? `<div class="notice">${st.live ? `${st.live} tournoi${st.live > 1 ? 's' : ''} en cours : les statistiques apparaîtront quand ${st.live > 1 ? 'ils seront terminés' : 'il sera terminé'}.` : 'Aucun tournoi terminé pour ce joueur' + (profileSeason ? ' dans cette saison.' : '.')}</div>` : `
-    <h4>Résultats</h4>
+  const pct = (a, b) => Math.round((a / b) * 100) + ' %';
+  const dec = n => n.toFixed(1).replace('.', ',');
+  const nz = (n, html) => (n ? html : '');
+  const tile = (k, v, c = '') => `<div class="${cls('pf-stat', c)}"><div class="v">${v}</div><div class="k">${k}</div></div>`;
+  const big = (k, v, c = '') => `<div class="${cls('pf-big', c)}"><b>${v}</b><span>${k}</span></div>`;
+
+  // Période : saison (par défaut la dernière jouée), année (la dernière jouée) ou depuis toujours (groupes s'il y en a)
+  const years = [...new Set(life.history.map(x => x.day.slice(0, 4)))];
+  const lastSeason = (life.history.find(x => x.season && seasons.some(s => s.id === x.season)) || {}).season || (seasons[0] || {}).id;
+  const chip = (m, to, label) => `<button type="button" class="${cls('gchip', mode === m && 'on')}" aria-pressed="${mode === m}" data-pf-mode="${to}">${label}</button>`;
+  const opt = (v, label) => `<option value="${v}" ${v === scope ? 'selected' : ''}>${esc(label)}</option>`;
+  const y = scope.slice(5);
+  const pick = mode === 'season' ? seasons.map(s => opt(s.id, (hasGroups() ? groupName(s.groupId) + ' · ' : '') + s.name))
+    : mode === 'year' ? (years.includes(y) ? years : [y, ...years]).map(v => opt('year:' + v, v))
+    : hasGroups() ? [opt('', T('Tous les groupes', 'All groups', 'Todos los grupos')), ...allGroupIds().map(g => opt('g:' + g, groupName(g)))] : [];
+  const period = `<div class="pf-period"><div class="pf-chips">${seasons.length ? chip('season', mode === 'season' ? scope : lastSeason, 'Saison') : ''}${chip('year', mode === 'year' ? scope : 'year:' + (years[0] || new Date().getFullYear()), 'Année')}${chip('all', mode === 'all' ? scope : '', 'Depuis toujours')}</div>
+    ${pick.length ? `<select id="profileSeason" aria-label="Période">${pick.join('')}</select>` : ''}</div>`;
+
+  // Rang et points : seulement sur une saison précise (chaque saison a son barème), jamais tant que le champion est secret
+  const sea = mode === 'season' && seasons.find(s => s.id === scope);
+  const sd = sea && !champSecret(sea) ? seasonStandings(sea) : null;
+  const me = sd && sd.list.find(p => p.key === profileKey);
+  const meLot = me && sea.closed ? seasonLot(me, seasonPrizes(sea)) : '';
+  const rank = me ? `<div class="pf-rank"><b>${ord(me.rank)}${exAequo(me)}</b> du classement avec <b>${ptsTxt(me.points)}</b>${meLot ? `, <b>${esc(meLot)}</b>` : ''}<span>sur ${sd.list.length} joueurs</span></div>` : '';
+  // Saisons terminées (champion dévoilé) de la période : victoires, meilleur rang, lots de fin de saison
+  const ended = mode === 'season' ? [] : seasons.filter(s => s.closed && !champSecret(s) && (!scope.startsWith('g:') || inGroup(s, scope.slice(2)))).map(s => {
+    const d = seasonStandings(s), p = d.list.find(x => x.key === profileKey), last = d.done.map(playedDay).sort().pop() || '';
+    return p && (mode !== 'year' || last.startsWith(y)) ? { s, p, last, lot: seasonLot(p, seasonPrizes(s)) } : null;
+  }).filter(Boolean).sort((a, b) => b.last.localeCompare(a.last));
+  const sWins = ended.filter(x => x.p.rank === 1).length, sLots = ended.filter(x => x.lot);
+  const seasonsBox = ended.length ? `<h4>Saisons</h4><div class="pf-grid">
+    ${tile(sWins > 1 ? 'Saisons gagnées' : 'Saison gagnée', `${sWins} <small>sur ${ended.length}</small>`, sWins ? 'gold' : '')}
+    ${sWins ? '' : tile('Meilleur classement', ord(Math.min(...ended.map(x => x.p.rank))))}
+    ${sLots.length === 1 ? tile('Lot de saison', `${esc(sLots[0].lot)} <small>${esc(sLots[0].s.name)}</small>`, 'wide lots')
+      : sLots.length ? tile('Lots de saison', `${sLots.length} <small>${sLots.slice(0, 3).map(x => `${esc(x.lot)} (${esc(x.s.name)})`).join(', ')}${sLots.length > 3 ? `, et ${sLots.length - 3} autre${sLots.length > 4 ? 's' : ''}` : ''}</small>`, 'wide lots') : ''}</div>` : '';
+
+  const net = st.won - st.spent, sign = net > 0 ? 'pos' : net < 0 ? 'neg' : '';
+  const rival = (k, r, s) => (r ? `<div class="pf-rival"><span>${k}</span><b>${esc(r.name)}</b><small>${s(r.n)}</small></div>` : '');
+  const curve = placeCurve(st.history, profileCurveAll);
+  const curveChips = st.history.length > 10 ? `<span class="pf-chips">${[['last', '10 derniers'], ['all', `Tous (${st.history.length})`]].map(([k, l]) => `<button type="button" class="${cls('gchip', (k === 'all') === profileCurveAll && 'on')}" aria-pressed="${(k === 'all') === profileCurveAll}" data-pf-curve="${k}">${l}</button>`).join('')}</span>` : '';
+  // Lots ou gains à chaque tournoi (club, MTT) : la régularité dans les lots a un sens ; un tournoi de Noël dans un bar, non
+  const lotsNorm = st.withPrize > 0 && st.withPrize * 2 >= st.played;
+  const streak = lotsNorm && st.streak && st.streak.n >= 2 ? `<p class="pf-streak">${st.streak.n} tournois de suite ${!money ? (st.streak.itm ? T('dans les lots', 'in the prizes', 'en los premios') : T('hors des lots', 'out of the prizes', 'fuera de los premios')) : (st.streak.itm ? 'dans l\'argent' : 'hors de l\'argent')}</p>` : '';
+  const bar = x => (x.N > 1 ? Math.round(((x.N - x.place) / (x.N - 1)) * 100) : 100);
+  const where = mode === 'season' ? ' dans cette saison' : mode === 'year' ? ` en ${y}` : scope ? ' dans ce groupe' : '';
+  const live = st.live ? `${st.live} tournoi${st.live > 1 ? 's' : ''} en cours` : '';
+
+  const body = !st.played ? `<div class="notice">${live ? `${live} : les statistiques apparaîtront quand ${st.live > 1 ? 'ils seront terminés' : 'il sera terminé'}.` : `Aucun tournoi terminé pour ce joueur${where}.`}</div>` : `
+    ${rank}
+    <div class="pf-bigs">${big('Tournois', st.played)}${big(st.wins > 1 ? 'Victoires' : 'Victoire', st.wins, st.wins && 'gold')}${big('Place moyenne', dec(st.sumPlace / st.played))}</div>
+    ${curve ? `<div class="pf-h4"><h4>Places sur ${profileCurveAll ? 'les tournois de la période' : 'les derniers tournois'}</h4>${curveChips}</div><div class="pf-curvebox">${curve}</div>` : ''}${streak}
+    ${st.victim || st.killer ? `<h4>Rivalités</h4><div class="pf-rivals">${rival('Meilleur client', st.victim, n => `éliminé ${n} fois`)}${rival('Bête noire', st.killer, n => `l’a éliminé ${n} fois`)}</div>` : ''}
+    ${money ? `<h4>Argent</h4><div class="pf-grid">${tile('Bilan', (net > 0 ? '+' : net < 0 ? '−' : '') + fmtMoney(Math.abs(net)), 'big ' + sign)}${tile('Misé', fmtMoney(st.spent))}${tile('Gagné', fmtMoney(st.won))}${st.spent ? tile('ROI', (net > 0 ? '+' : '') + Math.round((net / st.spent) * 100) + ' %', sign) : ''}${nz(st.biggest, tile('Plus gros gain', fmtMoney(st.biggest)))}</div>` : ''}
+    ${seasonsBox}
+    <h4>Détails</h4>
     <div class="pf-grid">
-      ${card('Tournois', st.played)}
-      ${card('Victoires', st.wins, st.wins ? 'gold' : '')}
-      ${card('Podiums', st.podiums)}
-      ${card(freeClub() ? T('Places récompensées', 'Prize places', 'Puestos premiados') : 'Places payées', `${st.itm} <small>${pct(st.itm, st.played)}</small>`)}
-      ${card('Tables finales', st.finals)}
-      ${card('Place moyenne', (st.sumPlace / st.played).toFixed(1).replace('.', ','))}
-      ${card('Meilleure place', ord(st.best))}
+      ${nz(st.podiums, tile('Podiums', st.podiums))}
+      ${nz(st.finals, tile('Tables finales', st.finals))}
+      ${lotsNorm ? tile(money ? 'Places payées' : 'Dans les lots', `${st.itm} <small>sur ${st.withPrize} tournoi${st.withPrize > 1 ? 's' : ''} ${money ? 'à gains' : 'à lots'}</small>`, 'wide') : ''}
+      ${tile('Meilleure place', ord(st.best))}
+      ${nz(st.kos, tile('KO réalisés', st.kos))}
+      ${nz(st.busted, tile('Éliminé', `${st.busted} <small>fois</small>`))}
+      ${nz(st.rebuys, tile('Recaves', `${st.rebuys} <small>${dec(st.rebuys / st.played)} par tournoi, ${pct(st.withRebuy, st.played)} des tournois</small>`, 'wide'))}
+      ${nz(st.addons, tile('Addons', st.addons))}
+      ${nz(st.reentries, tile('Re-entries', st.reentries))}
     </div>
-    ${freeClub() ? '' : `<h4>Argent</h4>
-    <div class="pf-grid">
-      ${card('Misé', fmtMoney(st.spent))}
-      ${card('Gagné', fmtMoney(st.won))}
-      ${card('Bilan', (net > 0 ? '+' : net < 0 ? '−' : '') + fmtMoney(Math.abs(net)), net > 0 ? 'pos' : net < 0 ? 'neg' : '')}
-      ${card('ROI', st.spent ? (net > 0 ? '+' : '') + Math.round((net / st.spent) * 100) + ' %' : '—', net > 0 ? 'pos' : net < 0 ? 'neg' : '')}
-      ${card('Plus gros gain', st.biggest ? fmtMoney(st.biggest) : '—')}
-    </div>`}
-    <h4>Recaves & addons</h4>
-    <div class="pf-grid">
-      ${card('Recaves', st.rebuys)}
-      ${card('Par tournoi', (st.rebuys / st.played).toFixed(1).replace('.', ','))}
-      ${card('Tournois avec recave', pct(st.withRebuy, st.played))}
-      ${card('Addons', st.addons)}
-      ${st.reentries ? card('Re-entries', st.reentries) : ''}
-    </div>
-    <h4>Éliminations</h4>
-    <div class="pf-grid">
-      ${card('KO réalisés', st.kos)}
-      ${card('Éliminé', `${st.busted} fois`)}
-      ${card('Victime préférée', st.victim ? `${esc(st.victim.name)} <small>×${st.victim.n}</small>` : '—', 'wide')}
-      ${card('Bête noire', st.killer ? `${esc(st.killer.name)} <small>×${st.killer.n}</small>` : '—', 'wide')}
-    </div>
-    <h4>Forme</h4>
-    <div class="pf-formrow"><span class="muted">5 derniers :</span> ${form}
-      ${st.streak && st.streak.n >= 2 ? `<span class="pf-streak">${st.streak.n} tournois de suite ${freeClub() ? (st.streak.itm ? T('dans les lots', 'in the prizes', 'en los premios') : T('hors des lots', 'out of the prizes', 'fuera de los premios')) : (st.streak.itm ? 'dans l\'argent' : 'hors de l\'argent')}</span>` : ''}</div>
-    <div class="table-wrap pf-hist"><table class="grid"><thead><tr><th>Date</th><th>Tournoi</th><th class="right">Place</th><th class="right">Recaves</th>${freeClub() ? `<th>${T('Lot', 'Prize', 'Premio')}</th>` : '<th class="right">Misé</th><th class="right">Gagné</th>'}</tr></thead><tbody>
+    <h4>Tournois</h4>
+    <div class="table-wrap pf-hist"><table class="grid"><thead><tr><th>Date</th><th>Tournoi</th><th>Place</th>${st.rebuys ? '<th class="right pf-wide">Recaves</th>' : ''}${!money ? `<th>${T('Lot', 'Prize', 'Premio')}</th>` : '<th class="right pf-wide">Misé</th><th class="right">Gagné</th>'}</tr></thead><tbody>
       ${st.history.map(x => `<tr data-open-t="${x.id}" title="Ouvrir ce tournoi"><td>${dayDate(x.day).toLocaleDateString('fr-FR')}</td><td><b>${esc(x.name)}</b></td>
-        <td class="right">${x.place} / ${x.N}</td><td class="right">${x.rebuys || '—'}</td>${freeClub() ? `<td>${x.lot ? esc(x.lot) : '—'}</td>` : `<td class="right">${fmtMoney(x.spent)}</td>
+        <td class="pf-pl"><span class="${cls('pf-place', x.place <= 3 && 'pod')}">${x.place}</span><small> / ${x.N}</small><i class="pf-bar"><i style="width:${bar(x)}%"></i></i></td>${st.rebuys ? `<td class="right pf-wide">${x.rebuys || '—'}</td>` : ''}${!money ? `<td>${x.lot ? esc(x.lot) : '—'}</td>` : `<td class="right pf-wide">${fmtMoney(x.spent)}</td>
         <td class="right ${x.prize ? 'pos' : ''}">${x.prize ? fmtMoney(x.prize) : '—'}</td>`}</tr>`).join('')}
     </tbody></table></div>
-    ${st.live ? `<p class="help">${st.live} tournoi${st.live > 1 ? 's' : ''} en cours non compté${st.live > 1 ? 's' : ''}.</p>` : ''}`;
-  ov.innerHTML = `<div class="modal profile" role="dialog" aria-modal="true">
-    <div class="pf-head"><div class="pf-avatar">${esc(initials(name))}</div><h3>${esc(name)}</h3>
-      <select id="profileSeason"><option value="">${hasGroups() ? T('Tous les groupes', 'All groups', 'Todos los grupos') : 'Toutes saisons'}</option>${hasGroups() ? allGroupIds().map(g => `<option value="g:${g}" ${'g:' + g === profileSeason ? 'selected' : ''}>${esc(groupName(g))}</option>`).join('') : ''}${seasons.map(s => `<option value="${s.id}" ${s.id === profileSeason ? 'selected' : ''}>${hasGroups() ? esc(groupName(s.groupId)) + ' · ' : ''}${esc(s.name)}</option>`).join('')}</select>
+    ${live ? `<p class="help">${live}, non compté${st.live > 1 ? 's' : ''}.</p>` : ''}`;
+  ov.innerHTML = `<div class="modal profile" role="dialog" aria-modal="true" aria-label="Fiche de ${esc(name)}">
+    <div class="pf-head"><h3>${esc(name)}</h3>
       <button class="ibtn" data-close title="Fermer (Échap)">✕</button></div>
-    ${body}</div>`;
+    ${period}${body}</div>`;
 }
 
 /* =========================================================
