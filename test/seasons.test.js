@@ -15,8 +15,8 @@ const ctx = {
 };
 ctx.window = ctx; ctx.self = ctx;
 vm.createContext(ctx);
-vm.runInContext(src + '\n;globalThis.__t = { defaultState, renderSeasonList, writeSeasons, writeIndex, tKey, metaOf, readSeasons, seasonTick, seasonPageHtml, seasonStandings, rangeRounds, bindCalDrag, miniCals, otherNights, startSeasonNow, shownNights, cfgDatesHtml, calEffects, followingShifts, latestSeason };', ctx);
-const { defaultState, renderSeasonList, writeSeasons, writeIndex, tKey, metaOf, readSeasons, seasonTick, seasonPageHtml, seasonStandings, rangeRounds, bindCalDrag, miniCals, otherNights, startSeasonNow, shownNights, cfgDatesHtml, calEffects, followingShifts, latestSeason } = ctx.__t;
+vm.runInContext(src + '\n;globalThis.__t = { defaultState, renderSeasonList, writeSeasons, writeIndex, tKey, metaOf, readSeasons, seasonTick, seasonPageHtml, seasonStandings, rangeRounds, bindCalDrag, miniCals, otherNights, startSeasonNow, shownNights, cfgDatesHtml, calEffects, followingShifts, latestSeason, returnShifts };', ctx);
+const { defaultState, renderSeasonList, writeSeasons, writeIndex, tKey, metaOf, readSeasons, seasonTick, seasonPageHtml, seasonStandings, rangeRounds, bindCalDrag, miniCals, otherNights, startSeasonNow, shownNights, cfgDatesHtml, calEffects, followingShifts, latestSeason, returnShifts } = ctx.__t;
 
 const list = [];
 // Manche terminée : names dans l'ordre d'arrivée
@@ -134,7 +134,13 @@ writeIndex([]);
 assert.deepStrictEqual(JSON.parse(JSON.stringify(followingShifts(winter, skipped, chain).map(m => [m.name, m.first, m.last]))),
   [['Printemps', '2027-04-06', '2027-06-22'], ['Été', '2027-06-29', '2027-09-14']], 'Automne : une semaine libre la protège ; Turbo est en parallèle');
 assert.strictEqual(followingShifts(winter, winter, chain).length, 0);
-assert.strictEqual(latestSeason('', chain.slice(0, 3)).name, 'Été', 'l’assistant propose la suite de la plus avancée');
+// Date remise : les saisons décalées reviennent, sauf si elles ont commencé entre-temps
+const moved = [tue('Printemps', '2027-04-06'), tue('Été', '2027-06-29')];
+assert.deepStrictEqual(JSON.parse(JSON.stringify(returnShifts(winter, ['Printemps', 'Été'], moved).map(m => [m.name, m.first]))), [['Printemps', '2027-03-30'], ['Été', '2027-06-22']]);
+assert.strictEqual(returnShifts(winter, ['Printemps'], [{ ...moved[0], upcoming: false }]).length, 0);
+const sat = season('Samedi', { schedule: { weekday: 6, start: '2027-01-09', skipped: [] }, prizes: { planned: 3 } });
+assert.strictEqual(latestSeason('', 6, [...chain, sat]).name, 'Samedi', 'chaque jour a sa suite');
+assert.strictEqual(latestSeason('', '', chain.slice(0, 3)).name, 'Été', 'l’assistant propose la suite de la plus avancée');
 
 // « Démarrer maintenant » suit la même règle que le démarrage automatique
 (async () => {

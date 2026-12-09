@@ -2838,7 +2838,7 @@ function renderTplPick() {
   el.innerHTML = !creating ? '' : `<b>${esc(T('Nouveau tournoi', 'New tournament', 'Nuevo torneo') + creating.what)} : ${esc(T('choisissez un modèle', 'choose a template', 'elige una plantilla'))}</b><span class="spacer"></span>
     <button type="button" class="btn small-btn" data-pick="back">← ${esc(T('Précédent', 'Back', 'Anterior'))}</button><button type="button" class="btn small-btn ghost" data-pick="cancel">${esc(T('Annuler', 'Cancel', 'Cancelar'))}</button>`;
 }
-function chooseModal(title, sub, options, cb, { back, top = '' } = {}) {
+function chooseModal(title, sub, options, cb, { back, cancel, top = '' } = {}) {
   const ov = document.createElement('div');
   ov.className = 'modal-ov';
   const btn = (o, attr = `data-choice="${esc(o.id)}"`, mark = '') => `<button class="btn choice" ${attr}><b>${esc(o.label)}${mark}</b><small>${esc(o.desc || '')}</small></button>`;
@@ -2847,9 +2847,10 @@ function chooseModal(title, sub, options, cb, { back, top = '' } = {}) {
     <div class="choice-list">${options.map(o => o.sub ? btn(o, 'data-unfold aria-expanded="false"', ' ▾') + `<div class="choice-list choice-sub" hidden>${o.sub.map(c => btn(c)).join('')}</div>` : btn(o)).join('')}</div>
     <div class="modal-actions">${back ? `<button class="btn ghost" data-back>← ${esc(T('Précédent', 'Back', 'Anterior'))}</button><span class="spacer"></span>` : ''}<button class="btn ghost" data-cancel>${esc(T('Annuler', 'Cancel', 'Cancelar'))}</button></div></div>`;
   const close = () => { ov.remove(); document.removeEventListener('keydown', onKey, true); };
-  const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  const dismiss = () => { close(); if (cancel) cancel(); };
+  const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); dismiss(); } };
   ov.addEventListener('click', e => {
-    if (e.target === ov || e.target.closest('[data-cancel]')) return close();
+    if (e.target === ov || e.target.closest('[data-cancel]')) return dismiss();
     if (e.target.closest('[data-back]')) { close(); return back(); }
     const u = e.target.closest('[data-unfold]');
     if (u) { const l = u.nextElementSibling; l.hidden = !l.hidden; return u.setAttribute('aria-expanded', !l.hidden); }
@@ -4634,7 +4635,7 @@ function cfgSumHtml(s, dates) {
 /* Ce qu'un nouveau calendrier entraîne : à dire avant de l'enregistrer */
 function calEffects(s, next) {
   const planned = seasonPrizes(next).planned, mine = readIndex().filter(m => m.seasonId === s.id), done = mine.filter(m => m.status === 'done').length;
-  const starts = !!s.upcoming && !s.closed && validDay(next.schedule.start) && next.schedule.start <= isoDay(new Date());   // des dates passées la feraient démarrer tout de suite
+  const starts = !!s.upcoming && !s.closed && validDay((next.schedule || {}).start) && next.schedule.start <= isoDay(new Date());   // des dates passées la feraient démarrer tout de suite
   const full = !!planned && done >= planned;
   const ends = !s.closed && !s.upcoming && !s.keepOpen && !!planned && !mine.some(m => m.status === 'live') && (full || (!!s.replaced && !datesLeft(next)));
   const text = [mine.length && `Le calendrier actuel est remplacé, alors que ${!done ? 'la saison a déjà des tournois' : `${manches(done)} ${done > 1 ? 'sont déjà jouées' : 'est déjà jouée'}`}.`,
@@ -4660,14 +4661,14 @@ const roundDays = x => seasonDates(x).filter(e => !e.skipped).map(e => e.date);
    chacune recule après la précédente, jusqu'à la première semaine libre */
 function followingShifts(before, after, list = readSeasons()) {
   let oldLast = roundDays(before).pop(), newLast = roundDays(after).pop();
-  if (!seasonPrizes(before).planned || !oldLast) return [];
+  if (!seasonPrizes(before).planned || !seasonPrizes(after).planned || !oldLast || !newLast) return [];
   const idx = readIndex(), moves = [];
   const next = list.filter(x => x.id !== before.id && x.upcoming && !x.closed && inGroup(x, before.groupId) && x.schedule && +x.schedule.weekday === +before.schedule.weekday && !idx.some(m => m.seasonId === x.id))
     .map(x => ({ x, days: roundDays(x) })).filter(o => o.days[0] > oldLast).sort((a, b) => a.days[0].localeCompare(b.days[0]));   // une saison en parallèle n'est pas « à la suite »
   for (const { x, days } of next) {
     if (days[0] <= oldLast) continue;
     if (days[0] > newLast) break;
-    const d = dayDate(newLast); d.setDate(d.getDate() + 7);
+    const d = dayDate(newLast); do { d.setDate(d.getDate() + 1); } while (d.getDay() !== +x.schedule.weekday);
     const planned = seasonPrizes(x).planned, moved = { ...x, schedule: { ...x.schedule, start: isoDay(d) } }, now = roundDays(moved);
     moves.push({ id: x.id, name: x.name, was: days[0], start: moved.schedule.start, first: now[0], last: planned ? now[now.length - 1] : '' });
     if (!planned) break;
@@ -4675,28 +4676,75 @@ function followingShifts(before, after, list = readSeasons()) {
   }
   return moves;
 }
-/* Sauter ou remettre une date. Si cela fait mordre la saison sur la suivante, l'organisateur choisit avant que rien ne soit enregistré */
+/* Date remise : les saisons décalées à cause d'elle (ids) peuvent revenir d'une semaine, tant qu'elles n'ont pas commencé */
+function returnShifts(after, ids, list = readSeasons()) {
+  const idx = readIndex(), today = isoDay(new Date()), moves = [];
+  let prevLast = roundDays(after).pop();
+  for (const id of ids) {
+    const x = list.find(y => y.id === id);
+    if (!x || !x.upcoming || x.closed || !x.schedule || idx.some(m => m.seasonId === id)) break;
+    const d = dayDate(x.schedule.start); d.setDate(d.getDate() - 7);
+    const moved = { ...x, schedule: { ...x.schedule, start: isoDay(d) } }, days = roundDays(moved);
+    if (!days.length || days[0] <= prevLast || days[0] <= today) break;
+    moves.push({ id, name: x.name, start: moved.schedule.start, first: days[0], last: seasonPrizes(x).planned ? days[days.length - 1] : '' });
+    prevLast = days[days.length - 1];
+  }
+  return moves;
+}
+const shiftList = moves => moves.map(m => `« ${m.name} » ${m.last ? `du ${dayMonth(m.first)} au ${dayMonth(m.last)}` : `à partir du ${dayMonth(m.first)}`}`).join(', ') + '.';
+const movedText = (moves, verb) => (!moves.length ? '' : moves.length > 1 ? ` ${moves.length} saisons ${verb}s.` : ` « ${moves[0].name} » ${verb}.`);
+const biteTitle = (s, moves) => `«\u00a0${s.name}\u00a0» mord sur «\u00a0${moves[0].name}\u00a0»`;
+/* Nombre de manches, jour ou première date changés : on prévient si la saison finit ou démarre (warn),
+   puis, si elle mord sur la suivante, on demande quoi faire. Rien n'est enregistré avant la réponse */
+async function editDates(fn, message, warn = true) {
+  const s = readSeasons().find(x => x.id === currentSeasonId); if (!s) return;
+  const next = clone(s); fn(next);
+  const fx = calEffects(s, next), moves = followingShifts(s, next);
+  if (warn && (fx.ends || fx.starts) && !await askConfirm(`Changer les dates de « ${s.name} » ?\n\n${fx.text}`)) return renderSeason();
+  const save = mv => changeDates(fn, () => message() + movedText(mv, 'décalée'), !fx.ends && !fx.starts, mv);
+  if (!moves.length) return save([]);
+  chooseModal(biteTitle(s, moves), `« ${s.name} » finirait le ${dayMonth(roundDays(next).pop())}, alors que « ${moves[0].name} » commence le ${dayMonth(moves[0].was)}.`, [
+    { id: 'shift', label: 'Décaler la suite', desc: shiftList(moves) },
+    { id: 'leave', label: 'Laisser tel quel', desc: 'Les deux saisons se chevaucheront.' },
+  ], id => save(id === 'shift' ? moves : []), { cancel: renderSeason });
+}
+/* Sauter ou remettre une date. Si cela fait mordre la saison sur la suivante, l'organisateur choisit avant que rien ne soit enregistré.
+   Son choix est retenu (schedule.memo) pour pouvoir le défaire quand la date est remise */
 function toggleSkip(day) {
   const s = readSeasons().find(x => x.id === currentSeasonId); if (!s) return;
-  const was = ((s.schedule || {}).skipped || []).includes(day), planned = seasonPrizes(s).planned;
-  const flip = x => { const sk = new Set((x.schedule || {}).skipped || []); sk.has(day) ? sk.delete(day) : sk.add(day); x.schedule = { ...x.schedule, skipped: [...sk] }; };
+  const was = ((s.schedule || {}).skipped || []).includes(day), planned = seasonPrizes(s).planned, memo = ((s.schedule || {}).memo || {})[day];
+  const change = (x, more, keep) => {
+    const sk = new Set((x.schedule || {}).skipped || []), m = { ...(x.schedule || {}).memo };
+    sk.has(day) ? sk.delete(day) : sk.add(day);
+    if (keep) m[day] = keep; else delete m[day];
+    x.schedule = { ...x.schedule, skipped: [...sk], memo: m };
+    if (more) x.prizes = { ...seasonPrizes(x), planned: seasonPrizes(x).planned + more };
+  };
+  const preview = more => { const x = clone(s); change(x, more); return x; };
   const lastDay = () => roundDays(readSeasons().find(x => x.id === s.id)).pop();
-  const apply = (moves = [], fewer = false) => {
-    const next = clone(s); flip(next); if (fewer) next.prizes = { ...seasonPrizes(s), planned: planned - 1 };
-    changeDates(x => { flip(x); if (fewer) x.prizes = { ...seasonPrizes(x), planned: planned - 1 }; },
-      () => `${dayMonth(day)} : date ${was ? 'remise' : 'sautée'}.${lastDay() ? ` La saison ${fewer ? `passe à ${manches(planned - 1)} et finit` : 'finit maintenant'} le ${dayMonth(lastDay())}.` : ''}${moves.length ? ` ${moves.length > 1 ? `${moves.length} saisons décalées` : `« ${moves[0].name} » décalée`}.` : ''}`,
-      !fewer || !calEffects(s, next).ends, moves);
+  const apply = ({ moves = [], more = 0, keep } = {}) => {
+    changeDates(x => change(x, more, keep),
+      () => `${dayMonth(day)} : date ${was ? 'remise' : 'sautée'}.${lastDay() ? ` La saison ${more ? `${more > 0 ? 'repasse' : 'passe'} à ${manches(planned + more)} et finit` : 'finit maintenant'} le ${dayMonth(lastDay())}.` : ''}${movedText(moves, was ? 'ramenée' : 'décalée')}`,
+      !more || !calEffects(s, preview(more)).ends, moves);
     const b = $(`#spDates [data-day="${day}"]`); if (b) b.focus({ preventScroll: true });
   };
-  const after = clone(s); flip(after);
-  const moves = was ? [] : followingShifts(s, after);
+  if (was) {
+    if (memo && memo.fewer === planned) return apply({ more: 1 });   // elle avait perdu une manche à cause de cette date : elle la retrouve
+    const back = memo && memo.ids ? returnShifts(preview(0), memo.ids) : [];
+    if (!back.length) return apply();
+    return chooseModal('Ramener la suite ?', `Les saisons suivantes avaient été décalées à cause de la date du ${dayMonth(day)}.`, [
+      { id: 'back', label: 'Ramener la suite', desc: shiftList(back) },
+      { id: 'leave', label: 'Garder une semaine libre', desc: 'Les saisons suivantes ne bougent pas.' },
+    ], id => apply({ moves: id === 'back' ? back : [] }));
+  }
+  const after = preview(0), moves = followingShifts(s, after);
   if (!moves.length) return apply();
-  const shorter = planned > 1 ? roundDays({ ...after, prizes: { ...seasonPrizes(s), planned: planned - 1 } }).pop() : '';
-  chooseModal(`«\u00a0${s.name}\u00a0» mord sur «\u00a0${moves[0].name}\u00a0»`, `Sans la manche du ${dayMonth(day)}, « ${s.name} » finit le ${dayMonth(roundDays(after).pop())}, alors que « ${moves[0].name} » commence le ${dayMonth(moves[0].was)}.`, [
-    { id: 'shift', label: 'Décaler la suite', desc: moves.map(m => `« ${m.name} » ${m.last ? `du ${dayMonth(m.first)} au ${dayMonth(m.last)}` : `à partir du ${dayMonth(m.first)}`}`).join(', ') + '.' },
+  const shorter = planned > 1 ? roundDays(preview(-1)).pop() : '';
+  chooseModal(biteTitle(s, moves), `Sans la manche du ${dayMonth(day)}, « ${s.name} » finit le ${dayMonth(roundDays(after).pop())}, alors que « ${moves[0].name} » commence le ${dayMonth(moves[0].was)}.`, [
+    { id: 'shift', label: 'Décaler la suite', desc: shiftList(moves) },
     ...(shorter ? [{ id: 'fewer', label: 'Garder le calendrier', desc: `« ${s.name} » se joue en ${manches(planned - 1)} et finit le ${dayMonth(shorter)}.` }] : []),
     { id: 'leave', label: 'Laisser tel quel', desc: 'Deux manches tomberont le même soir.' },
-  ], id => (id === 'shift' ? apply(moves) : apply([], id === 'fewer')));
+  ], id => (id === 'shift' ? apply({ moves, keep: { ids: moves.map(m => m.id) } }) : id === 'fewer' ? apply({ more: -1, keep: { fewer: planned - 1 } }) : apply()));
 }
 /* « Choisir sur le calendrier » : glisser = première et dernière manche, clic = première seulement.
    Rien n'est enregistré avant « Garder ces dates » */
@@ -4727,9 +4775,9 @@ function calWindow() {
   const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
   const keep = () => {
     close(); if (!changed) return;
-    const fx = calEffects(s, draft), { start, weekday } = draft.schedule, planned = draft.prizes.planned;
-    changeDates(x => { x.schedule = { skipped: [], ...x.schedule, start, weekday }; x.prizes = { ...seasonPrizes(x), planned }; },
-      () => (planned ? `${manches(planned)} à partir du ${fmtDay(start)}` : `Première manche le ${fmtDay(start)}`), !fx.ends && !fx.starts);
+    const { start, weekday } = draft.schedule, planned = draft.prizes.planned;
+    editDates(x => { x.schedule = { skipped: [], ...x.schedule, start, weekday }; x.prizes = { ...seasonPrizes(x), planned }; },
+      () => (planned ? `${manches(planned)} à partir du ${fmtDay(start)}.` : `Première manche le ${fmtDay(start)}.`), false);
   };
   bindCalDrag(ov, (from, to) => pick(from, rangeRounds(from, to, sch.skipped)), sch.skipped);
   let pressed = null;
@@ -5065,10 +5113,11 @@ function renderSeason() {
     + (free.length ? `<h4 class="st-h">${T('Sans saison : cochez pour les ajouter', 'No season: tick to add them', 'Sin temporada: marca para añadirlos')} (${free.length})</h4>` + free.map(row).join('') : '')
     + (oth.length ? `<details class="st-other"><summary>${T('Dans une autre saison', 'In another season', 'En otra temporada')} (${oth.length})</summary>${oth.map(row).join('')}</details>` : '');
 }
-// Parmi les saisons pas terminées du groupe, celle dont la dernière manche est la plus tardive
-function latestSeason(g, list = readSeasons()) {
-  const end = x => roundDays(x).pop() || '';
-  return list.filter(x => !x.closed && inGroup(x, g)).sort((a, b) => end(b).localeCompare(end(a)) || b.createdAt - a.createdAt)[0] || null;
+/* Parmi les saisons pas terminées du groupe, celle dont la dernière manche est la plus tardive ;
+   d'abord parmi celles du jour de semaine demandé (mardi et samedi se suivent chacun de leur côté) */
+function latestSeason(g, day = '', list = readSeasons()) {
+  const end = x => roundDays(x).pop() || '', same = x => day !== '' && String((x.schedule || {}).weekday) === String(day);
+  return list.filter(x => !x.closed && inGroup(x, g)).sort((a, b) => same(b) - same(a) || end(b).localeCompare(end(a)) || b.createdAt - a.createdAt)[0] || null;
 }
 /* ---------- Assistant « Préparer une nouvelle saison » : une question à la fois, en 4 étapes ----------
    Tout est facultatif sauf le nom ; chaque réponse se modifie ensuite dans la configuration de la saison. */
@@ -5079,10 +5128,10 @@ function seasonWizard() {
   /* Une saison est déjà en cours ou préparée dans ce groupe : on propose la suivante « pour plus tard », en reprenant
      les habitudes de la plus avancée (jour, heure, barème) et en démarrant après sa dernière manche prévue.
      « La démarrer maintenant » ne termine que la saison en cours (prevOf) */
-  const prevOf = () => activeSeason(readSeasons(), w.groupId), lastOf = () => latestSeason(w.groupId);
+  const prevOf = () => activeSeason(readSeasons(), w.groupId), lastOf = () => latestSeason(w.groupId, w.weekday);
   const afterPrev = prev => { const d = seasonDates(prev), last = d.length ? dayDate(d[d.length - 1].date) : new Date(); last.setDate(last.getDate() + 7); return isoDay(last); };
   const usePrev = () => {
-    const prev = lastOf(); w.when = prev ? 'later' : 'now'; if (!prev) return;
+    const prev = latestSeason(w.groupId); w.when = prev ? 'later' : 'now'; if (!prev) return;
     const sc = prev.schedule || {}, k = { ...defaultScoring(), ...prev.scoring };
     if (sc.weekday != null && sc.weekday !== '') w.weekday = String(sc.weekday);
     if (sc.time) w.time = sc.time;
@@ -5110,7 +5159,7 @@ function seasonWizard() {
         <p class="help">${T('Les tournois créés ensuite rejoindront automatiquement cette saison.', 'Tournaments created afterwards will join this season automatically.', 'Los torneos creados después se añadirán automáticamente a esta temporada.')}</p>`;
     }
     if (step === 1) return `<h3>${T('Quand jouez-vous ?', 'When do you play?', '¿Cuándo jugáis?')}</h3>
-        ${w.when === 'later' && lastOf() ? `<p class="notice">${`Saison à venir : elle démarrera toute seule le jour de sa première manche. « ${esc(lastOf().name)} » ${seasonPrizes(lastOf()).planned ? 'continue jusqu’à sa dernière manche' : 'se terminera alors'}.`}</p>` : ''}
+        <p class="notice" data-notice hidden></p>
         <div class="form">
           <label>${T('Jour des manches', 'Round day', 'Día de las jornadas')}<select data-w="weekday"><option value="">${T('Variable', 'Varies', 'Variable')}</option>${days}</select></label>
           <label>${T('Heure', 'Time', 'Hora')}<input type="time" data-w="time" value="${esc(w.time)}"></label>
@@ -5158,6 +5207,9 @@ function seasonWizard() {
   };
   const drawCal = () => {
     const el = ov.querySelector('[data-cal]'); if (!el) return;
+    const note = ov.querySelector('[data-notice]'), prev = w.when === 'later' && lastOf();   // change avec le jour choisi
+    note.hidden = !prev;
+    if (prev) note.textContent = `Saison à venir : elle démarrera toute seule le jour de sa première manche. « ${prev.name} » ${seasonPrizes(prev).planned ? 'continue jusqu’à sa dernière manche' : 'se terminera alors'}.`;
     if (!w.calMonth) w.calMonth = monthOf(validDay(w.start) ? w.start : isoDay(new Date()));
     const mine = myNights(), oth = otherNights(w.groupId || '', '');
     el.innerHTML = miniCals(w.calMonth, mine, oth) + calInfo(mine, oth);
@@ -5223,6 +5275,10 @@ function seasonWizard() {
     if (e.target.dataset.wlot !== undefined) w.lots[+e.target.dataset.wlot] = e.target.value;
     else if (e.target.dataset.w) w[e.target.dataset.w] = e.target.value;
     if (e.target.dataset.w === 'start' && validDay(w.start)) { w.weekday = String(dayDate(w.start).getDay()); ov.querySelector('[data-w="weekday"]').value = w.weekday; }
+    if (e.target.dataset.w === 'weekday' && w.when === 'later' && w.weekday !== '') {   // la suite de la dernière saison de ce jour-là
+      const prev = lastOf();
+      if (prev && String((prev.schedule || {}).weekday) === w.weekday) { w.start = afterPrev(prev); w.calMonth = monthOf(w.start); ov.querySelector('[data-w="start"]').value = w.start; }
+    }
     if (['weekday', 'start', 'planned'].includes(e.target.dataset.w)) { if (e.target.dataset.w === 'start' && validDay(w.start)) w.calMonth = monthOf(w.start); drawCal(); }
     if (e.target.dataset.w === 'places') { const box = ov.querySelector('[data-wlots]'); if (box) box.innerHTML = lotInputs(); }   // seulement la liste des lots : le champ garde son curseur
     const er = ov.querySelector('[data-err]'); if (er) er.hidden = true;
@@ -5407,12 +5463,13 @@ function bindSeasonEvents() {
   $('#scBest').addEventListener('change', e => updateSeason(s => { s.scoring.bestN = Math.max(0, Math.round(num(e.target.value))); }));
   // Récompenses de fin de saison
   const setSchedule = patch => updateSeason(s => { s.schedule = { skipped: [], ...(s.schedule || {}), ...patch }; });
-  $('#spDay').addEventListener('change', e => setSchedule({ weekday: e.target.value === '' ? null : +e.target.value, start: (readSeasons().find(x => x.id === currentSeasonId).schedule || {}).start || isoDay(new Date()) }));
+  const typed = patch => editDates(x => { x.schedule = { skipped: [], ...x.schedule, ...patch(x.schedule || {}) }; }, () => 'Dates enregistrées.');
+  $('#spDay').addEventListener('change', e => typed(sch => ({ weekday: e.target.value === '' ? null : +e.target.value, start: sch.start || isoDay(new Date()) })));
   $('#spTime').addEventListener('change', e => setSchedule({ time: e.target.value }));
   $('#spStart').addEventListener('change', e => {
     if (e.target.value && !validDay(e.target.value)) { toast(T('Date invalide : choisissez une date entre 2000 et 2100', 'Invalid date: pick a date between 2000 and 2100', 'Fecha no válida: elige una fecha entre 2000 y 2100')); return; }
     const start = e.target.value;
-    setSchedule({ start, ...(start ? { weekday: dayDate(start).getDay() } : {}) });   // le jour des manches suit la date choisie
+    typed(() => ({ start, ...(start ? { weekday: dayDate(start).getDay() } : {}) }));   // le jour des manches suit la date choisie
   });
   $('#spCalOpen').addEventListener('click', calWindow);
   $('#spDates').addEventListener('click', e => { const b = e.target.closest('[data-day]'); if (b && !b.disabled) toggleSkip(b.dataset.day); });
@@ -5427,7 +5484,10 @@ function bindSeasonEvents() {
     toast(T(`Chaque manche reprendra le modèle « ${t.name} »`, `Each round will use the template “${t.name}”`, `Cada jornada usará la plantilla «${t.name}»`));
   });
   $('#spFormatHelp').addEventListener('click', e => { if (e.target.closest('b')) showTab('templates'); });
-  $('#spPlanned').addEventListener('change', e => updateSeason(s => { s.prizes = { ...seasonPrizes(s), planned: Math.max(0, Math.round(num(e.target.value))) }; }));
+  $('#spPlanned').addEventListener('change', e => {
+    const planned = Math.max(0, Math.min(100, Math.round(num(e.target.value))));
+    editDates(x => { x.prizes = { ...seasonPrizes(x), planned }; }, () => 'Nombre de manches enregistré.');
+  });
   $('#spPlaces').addEventListener('change', e => updateSeason(s => { s.prizes = { ...seasonPrizes(s), places: Math.max(0, Math.min(50, Math.round(num(e.target.value)))) }; }));
   $('#spLots').addEventListener('change', e => {
     const i = e.target.dataset.splot; if (i === undefined) return;
