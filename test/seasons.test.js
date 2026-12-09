@@ -15,8 +15,8 @@ const ctx = {
 };
 ctx.window = ctx; ctx.self = ctx;
 vm.createContext(ctx);
-vm.runInContext(src + '\n;globalThis.__t = { defaultState, renderSeasonList, writeSeasons, writeIndex, tKey, metaOf, readSeasons, seasonTick, seasonPageHtml, seasonStandings, rangeRounds, bindCalDrag, miniCals, otherNights, startSeasonNow, shownNights, cfgDatesHtml, calEffects };', ctx);
-const { defaultState, renderSeasonList, writeSeasons, writeIndex, tKey, metaOf, readSeasons, seasonTick, seasonPageHtml, seasonStandings, rangeRounds, bindCalDrag, miniCals, otherNights, startSeasonNow, shownNights, cfgDatesHtml, calEffects } = ctx.__t;
+vm.runInContext(src + '\n;globalThis.__t = { defaultState, renderSeasonList, writeSeasons, writeIndex, tKey, metaOf, readSeasons, seasonTick, seasonPageHtml, seasonStandings, rangeRounds, bindCalDrag, miniCals, otherNights, startSeasonNow, shownNights, cfgDatesHtml, calEffects, followingShifts, latestSeason };', ctx);
+const { defaultState, renderSeasonList, writeSeasons, writeIndex, tKey, metaOf, readSeasons, seasonTick, seasonPageHtml, seasonStandings, rangeRounds, bindCalDrag, miniCals, otherNights, startSeasonNow, shownNights, cfgDatesHtml, calEffects, followingShifts, latestSeason } = ctx.__t;
 
 const list = [];
 // Manche terminée : names dans l'ordre d'arrivée
@@ -124,6 +124,17 @@ const next = (start, planned) => ({ ...cfg, schedule: cal(start), prizes: { plan
 assert.ok(calEffects({ ...cfg, upcoming: true }, next(day(-7), 3)).starts && !calEffects(cfg, next(day(7), 3)).text);
 const played = { ...cfg, id: 'longue' };   // 8 manches jouées
 assert.ok(calEffects(played, { ...next(day(7), 8), id: 'longue' }).ends && !calEffects(played, { ...next(day(7), 12), id: 'longue' }).ends);
+
+// Saisons enchaînées : une date sautée rattrape la suite, jusqu'à la première semaine libre
+const tue = (id, start, over) => season(id, { schedule: { weekday: 2, start, skipped: [] }, prizes: { planned: 12 }, upcoming: true, ...over });
+const winter = tue('Hiver', '2027-01-05', { upcoming: false });
+const chain = [winter, tue('Printemps', '2027-03-30'), tue('Été', '2027-06-22'), tue('Automne', '2027-09-21'), tue('Turbo', '2027-01-05')];
+const skipped = { ...winter, schedule: { ...winter.schedule, skipped: ['2027-02-02'] } };
+writeIndex([]);
+assert.deepStrictEqual(JSON.parse(JSON.stringify(followingShifts(winter, skipped, chain).map(m => [m.name, m.first, m.last]))),
+  [['Printemps', '2027-04-06', '2027-06-22'], ['Été', '2027-06-29', '2027-09-14']], 'Automne : une semaine libre la protège ; Turbo est en parallèle');
+assert.strictEqual(followingShifts(winter, winter, chain).length, 0);
+assert.strictEqual(latestSeason('', chain.slice(0, 3)).name, 'Été', 'l’assistant propose la suite de la plus avancée');
 
 // « Démarrer maintenant » suit la même règle que le démarrage automatique
 (async () => {

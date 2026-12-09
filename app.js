@@ -4641,26 +4641,62 @@ function calEffects(s, next) {
     ends && (full ? 'Autant ou plus ont été jouées : la saison se terminera.' : 'La saison se terminera.'), starts && 'La saison démarrera tout de suite.'].filter(Boolean).join(' ');
   return { ends, starts, text };
 }
-/* Change les dates de la saison ouverte. « Annuler » remet le calendrier et le nombre de manches
-   (pas proposé si la saison vient de finir ou de démarrer : cela ne se défait pas ainsi) */
-function changeDates(fn, message, undoable = true) {
-  const s = readSeasons().find(x => x.id === currentSeasonId); if (!s) return;
-  const schedule = s.schedule && clone(s.schedule), planned = seasonPrizes(s).planned;
-  updateSeason(fn);
+/* Change les dates de la saison ouverte, et la première manche des saisons décalées avec elle (moves).
+   « Annuler » remet les calendriers et les nombres de manches (pas proposé si la saison vient de finir ou de démarrer : cela ne se défait pas ainsi) */
+function changeDates(fn, message, undoable = true, moves = []) {
+  const list = readSeasons(), s = list.find(x => x.id === currentSeasonId); if (!s) return;
+  const touched = [s, ...moves.map(m => list.find(x => x.id === m.id))];
+  const before = touched.map(x => ({ id: x.id, schedule: x.schedule && clone(x.schedule), planned: seasonPrizes(x).planned }));
+  fn(s); moves.forEach((m, i) => { const x = touched[i + 1]; x.schedule = { ...x.schedule, start: m.start }; });
+  writeSeasons(list); renderSeason();
   toast(message(), undoable ? () => {
-    const list = readSeasons(), x = list.find(y => y.id === s.id); if (!x) return;
-    x.schedule = schedule; x.prizes = { ...seasonPrizes(x), planned };
-    writeSeasons(list); renderSeason();
+    const now = readSeasons();
+    before.forEach(b => { const x = now.find(y => y.id === b.id); if (x) { x.schedule = b.schedule; x.prizes = { ...seasonPrizes(x), planned: b.planned }; } });
+    writeSeasons(now); renderSeason();
   } : null);
 }
+const roundDays = x => seasonDates(x).filter(e => !e.skipped).map(e => e.date);
+/* Les saisons préparées à la suite (même groupe, même jour, pas commencées) que ce nouveau calendrier rattrape :
+   chacune recule après la précédente, jusqu'à la première semaine libre */
+function followingShifts(before, after, list = readSeasons()) {
+  let oldLast = roundDays(before).pop(), newLast = roundDays(after).pop();
+  if (!seasonPrizes(before).planned || !oldLast) return [];
+  const idx = readIndex(), moves = [];
+  const next = list.filter(x => x.id !== before.id && x.upcoming && !x.closed && inGroup(x, before.groupId) && x.schedule && +x.schedule.weekday === +before.schedule.weekday && !idx.some(m => m.seasonId === x.id))
+    .map(x => ({ x, days: roundDays(x) })).filter(o => o.days[0] > oldLast).sort((a, b) => a.days[0].localeCompare(b.days[0]));   // une saison en parallèle n'est pas « à la suite »
+  for (const { x, days } of next) {
+    if (days[0] <= oldLast) continue;
+    if (days[0] > newLast) break;
+    const d = dayDate(newLast); d.setDate(d.getDate() + 7);
+    const planned = seasonPrizes(x).planned, moved = { ...x, schedule: { ...x.schedule, start: isoDay(d) } }, now = roundDays(moved);
+    moves.push({ id: x.id, name: x.name, was: days[0], start: moved.schedule.start, first: now[0], last: planned ? now[now.length - 1] : '' });
+    if (!planned) break;
+    oldLast = days[days.length - 1]; newLast = now[now.length - 1];
+  }
+  return moves;
+}
+/* Sauter ou remettre une date. Si cela fait mordre la saison sur la suivante, l'organisateur choisit avant que rien ne soit enregistré */
 function toggleSkip(day) {
-  const was = (((readSeasons().find(x => x.id === currentSeasonId) || {}).schedule || {}).skipped || []).includes(day);
-  changeDates(s => { const sk = new Set((s.schedule || {}).skipped || []); sk.has(day) ? sk.delete(day) : sk.add(day); s.schedule = { ...s.schedule, skipped: [...sk] }; },
-    () => {
-      const last = shownNights(readSeasons().find(x => x.id === currentSeasonId)).filter(e => !e.skipped).pop();
-      return `${dayMonth(day)} : date ${was ? 'remise' : 'sautée'}.${last ? ` La saison finit maintenant le ${dayMonth(last.date)}.` : ''}`;
-    });
-  const b = $(`#spDates [data-day="${day}"]`); if (b) b.focus({ preventScroll: true });
+  const s = readSeasons().find(x => x.id === currentSeasonId); if (!s) return;
+  const was = ((s.schedule || {}).skipped || []).includes(day), planned = seasonPrizes(s).planned;
+  const flip = x => { const sk = new Set((x.schedule || {}).skipped || []); sk.has(day) ? sk.delete(day) : sk.add(day); x.schedule = { ...x.schedule, skipped: [...sk] }; };
+  const lastDay = () => roundDays(readSeasons().find(x => x.id === s.id)).pop();
+  const apply = (moves = [], fewer = false) => {
+    const next = clone(s); flip(next); if (fewer) next.prizes = { ...seasonPrizes(s), planned: planned - 1 };
+    changeDates(x => { flip(x); if (fewer) x.prizes = { ...seasonPrizes(x), planned: planned - 1 }; },
+      () => `${dayMonth(day)} : date ${was ? 'remise' : 'sautée'}.${lastDay() ? ` La saison ${fewer ? `passe à ${manches(planned - 1)} et finit` : 'finit maintenant'} le ${dayMonth(lastDay())}.` : ''}${moves.length ? ` ${moves.length > 1 ? `${moves.length} saisons décalées` : `« ${moves[0].name} » décalée`}.` : ''}`,
+      !fewer || !calEffects(s, next).ends, moves);
+    const b = $(`#spDates [data-day="${day}"]`); if (b) b.focus({ preventScroll: true });
+  };
+  const after = clone(s); flip(after);
+  const moves = was ? [] : followingShifts(s, after);
+  if (!moves.length) return apply();
+  const shorter = planned > 1 ? roundDays({ ...after, prizes: { ...seasonPrizes(s), planned: planned - 1 } }).pop() : '';
+  chooseModal(`«\u00a0${s.name}\u00a0» mord sur «\u00a0${moves[0].name}\u00a0»`, `Sans la manche du ${dayMonth(day)}, « ${s.name} » finit le ${dayMonth(roundDays(after).pop())}, alors que « ${moves[0].name} » commence le ${dayMonth(moves[0].was)}.`, [
+    { id: 'shift', label: 'Décaler la suite', desc: moves.map(m => `« ${m.name} » ${m.last ? `du ${dayMonth(m.first)} au ${dayMonth(m.last)}` : `à partir du ${dayMonth(m.first)}`}`).join(', ') + '.' },
+    ...(shorter ? [{ id: 'fewer', label: 'Garder le calendrier', desc: `« ${s.name} » se joue en ${manches(planned - 1)} et finit le ${dayMonth(shorter)}.` }] : []),
+    { id: 'leave', label: 'Laisser tel quel', desc: 'Deux manches tomberont le même soir.' },
+  ], id => (id === 'shift' ? apply(moves) : apply([], id === 'fewer')));
 }
 /* « Choisir sur le calendrier » : glisser = première et dernière manche, clic = première seulement.
    Rien n'est enregistré avant « Garder ces dates » */
@@ -5029,18 +5065,24 @@ function renderSeason() {
     + (free.length ? `<h4 class="st-h">${T('Sans saison : cochez pour les ajouter', 'No season: tick to add them', 'Sin temporada: marca para añadirlos')} (${free.length})</h4>` + free.map(row).join('') : '')
     + (oth.length ? `<details class="st-other"><summary>${T('Dans une autre saison', 'In another season', 'En otra temporada')} (${oth.length})</summary>${oth.map(row).join('')}</details>` : '');
 }
+// Parmi les saisons pas terminées du groupe, celle dont la dernière manche est la plus tardive
+function latestSeason(g, list = readSeasons()) {
+  const end = x => roundDays(x).pop() || '';
+  return list.filter(x => !x.closed && inGroup(x, g)).sort((a, b) => end(b).localeCompare(end(a)) || b.createdAt - a.createdAt)[0] || null;
+}
 /* ---------- Assistant « Préparer une nouvelle saison » : une question à la fois, en 4 étapes ----------
    Tout est facultatif sauf le nom ; chaque réponse se modifie ensuite dans la configuration de la saison. */
 function seasonWizard() {
   const w = { name: T(`Saison ${new Date().getFullYear()}`, `Season ${new Date().getFullYear()}`, `Temporada ${new Date().getFullYear()}`),
     groupId: hasGroups() && seasonListGroup !== 'all' ? seasonListGroup : currentGroupId,
     weekday: '', time: '20:00', start: isoDay(new Date()), planned: '', mode: 'linear', ko: 0, part: 0, bestN: '', places: '', lots: [], when: 'now' };
-  /* Une saison est déjà en cours dans ce groupe : on propose de préparer la suivante « pour plus tard »,
-     en reprenant ses habitudes (jour, heure, barème) et en démarrant après sa dernière manche prévue */
-  const prevOf = () => activeSeason(readSeasons(), w.groupId);
+  /* Une saison est déjà en cours ou préparée dans ce groupe : on propose la suivante « pour plus tard », en reprenant
+     les habitudes de la plus avancée (jour, heure, barème) et en démarrant après sa dernière manche prévue.
+     « La démarrer maintenant » ne termine que la saison en cours (prevOf) */
+  const prevOf = () => activeSeason(readSeasons(), w.groupId), lastOf = () => latestSeason(w.groupId);
   const afterPrev = prev => { const d = seasonDates(prev), last = d.length ? dayDate(d[d.length - 1].date) : new Date(); last.setDate(last.getDate() + 7); return isoDay(last); };
   const usePrev = () => {
-    const prev = prevOf(); w.when = prev ? 'later' : 'now'; if (!prev) return;
+    const prev = lastOf(); w.when = prev ? 'later' : 'now'; if (!prev) return;
     const sc = prev.schedule || {}, k = { ...defaultScoring(), ...prev.scoring };
     if (sc.weekday != null && sc.weekday !== '') w.weekday = String(sc.weekday);
     if (sc.time) w.time = sc.time;
@@ -5055,20 +5097,20 @@ function seasonWizard() {
   const days = [1, 2, 3, 4, 5, 6, 0].map(d => `<option value="${d}">${cap(new Date(2026, 0, 4 + d).toLocaleDateString(LOCALE, { weekday: 'long' }))}</option>`).join('');
   const body = () => {
     if (step === 0) {
-      const prev = prevOf();
+      const prev = lastOf(), cur = prevOf();
       return `<h3>${T('Comment s’appelle la saison ?', 'What is the season called?', '¿Cómo se llama la temporada?')}</h3>
         <div class="form"><label>${T('Nom', 'Name', 'Nombre')}<input type="text" data-w="name" maxlength="60" value="${esc(w.name)}" placeholder="${esc(T('Saison hiver 2026', 'Winter season 2026', 'Temporada invierno 2026'))}"></label>
         ${hasGroups() ? `<label>${T('Groupe de joueurs', 'Player group', 'Grupo de jugadores')}<select data-w="groupId">${allGroupIds().map(g => `<option value="${g}" ${g === w.groupId ? 'selected' : ''}>${esc(groupName(g))}</option>`).join('')}</select></label>` : ''}</div>
         <p class="wz-err" data-err hidden></p>
         ${prev ? `<div class="choice-list wz-when">
           <button type="button" class="btn choice ${w.when === 'later' ? 'on' : ''}" data-wwhen="later"><b>${w.when === 'later' ? '✓ ' : ''}${T('La préparer pour plus tard', 'Prepare it for later', 'Prepararla para más tarde')}</b><small>${seasonPrizes(prev).planned ? '' : `« ${esc(prev.name)} » se terminera alors. `}${T(`${seasonPrizes(prev).planned ? `« ${esc(prev.name)} » continue jusqu’au bout. ` : ''}La nouvelle saison démarrera toute seule le jour de sa première manche.`, `“${esc(prev.name)}” carries on to the end. The new season will start by itself on its first round.`, `«${esc(prev.name)}» sigue hasta el final. La nueva temporada empezará sola el día de su primera jornada.`)}</small></button>
-          <button type="button" class="btn choice ${w.when === 'parallel' ? 'on' : ''}" data-wwhen="parallel"><b>${w.when === 'parallel' ? '✓ ' : ''}${T('En même temps', 'At the same time', 'Al mismo tiempo')}</b><small>${T(`« ${esc(prev.name)} » continue aussi : par exemple un tournoi turbo le mardi et un deepstack le samedi, chacun avec son classement.`, `“${esc(prev.name)}” carries on too: for example a turbo on Tuesdays and a deepstack on Saturdays, each with its own ranking.`, `«${esc(prev.name)}» también sigue: por ejemplo un turbo los martes y un deepstack los sábados, cada uno con su clasificación.`)}</small></button>
-          <button type="button" class="btn choice ${w.when === 'now' ? 'on' : ''}" data-wwhen="now"><b>${w.when === 'now' ? '✓ ' : ''}${T('La démarrer maintenant', 'Start it now', 'Empezarla ahora')}</b><small>${T(`« ${esc(prev.name)} » se termine aujourd’hui (vous pourrez la rouvrir).`, `“${esc(prev.name)}” ends today (you can reopen it).`, `«${esc(prev.name)}» termina hoy (podrás reabrirla).`)}</small></button>
+          <button type="button" class="btn choice ${w.when === 'parallel' ? 'on' : ''}" data-wwhen="parallel"><b>${w.when === 'parallel' ? '✓ ' : ''}${T('En même temps', 'At the same time', 'Al mismo tiempo')}</b><small>${T(`« ${esc((cur || prev).name)} » continue aussi : par exemple un tournoi turbo le mardi et un deepstack le samedi, chacun avec son classement.`, `“${esc((cur || prev).name)}” carries on too: for example a turbo on Tuesdays and a deepstack on Saturdays, each with its own ranking.`, `«${esc((cur || prev).name)}» también sigue: por ejemplo un turbo los martes y un deepstack los sábados, cada uno con su clasificación.`)}</small></button>
+          <button type="button" class="btn choice ${w.when === 'now' ? 'on' : ''}" data-wwhen="now"><b>${w.when === 'now' ? '✓ ' : ''}${T('La démarrer maintenant', 'Start it now', 'Empezarla ahora')}</b><small>${cur ? T(`« ${esc(cur.name)} » se termine aujourd’hui (vous pourrez la rouvrir).`, `“${esc(cur.name)}” ends today (you can reopen it).`, `«${esc(cur.name)}» termina hoy (podrás reabrirla).`) : 'Les nouveaux tournois la rejoignent dès maintenant.'}</small></button>
         </div>` : ''}
         <p class="help">${T('Les tournois créés ensuite rejoindront automatiquement cette saison.', 'Tournaments created afterwards will join this season automatically.', 'Los torneos creados después se añadirán automáticamente a esta temporada.')}</p>`;
     }
     if (step === 1) return `<h3>${T('Quand jouez-vous ?', 'When do you play?', '¿Cuándo jugáis?')}</h3>
-        ${w.when === 'later' && prevOf() ? `<p class="notice">${`Saison à venir : elle démarrera toute seule le jour de sa première manche. « ${esc(prevOf().name)} » ${seasonPrizes(prevOf()).planned ? 'continue jusqu’à sa dernière manche' : 'se terminera alors'}.`}</p>` : ''}
+        ${w.when === 'later' && lastOf() ? `<p class="notice">${`Saison à venir : elle démarrera toute seule le jour de sa première manche. « ${esc(lastOf().name)} » ${seasonPrizes(lastOf()).planned ? 'continue jusqu’à sa dernière manche' : 'se terminera alors'}.`}</p>` : ''}
         <div class="form">
           <label>${T('Jour des manches', 'Round day', 'Día de las jornadas')}<select data-w="weekday"><option value="">${T('Variable', 'Varies', 'Variable')}</option>${days}</select></label>
           <label>${T('Heure', 'Time', 'Hora')}<input type="time" data-w="time" value="${esc(w.time)}"></label>
@@ -5128,8 +5170,8 @@ function seasonWizard() {
     return true;
   };
   const finish = () => {
-    const list = readSeasons(), g = w.groupId || '', later = w.when === 'later' && !!prevOf();
-    const prev = prevOf();
+    const list = readSeasons(), g = w.groupId || '', later = w.when === 'later' && !!lastOf();
+    const prev = later ? lastOf() : prevOf();
     if (w.when === 'now' && prev) { const p = list.find(x => x.id === prev.id); p.closed = true; p.endedAt = Date.now(); }
     const n = v => Math.max(0, Math.round(num(v)));
     const places = Math.min(10, n(w.places));
@@ -5175,7 +5217,7 @@ function seasonWizard() {
     if (cd) {   // un clic sur un jour : première manche ce jour-là, et ce jour de la semaine
       return pick(cd.dataset.calday);
     }
-    const wh = e.target.closest('[data-wwhen]'); if (wh) { collect(); w.when = wh.dataset.wwhen; if (w.when === 'later' && prevOf() && w.start <= isoDay(new Date())) w.start = afterPrev(prevOf()); if (w.when !== 'later') w.start = isoDay(new Date()); if (w.when === 'parallel') w.weekday = ''; render(); }
+    const wh = e.target.closest('[data-wwhen]'); if (wh) { collect(); w.when = wh.dataset.wwhen; if (w.when === 'later' && lastOf() && w.start <= isoDay(new Date())) w.start = afterPrev(lastOf()); if (w.when !== 'later') w.start = isoDay(new Date()); if (w.when === 'parallel') w.weekday = ''; render(); }
   });
   ov.addEventListener('input', e => {
     if (e.target.dataset.wlot !== undefined) w.lots[+e.target.dataset.wlot] = e.target.value;
