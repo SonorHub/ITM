@@ -136,6 +136,7 @@ if (typeof module !== 'undefined') module.exports = { sideLines, otherDiffs, can
     const label = T('Compte et données', 'Account and data', 'Cuenta y datos') + (user && LBL[status] ? ' : ' + LBL[status] : '');
     b.title = label; b.setAttribute('aria-label', label);
     b.lastElementChild.className = user ? 'sync-dot sync-' + status : '';
+    const d = document.getElementById('moreDot'); if (d) d.className = b.lastElementChild.className;   // téléphone : le point passe sur l'icône du menu
   }
   function render() {
     renderAccount(); renderClash();

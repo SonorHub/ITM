@@ -1,12 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
-  <!-- Icône ITM (bordeaux) : le M dont la pointe finit en pique, lisible même en tout petit -->
-  <defs>
-    <radialGradient id="bg" cx=".5" cy=".4" r=".75"><stop offset="0" stop-color="#7c1b30"/><stop offset="1" stop-color="#2a0610"/></radialGradient>
-    <linearGradient id="gold" gradientUnits="userSpaceOnUse" x1="0" y1="20" x2="0" y2="108"><stop offset="0" stop-color="#ffe7a0"/><stop offset=".2" stop-color="#f3c24c"/><stop offset=".48" stop-color="#c8891d"/><stop offset=".7" stop-color="#8c5510"/><stop offset=".88" stop-color="#d49a33"/><stop offset="1" stop-color="#f4cf73"/></linearGradient>
-  </defs>
-  <rect width="100" height="100" rx="22" fill="url(#bg)"/>
-  <g fill="url(#gold)" transform="translate(50 51) scale(.6) skewX(-12) translate(-226 -64)">
-    <g fill="none" stroke="url(#gold)" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"><path d="M184 95 V33 L226 62 L268 33 V95"/></g>
-    <path d="M226 66 C234 78 250 82 248 93 C246 103 234 104 230 97 L235 107 H217 L222 97 C218 104 206 103 204 93 C202 82 218 78 226 66 Z"/>
-  </g>
+  <!-- Icône ITM (bordeaux) : l'écusson seul, or à plat -->
+  <rect width="100" height="100" rx="22" fill="#3e0f1c"/>
+  <path fill="#cda862" transform="translate(13 14.26) scale(.74)" d="M18 6L82 6L90 14L90 22.4L56 22.4L56 24L54.4 24L54.4 89L56 89L56 90.6L44 90.6L44 89L45.6 89L45.6 24L44 24L44 22.4L10 22.4L10 14ZM10 25.6L23.4 25.6L23.4 72.06L10 60ZM90 25.6L76.6 25.6L76.6 72.06L90 60ZM27.47 25.6L40.8 25.6L40.8 27.2L42.4 27.2L42.4 45.25ZM72.53 25.6L59.2 25.6L59.2 27.2L57.6 27.2L57.6 45.25ZM26.6 29.75L42.4 50.54L42.4 85.8L40.8 85.8L40.8 87.72L26.6 74.94ZM73.4 29.75L57.6 50.54L57.6 85.8L59.2 85.8L59.2 87.72L73.4 74.94Z"/>
 </svg>

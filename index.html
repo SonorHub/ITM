@@ -27,15 +27,16 @@ try {
 try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.documentElement.dataset.theme = 'emerald'; } catch (e) {}</script>
 <link rel="stylesheet" href="fonts/fonts.css">
 <!-- ?v= : numéro de version, à augmenter à chaque modification pour que les navigateurs rechargent les fichiers -->
-<link rel="stylesheet" href="styles.css?v=211">
+<link rel="stylesheet" href="styles.css?v=219">
 <meta http-equiv="Cache-Control" content="no-cache">
 </head>
 <body>
 
 <header class="topbar">
   <div class="top-left">
-    <a class="brand" href="#" id="brandLink" title="Accueil">
-      <img src="itm.svg?v=2" alt="ITM" class="brand-logo">
+    <a class="brand" href="#" id="brandLink" title="Accueil" aria-label="ITM, Instant Tournament Manager : accueil">
+      <svg class="brand-logo" viewBox="8 4 84 89" aria-hidden="true"><path fill="#cda862" d="M18 6L82 6L90 14L90 22.4L56 22.4L56 24L54.4 24L54.4 89L56 89L56 90.6L44 90.6L44 89L45.6 89L45.6 24L44 24L44 22.4L10 22.4L10 14ZM10 25.6L23.4 25.6L23.4 72.06L10 60ZM90 25.6L76.6 25.6L76.6 72.06L90 60ZM27.47 25.6L40.8 25.6L40.8 27.2L42.4 27.2L42.4 45.25ZM72.53 25.6L59.2 25.6L59.2 27.2L57.6 27.2L57.6 45.25ZM26.6 29.75L42.4 50.54L42.4 85.8L40.8 85.8L40.8 87.72L26.6 74.94ZM73.4 29.75L57.6 50.54L57.6 85.8L59.2 85.8L59.2 87.72L73.4 74.94Z"/></svg>
+      <span class="brand-name" aria-hidden="true"><span><b>I</b>nstant</span><span><b>T</b>ournament</span><span><b>M</b>anager</span></span>
     </a>
     <button class="btn ghost back-club" id="btnBackClub" title="Retour au club (l'horloge continue de tourner)">←<span class="lbl"> Club</span></button>
   </div>
@@ -60,13 +61,20 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
     <button class="btn ghost icon-btn" id="btnSettings" title="Réglages : type de club et thème" aria-label="Réglages"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
     <a class="btn ghost icon-btn" id="btnHelp" href="aide/index.html" target="_blank" rel="opener" title="Aide" aria-label="Aide"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.7.3-1 .8-1 1.700M12 16.800v.1"/></svg></a>
     <button class="btn club-only" id="btnNew" title="Créer un nouveau tournoi">＋<span class="lbl"> Nouveau tournoi</span></button>
+    <!-- Téléphone tenu droit : compte, réglages et aide sont regroupés ici (le point vert de connexion y est recopié par sync.js) -->
+    <button class="btn ghost icon-btn acc-btn more-only" id="btnMore" type="button" title="Compte, réglages, aide" aria-label="Menu" aria-haspopup="true" aria-expanded="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span id="moreDot"></span></button>
+  </div>
+  <div class="more-menu" id="moreMenu" hidden>
+    <button type="button" data-go="accBtn">Compte et données</button>
+    <button type="button" data-go="btnSettings">Réglages</button>
+    <a href="aide/index.html" target="_blank" rel="opener">Aide</a>
   </div>
 </header>
 <!-- Conseil de rééquilibrage des tables : bandeau doré qui scintille, sur tous les onglets du tournoi -->
 <div id="balanceBar" class="balance-bar" role="status" aria-live="polite" hidden></div>
 <div class="subbar">
   <!-- Mini-horloge : reste visible sur Structure, Joueurs & tables et Payout -->
-  <span class="subbar-side mini-wrap">
+  <span class="subbar-side mini-wrap" id="miniWrap">
     <button class="mini-clock" id="miniClock" type="button" title="Revenir à l'horloge">
       <span class="mc-level" id="mcLevel">Niveau 1</span><b class="mc-time" id="mcTime">--:--</b><span class="mc-blinds" id="mcBlinds"></span>
     </button>
@@ -219,7 +227,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
     </div>
     <!-- Écran TV (?tv) : dessiné en 1920 x 1080 puis mis à l'échelle de la fenêtre ; la table ci-dessus y est déplacée au démarrage -->
     <div class="tv-stage" id="tvStage" hidden>
-      <div class="tv-head"><img src="itm.svg?v=2" alt="ITM"><div class="tv-name" id="tvName"></div><div class="tv-time" id="tvTime"></div></div>
+      <div class="tv-head"><img src="itm.svg?v=3" alt="ITM"><div class="tv-name" id="tvName"></div><div class="tv-time" id="tvTime"></div></div>
       <div class="tv-col" id="tvLeft"></div>
       <div class="tv-col right" id="tvRight"></div>
       <div class="tv-out" id="tvOut"></div>
@@ -711,7 +719,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
 <div id="playerVeil" hidden></div>
 <div id="playerMenu" class="m-menu" role="dialog" aria-label="Actions" hidden></div>
 <div id="toast" class="toast"></div>
-<script src="app.js?v=200"></script>
-<script src="sync.js?v=16"></script>
+<script src="app.js?v=206"></script>
+<script src="sync.js?v=17"></script>
 </body>
 </html>

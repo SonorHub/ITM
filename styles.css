@@ -70,7 +70,11 @@ h2, h3 { margin: 0; }
 .topbar { height: 62px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 36px; padding: 0 24px; background: var(--bar); }
 .top-left { display: flex; align-items: center; }
 .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); }
-.brand-logo { height: 33px; width: auto; display: block; }
+.brand-logo { height: 44px; width: auto; display: block; }
+/* Nom complet sur trois lignes : initiales centrées en colonne (on lit ITM à la verticale), fin des mots en or pâle */
+.brand-name { display: grid; color: #b9a98a; font: 600 10px/14.6px Sora, sans-serif; letter-spacing: .14em; text-transform: uppercase; white-space: nowrap; }
+.brand-name span { display: grid; grid-template-columns: 15px auto; align-items: baseline; }
+.brand-name b { justify-self: center; color: #cda862; font: 700 15.5px/14.6px Sora, sans-serif; letter-spacing: 0; }
 .ic { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; display: block; }
 .top-actions { justify-self: end; display: flex; align-items: center; gap: 4px; }
 .top-actions .btn { padding: 7px 14px; }
@@ -93,6 +97,39 @@ h2, h3 { margin: 0; }
 .tname:hover, .tname:focus { border-color: var(--line-2); outline: none; background: var(--panel); }
 /* Deux niveaux : « Club » (accueil, tournois, joueurs, saisons, modèles) et « Tournoi » (horloge, structure…) */
 body.in-club .t-tabs, body.in-club .subbar, body.in-club .t-only, body.in-club #btnBackClub { display: none !important; }
+/* Tournoi en cours, écran étroit : dans le club, la barre du dessous ne garde que la petite horloge */
+@media (max-width: 1100px) {
+  body.in-club.club-live .subbar { display: flex !important; }
+  body.in-club.club-live .subbar > :not(.mini-wrap) { display: none; }
+}
+/* Écran large : la petite horloge vit dans la barre du haut (déplacée par placeMini), au même endroit dans le club et dans le tournoi */
+@media (min-width: 1101px) {
+  .subbar .tname { grid-column: 2; } .subbar .subbar-side.right { grid-column: 3; }
+}
+.top-actions .more-only, .more-menu { display: none; }
+@media (min-width: 1101px), (max-width: 760px) and (min-width: 390px) and (orientation: portrait) {
+  .top-actions .mini-wrap { display: none; margin-right: 10px; }
+  body.club-live .top-actions .mini-wrap, body:not(.in-club, .on-board) .top-actions .mini-wrap { display: flex; }
+}
+/* Téléphone tenu droit : compte, réglages et aide sous un seul bouton « trois traits » */
+@media (max-width: 760px) and (orientation: portrait) {
+  .top-actions .more-only { display: inline-grid; }
+  .top-actions :is(#accBtn, #btnSettings, #btnHelp) { display: none; }
+  .more-menu:not([hidden]) { display: grid; position: fixed; top: 52px; right: 8px; z-index: 60; min-width: 190px; padding: 6px; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.6); }
+  .more-menu :is(button, a) { background: none; border: 0; text-align: left; padding: 12px 14px; border-radius: 8px; color: var(--text); font: inherit; font-size: 15px; text-decoration: none; cursor: pointer; }
+  .more-menu :is(button, a):hover { background: var(--accent-soft); }
+}
+/* …et si la petite horloge monte dans la barre : plus de ligne vide dessous (dans le club, la barre du dessous n'a plus rien à montrer) */
+@media (max-width: 640px) and (min-width: 390px) and (orientation: portrait) {
+  body.in-club.club-live .subbar { display: none !important; }
+  .subbar { grid-template-areas: "name save"; row-gap: 0; }
+  html body .topbar { padding: 0 8px; }
+  .top-actions .mini-wrap { gap: 4px; }
+  .top-actions .mini-clock { gap: 6px; padding: 5px 10px; }
+  .top-actions .mini-play { width: 30px; height: 30px; }
+  .top-actions .mc-time { font-size: 15px; }
+  html .top-actions .icon-btn { width: 34px; min-width: 34px; padding-inline: 0; }
+}
 body:not(.in-club) .club-tabs, body:not(.in-club) .club-only { display: none !important; }
 .top-left { gap: 12px; }
 .back-club { font-weight: 600; white-space: nowrap; }
@@ -438,11 +475,12 @@ body.no-reentry .reentry-only, body:not(.rebuy-reentry) .rebuy-reentry-only { di
   .tabs button { font-size: 14px; }
   .top-actions { gap: 0; }
   .top-actions .lbl, .back-club .lbl { display: none; }
+  .brand-name { display: none; }
 }
 /* Téléphone tenu droit : les onglets passent en bas, sous le pouce */
 @media (max-width: 760px) and (orientation: portrait) {
   .topbar { height: 56px; grid-template-columns: 1fr auto; }
-  .brand-logo { height: 28px; }
+  .brand-logo { height: 36px; }
   .back-club { order: -1; }
   .tabs { position: fixed; inset: auto 0 0; z-index: 34; height: calc(66px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); gap: 0; background: var(--bar); }
   .tabs button { flex: 1; min-width: 0; font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
@@ -650,7 +688,8 @@ html.in-phone .icon-btn { min-width: 40px; min-height: 40px; }
 @media (orientation: landscape) and (max-height: 520px) {
   .topbar { height: 46px; gap: 16px; padding: 0 10px; }
   .tabs button { font-size: 13px; }
-  .brand-logo { height: 28px; }
+  .brand-logo { height: 34px; }
+  .brand-name { display: none; }
 }
 
 /* =========================================================
@@ -1013,7 +1052,7 @@ body.in-club .balance-bar, body.on-board .balance-bar { display: none !important
 /* ---------- Écran de fin de tournoi : la table vue dans la pièce ---------- */
 .end-screen { position: fixed; inset: 0; z-index: 45; }
 .ch { --col: clamp(420px, 28.2vw, 560px); --bas: 18vh; position: absolute; inset: 0; display: grid; grid-template: "hd hd" auto "main rank" minmax(0, 1fr) "act act" auto / minmax(0, 1fr) var(--col); column-gap: 4vw; row-gap: 2vh; padding: 3vh 3vw; }
-.ch.lots { --col: 39vw; } .ch.suite { --bas: 29vh; } .ch.seul { --col: 0px; column-gap: 0; }
+.ch.lots { --col: 39vw; } .ch.suite { --bas: 29vh; } .ch.sans-rang { --col: 0px; column-gap: 0; }
 .ch-hd { grid-area: hd; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 24px; }
 .ch-hd img { height: 4.6vh; justify-self: start; }
 .ch-hd h1 { margin: 0; font-size: 4vh; font-weight: 700; letter-spacing: -.01em; text-align: center; }
@@ -1750,7 +1789,7 @@ button.t-s:hover { background: var(--bar-hi); }
 .t-moves summary { cursor: pointer; padding: 6px 0; font-weight: 600; color: var(--muted); }
 .t-moves p { margin: 0; padding: 7px 0; border-bottom: 1px solid var(--panel-2); overflow-wrap: anywhere; }
 .players-page.fini { grid-template-columns: minmax(0, 1fr); }
-.players-page.fini .t-ins { grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); }
+.players-page.fini .t-ins { grid-template-columns: minmax(0, 560px); }   /* une colonne : l'ordre 1er, 2e, 3e… se lit de haut en bas */
 body:has(#tab-joueurs.active) #balanceBar { display: none; }   /* le conseil est déjà en haut de l'écran */
 
 /* ordinateur : la page ne défile pas, chaque colonne défile chez elle */

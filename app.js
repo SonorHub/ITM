@@ -914,11 +914,12 @@ function renderClock() {
   $('#btnPlay').disabled = fin && !S.clock.running;
   $('#btnSound').classList.toggle('muted-off', !S.sound);
   $('#btnVoice').classList.toggle('muted-off', !voiceOn());
-  // Mini-horloge des autres onglets du tournoi
+  // Mini-horloge des autres onglets du tournoi, et du club tant qu'un tournoi est commencé et pas fini
+  document.body.classList.toggle('club-live', !DISPLAY && !fin && (S.clock.elapsed > 0 || S.entrants.some(e => e.eliminated)));
   const mc = $('#miniClock');
   if (mc) {
     const lv = it && it.type === 'level' ? levelReachedAt(S.clock.index) : 0;
-    $('#mcLevel').textContent = !it ? '—' : it.type === 'pause' ? 'Pause' : `Niveau ${lv}`;
+    $('#mcLevel').textContent = !it ? '—' : it.type === 'pause' ? 'Pause' : `Niv. ${lv}`;
     $('#mcTime').textContent = it ? fmtTime(rem) : '--:--';
     $('#mcBlinds').textContent = it && it.type === 'level' ? `${fmtBlind(it.sb)} / ${fmtBlind(it.bb)}` : '';
     mc.classList.toggle('warn', !!it && it.type === 'level' && rem <= 60000 && rem > 0 && S.clock.running);
@@ -2269,7 +2270,7 @@ function nightHtml(r) {
   let right = tabs ? (DISPLAY ? '' : `<div class="ch-tabs">${tabBtn('lots', others)}${tabBtn('rank', T('Classement', 'Standings', 'Clasificación'))}</div>`) + (tab === 'lots' ? lotList(DISPLAY ? others : '') : standings(DISPLAY ? head : ''))
     : live ? standings(head) : reste.length ? lotList(others) : '';
   if (r.bounties.length) right += `<div class="ch-bt">${T('Bounties à régler aussi', 'Bounties also to pay', 'Bounties también por pagar')} : ${r.bounties.map(x => `${esName(x.name)} <b>${esc(x.gain)}</b>`).join(', ')}</div>`;
-  const cls = (!right ? ' seul' : money ? ' argent' : reste.length && (tabs ? tab === 'lots' : !live) ? ' lots' : '') + (live && reste.length && !tabs ? ' suite' : '') + (DISPLAY ? ' tv' : '');
+  const cls = (!right ? ' sans-rang' : money ? ' argent' : reste.length && (tabs ? tab === 'lots' : !live) ? ' lots' : '') + (live && reste.length && !tabs ? ' suite' : '') + (DISPLAY ? ' tv' : '');
   const first = r.places[0] || { name: r.winner, gain: '' }, next = r.places.slice(1, 3), pts = k && k.winner ? winnerLine(k, r.secs) : '';
   const deal = S.deal && S.deal.ended;
   const [title, sub] = endHead(k).map(esc);
@@ -2278,7 +2279,7 @@ function nightHtml(r) {
   const suite = k && k.final ? esBtn('champ', T('Champion de la saison', 'Season champion', 'Campeón de la temporada') + ' →', 'primary es-next') : esBtn('share', share, 'primary es-next');
   const retrait = (k && k.final ? esBtn('share', share, 'ghost') : '') + close;
   return `<div class="ch${cls}">
-    <header class="ch-hd"><img src="itm.svg?v=2" alt="ITM"><h1>${title}</h1><span>${sub}</span></header>
+    <header class="ch-hd"><img src="itm.svg?v=3" alt="ITM"><h1>${title}</h1><span>${sub}</span></header>
     <div class="ch-main"><div class="ch-in"><div class="rail">${ES_RAIL}<div class="ch-felt"><div class="ch-names"><div><b>${esMots(shortName(first.name))}</b></div></div>
       <div class="ch-t">${T('remporte le tournoi', 'wins the tournament', 'gana el torneo')}${deal ? ' ' + T('après un deal', 'after a deal', 'tras un trato') : ''}</div>
       ${first.gain ? `<div class="ch-lot">${esMots(first.gain)}</div>` : ''}${pts ? `<div class="ch-pts">${esc(pts)}</div>` : ''}</div></div>
@@ -2400,7 +2401,7 @@ const shortName = n => n.length > 24 ? n.slice(0, 23) + '…' : n;   // pseudo e
 const ptsTxt = n => `${n} ${Math.abs(n) < 2 ? 'pt' : 'pts'}`;
 /* Copie d'itm.svg dans le code : un logo chargé depuis un fichier (appli ouverte en file://) interdirait d'exporter l'image de partage.
    Si le logo change, changer aussi cette copie. */
-const SHARE_LOGO_SVG = '<svg width="292" height="112" xmlns="http://www.w3.org/2000/svg" viewBox="20 10 292 112"><mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="340" height="140"><path fill="#fff" d="M0 0H340V140H0z"/><path stroke="#000" stroke-width="11" stroke-linejoin="round" d="M226 66 C234 78 250 82 248 93 C246 103 234 104 230 97 L235 107 H217 L222 97 C218 104 206 103 204 93 C202 82 218 78 226 66 Z"/></mask><g transform="translate(24 0) skewX(-12)" fill="#cda862"><g mask="url(#m)" fill="none" stroke="#cda862" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"><path d="M42 33 V95"/><path d="M116 33 V95"/><path d="M80 33 H184 V95"/><path d="M184 33 L226 62 L268 33 V95"/></g><path d="M226 66 C234 78 250 82 248 93 C246 103 234 104 230 97 L235 107 H217 L222 97 C218 104 206 103 204 93 C202 82 218 78 226 66 Z"/></g></svg>';
+const SHARE_LOGO_SVG = '<svg width="260" height="100" xmlns="http://www.w3.org/2000/svg" viewBox="-3.5 -1.7 260 100"><path fill="#cda862" d="M18 6L82 6L90 14L90 22.4L56 22.4L56 24L54.4 24L54.4 89L56 89L56 90.6L44 90.6L44 89L45.6 89L45.6 24L44 24L44 22.4L10 22.4L10 14ZM10 25.6L23.4 25.6L23.4 72.06L10 60ZM90 25.6L76.6 25.6L76.6 72.06L90 60ZM27.47 25.6L40.8 25.6L40.8 27.2L42.4 27.2L42.4 45.25ZM72.53 25.6L59.2 25.6L59.2 27.2L57.6 27.2L57.6 45.25ZM26.6 29.75L42.4 50.54L42.4 85.8L40.8 85.8L40.8 87.72L26.6 74.94ZM73.4 29.75L57.6 50.54L57.6 85.8L59.2 85.8L59.2 87.72L73.4 74.94ZM122 27L131.5 27L131.5 69L122 69ZM146 27L180 27L180 36.5L167.75 36.5L167.75 69L158.25 69L158.25 36.5L146 36.5ZM195 69L195 27L205 27L219 49L233 27L243 27L243 69L233.5 69L233.5 44L222.5 61L215.5 61L204.5 44L204.5 69Z"/></svg>';
 let shareLogo = null;
 function loadShareLogo() {
   if (!shareLogo) { shareLogo = new Image(); shareLogo.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(SHARE_LOGO_SVG); }
@@ -3451,7 +3452,7 @@ function homeNight({ season, n }) {
 function homeHtml(all) {
   const link = (act, txt, more = '') => `<button type="button" class="m-lien" data-home="${act}"${more}>${txt}</button>`;
   const page = (left, felt) => `<section class="a-haut"><div class="a-g">${left}</div><div class="a-table">${tableSvg()}<div class="a-felt">${felt}</div></div></section>`;
-  const logo = '<img class="a-logo" src="itm.svg?v=2" alt="ITM">';
+  const logo = '<img class="a-logo" src="itm.svg?v=3" alt="ITM">';
   if (!all.length && !clubMode) return page(`<h1>${T('Bienvenue sur ITM', 'Welcome to ITM', 'Bienvenido a ITM')}</h1><p class="a-d">${T('Quel genre de tournois organisez-vous ?', 'What kind of tournaments do you run?', '¿Qué tipo de torneos organiza?')}</p>
     <div class="a-choix"><button type="button" data-club="free"><b>${T('Tournois à lots', 'Prize tournaments', 'Torneos con premios')}</b><span>${T('Entrée gratuite, on joue des lots : bars, associations, ligues.', 'Free entry, played for prizes: bars, associations, leagues.', 'Entrada gratuita, se juegan premios: bares, asociaciones, ligas.')}</span></button>
     <button type="button" data-club="money"><b>${T('Tournois avec argent', 'Money tournaments', 'Torneos con dinero')}</b><span>${T('Buy-in, prizepool et gains : parties entre amis, clubs.', 'Buy-in, prize pool and payouts: home games, clubs.', 'Buy-in, bote y premios: partidas entre amigos, clubes.')}</span></button></div>
@@ -4248,7 +4249,7 @@ const firstGap = (a, b) => a.places.findIndex((x, i) => x !== b.places[i]);
 const TIEBREAKS = [
   [(a, b) => b.wins - a.wins, (a, b) => T('plus de victoires', 'more wins', 'más victorias') + ` (${vs(a.wins, b.wins)})`],
   [(a, b) => a.best - b.best, (a, b) => T('meilleure place', 'better best place', 'mejor puesto') + ` (${vs(ordinal(a.best), ordinal(b.best))})`],
-  [(a, b) => b.duel - a.duel, (a, b) => T('KO entre les joueurs à égalité', 'knockouts between the tied players', 'KO entre los empatados') + ` (${vs(signed(a.duel), signed(b.duel))})`],
+  [(a, b) => b.duel - a.duel, (a, b) => T('bilan des KO entre joueurs à égalité', 'knockout balance between the tied players', 'balance de KO entre los empatados') + ` (${vs(signed(a.duel), signed(b.duel))})`],
   [(a, b) => b.kos - a.kos, (a, b) => T('plus de KO au total', 'more knockouts overall', 'más KO en total') + ` (${vs(a.kos, b.kos)})`],
   // Résultats suivants : 2e meilleur, puis 3e… ; à résultats égaux, une manche de plus passe devant
   [(a, b) => { const i = firstGap(a, b); return i < 0 ? a.places.length - b.places.length ? 1 : 0 : i < b.places.length ? a.places[i] - b.places[i] : -1; },
@@ -5888,6 +5889,16 @@ function bindEvents() {
   // Premier lancement : choix du type de club sur l'accueil
   $('#homeHero').addEventListener('click', e => { const b = e.target.closest('[data-club]'); if (b) { setClubMode(b.dataset.club); renderHome(); } });
   $('#miniClock').addEventListener('click', () => showTab('tournoi'));
+  // Écran large : la petite horloge passe dans la barre du haut ; étroit, elle reste dans la barre du dessous
+  // (téléphone tenu droit d'au moins 390 px : aussi dans la barre du haut ; plus étroit, elle reste dessous faute de place)
+  const miniWide = matchMedia('(min-width: 1101px), (max-width: 760px) and (min-width: 390px) and (orientation: portrait)'), placeMini = () => (miniWide.matches ? $('.top-actions') : $('.subbar')).prepend($('#miniWrap'));
+  miniWide.addEventListener('change', placeMini); placeMini();
+  // Téléphone tenu droit : menu « trois traits » (compte, réglages, aide)
+  const moreBtn = $('#btnMore'), moreMenu = $('#moreMenu'), setMore = open => { moreMenu.hidden = !open; moreBtn.setAttribute('aria-expanded', String(open)); };
+  moreBtn.addEventListener('click', () => setMore(moreMenu.hidden));
+  moreMenu.addEventListener('click', e => { setMore(false); const b = e.target.closest('[data-go]'), t = b && document.getElementById(b.dataset.go); if (t) t.click(); });
+  document.addEventListener('click', e => { if (!moreMenu.hidden && !e.target.closest('#btnMore, #moreMenu')) setMore(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !moreMenu.hidden) setMore(false); });
   $('#btnNext').addEventListener('click', () => goTo(S.clock.index + 1));
   $('#btnPrev').addEventListener('click', () => goTo(S.clock.index - 1));
   $('#btnPlus').addEventListener('click', () => addTime(60000));
