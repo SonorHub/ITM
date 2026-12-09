@@ -27,7 +27,7 @@ try {
 try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.documentElement.dataset.theme = 'emerald'; } catch (e) {}</script>
 <link rel="stylesheet" href="fonts/fonts.css">
 <!-- ?v= : numéro de version, à augmenter à chaque modification pour que les navigateurs rechargent les fichiers -->
-<link rel="stylesheet" href="styles.css?v=209">
+<link rel="stylesheet" href="styles.css?v=211">
 <meta http-equiv="Cache-Control" content="no-cache">
 </head>
 <body>
@@ -501,6 +501,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
               <div>
                 <div id="spBilan"></div>
                 <ol id="spDates" class="s-dates cfg-dates"></ol>
+                <div id="spDraft" class="cfg-draft" hidden></div>
                 <div id="spOthers"></div>
               </div>
             </section>
@@ -573,6 +574,11 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
         <option value="free">Club à lots : freerolls gratuits (bars, associations)</option>
       </select>
       <p class="help">En club à lots, tous les tournois sont des freerolls et l'argent disparaît de toute l'appli (structure, lots, fiches joueurs, saisons). Rien n'est effacé si vous changez.</p>
+    </section>
+    <section class="set-block">
+      <h4>Éliminations</h4>
+      <label class="tc-ck"><input type="checkbox" id="askKillerCk"> Demander « Qui l'a éliminé ? »</label>
+      <p class="help">Décoché : un joueur s'élimine d'un clic. La question reste posée avec les bounties ou des points par KO. Sans elle, les KO ne comptent ni dans les fiches des joueurs ni pour départager les saisons.</p>
     </section>
     <section class="set-block">
       <h4>Thème</h4>
@@ -705,7 +711,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
 <div id="playerVeil" hidden></div>
 <div id="playerMenu" class="m-menu" role="dialog" aria-label="Actions" hidden></div>
 <div id="toast" class="toast"></div>
-<script src="app.js?v=195"></script>
+<script src="app.js?v=200"></script>
 <script src="sync.js?v=16"></script>
 </body>
 </html>

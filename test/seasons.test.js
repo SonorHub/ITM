@@ -15,8 +15,8 @@ const ctx = {
 };
 ctx.window = ctx; ctx.self = ctx;
 vm.createContext(ctx);
-vm.runInContext(src + '\n;globalThis.__t = { defaultState, renderSeasonList, writeSeasons, writeIndex, tKey, metaOf, readSeasons, seasonTick, seasonPageHtml, seasonStandings, rangeRounds, bindCalDrag, miniCals, otherNights, startSeasonNow, shownNights, cfgDatesHtml, calEffects, followingShifts, latestSeason, returnShifts };', ctx);
-const { defaultState, renderSeasonList, writeSeasons, writeIndex, tKey, metaOf, readSeasons, seasonTick, seasonPageHtml, seasonStandings, rangeRounds, bindCalDrag, miniCals, otherNights, startSeasonNow, shownNights, cfgDatesHtml, calEffects, followingShifts, latestSeason, returnShifts } = ctx.__t;
+vm.runInContext(src + '\n;globalThis.__t = { defaultState, renderSeasonList, writeSeasons, writeIndex, tKey, metaOf, readSeasons, seasonTick, seasonPageHtml, seasonStandings, rangeRounds, bindCalDrag, miniCals, otherNights, startSeasonNow, shownNights, cfgDatesHtml, calEffects, followingShifts, latestSeason, returnShifts, withSkips, toggleSkip };', ctx);
+const { defaultState, renderSeasonList, writeSeasons, writeIndex, tKey, metaOf, readSeasons, seasonTick, seasonPageHtml, seasonStandings, rangeRounds, bindCalDrag, miniCals, otherNights, startSeasonNow, shownNights, cfgDatesHtml, calEffects, followingShifts, latestSeason, returnShifts, withSkips, toggleSkip } = ctx.__t;
 
 const list = [];
 // Manche terminée : names dans l'ordre d'arrivée
@@ -152,6 +152,29 @@ assert.strictEqual(latestSeason('', '', chain.slice(0, 3)).name, 'Été', 'l’a
   const [x, y] = await start({ schedule: cal(day(-7)), prizes: { planned: 4 } });
   assert.ok(!x.closed && x.replaced && !y.upcoming, 'il lui reste des dates');
   assert.ok((await start({}))[0].closed, 'sans calendrier : terminée');
+  // Fermeture du bar (brouillon puis une seule fenêtre) : 4 mardis sautés, 2 manches retirées, la suite décalée de 2 semaines
+  const ete = tue('Été27', '2027-06-01', { upcoming: false }), rentree = tue('Rentrée27', '2027-08-24'), shut = ['2027-07-13', '2027-07-20', '2027-07-27', '2027-08-03'];
+  writeIndex([]);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(followingShifts(ete, withSkips(ete, shut, 2), [ete, rentree]).map(m => [m.first, m.last]))), [['2027-09-07', '2027-11-23']]);
+  assert.strictEqual(followingShifts(ete, withSkips(ete, shut, 4), [ete, rentree]).length, 0, '4 manches retirées : la suite ne bouge pas');
+  // Le premier clic qui déborde ouvre le brouillon : rien n'est enregistré
+  vm.runInContext('currentSeasonId = "Été27"; chooseModal = (t, s, o, cb) => cb(o[0].id);', ctx);
+  const draft = () => JSON.parse(JSON.stringify(vm.runInContext('skipDraft', ctx)));
+  writeSeasons([ete, rentree]);
+  toggleSkip('2027-07-13'); toggleSkip('2027-07-20'); toggleSkip('2027-07-27'); toggleSkip('2027-07-20');
+  assert.deepStrictEqual(draft(), { sid: 'Été27', days: ['2027-07-13', '2027-07-27'] });
+  assert.deepStrictEqual(readSeasons()[0].schedule.skipped, [], 'brouillon pas enregistré');
+  vm.runInContext('skipDraft = null', ctx);
+  // Remettre une date de la fermeture : d'abord les deux manches retirées, puis la suite ramenée d'une semaine
+  const keep = { closure: shut, fewer: 2, ids: ['Rentrée27'] };
+  writeSeasons([{ ...ete, schedule: { ...ete.schedule, skipped: shut, memo: Object.fromEntries(shut.map(d => [d, keep])) }, prizes: { planned: 10 } }, tue('Rentrée27', '2027-09-07')]);
+  toggleSkip('2027-07-20');
+  let [e1, r1] = readSeasons();
+  assert.ok(e1.prizes.planned === 11 && e1.schedule.memo['2027-07-13'].fewer === 1 && !e1.schedule.memo['2027-07-20'] && r1.schedule.start === '2027-09-07');
+  toggleSkip('2027-08-03'); toggleSkip('2027-07-13');
+  [e1, r1] = readSeasons();
+  assert.ok(e1.prizes.planned === 12 && r1.schedule.start === '2027-08-31', 'une manche rendue, puis la suite ramenée');
+  assert.strictEqual(draft(), null);
   console.log('seasons : OK');
 })().catch(e => { console.error(e); process.exit(1); });
 

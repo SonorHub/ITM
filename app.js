@@ -1034,7 +1034,8 @@ function renderBoardSeats() {
 /* Places au départ : affichées tant que l'horloge n'a jamais été lancée */
 const tvPlanOn = () => !S.clock.running && !S.clock.elapsed && seatingExists() && active().length === S.entrants.length;
 const TV_PAGE_MS = 10000;   // au-delà de dix tables, ou de huit déplacements : par pages
-const tvPage = (list, size) => list.slice(Math.floor(Date.now() / TV_PAGE_MS) % Math.ceil(list.length / size) * size).slice(0, size);
+// Pages égales : 12 tables en 6 et 6, pas 10 et 2
+const tvPage = (list, size) => { const pages = Math.ceil(list.length / size) || 1, per = Math.ceil(list.length / pages); return list.slice(Math.floor(Date.now() / TV_PAGE_MS) % pages * per).slice(0, per); };
 function renderTvLive(nb, fin) {
   const st = stats(), it = cur(), h = S.h4h && S.h4h.on && !fin ? S.h4h : null, mv = movesNow(), list = mv && mv.items.length > 2, plan = tvPlanOn();
   $('#tvStage').classList.toggle('plan', plan);
@@ -1088,7 +1089,7 @@ function renderTvLive(nb, fin) {
   if (O._key !== key) { O._key = key; if (!lines.length) put(O, ''); for (const l of lines) { put(O, l); if (O.hidden || fitText(O, O.clientWidth, tables.length > 1 ? .5 : .85)) break; } }
 }
 function renderTvPlan() {
-  const g = tableGroups(), all = Object.keys(g).map(Number).sort((a, b) => a - b), nums = tvPage(all, 10), n = nums.length, cols = Math.min(n, 5);
+  const g = tableGroups(), all = Object.keys(g).map(Number).sort((a, b) => a - b), nums = tvPage(all, 10), n = nums.length, cols = n > 5 ? Math.ceil(n / 2) : n;
   const seats = Math.max(...active().map(e => e.seat || 0)), size = Math.min(n <= 2 ? 58 : n === 3 ? 50 : n <= 5 ? 36 : 30, Math.floor((850 / Math.ceil(n / cols) - 18) / (seats * 1.32 + 1.8)));
   const el = $('#tvPlan');
   el.style.cssText = `grid-template-columns:repeat(${cols},minmax(0,1fr));font-size:${size}px;margin:0 ${n === 1 ? 600 : n === 2 ? 200 : 0}px`;
@@ -1863,13 +1864,14 @@ function pickGroups(list) {
   const by = {}; list.forEach(c => (by[c.table || 0] = by[c.table || 0] || []).push(c));
   return Object.keys(by).map(Number).sort((a, b) => (a || 99) - (b || 99)).map(t => `${t ? `<div class="pick-sep">${T(`Table ${t}`, `Table ${t}`, `Mesa ${t}`)}</div>` : ''}<div class="pick-grid">${by[t].map(c => `<button type="button" class="btn pick" data-pick="${c.id}" title="${esc(c.name)}">${esc(c.name)}</button>`).join('')}</div>`).join('');
 }
-function pickPlayer(title, sub, candidates, cb, { none, rebuy } = {}) {
+function pickPlayer(title, sub, candidates, cb, { none, rebuy, skipBox } = {}) {
   const ov = document.createElement('div');
   ov.className = 'modal-ov';
   const near = candidates.filter(c => !c.other), far = candidates.filter(c => c.other), folded = near.length && far.length;
   ov.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><h3>${esc(title)}</h3><p class="muted">${sub}</p>
     ${pickGroups(folded ? near : candidates) || `<p class="muted">${T('Aucun autre joueur en jeu', 'No other player in', 'Ningún otro jugador en juego')}</p>`}
     ${folded ? `<details class="pick-more"><summary>${T('Autres tables', 'Other tables', 'Otras mesas')}</summary>${pickGroups(far)}</details>` : ''}
+    ${skipBox ? `<label class="pick-skip"><input type="checkbox" data-skipbox> ${T('Ne plus demander (se change dans ⚙ Réglages)', 'Don’t ask again (change in ⚙ Settings)', 'No volver a preguntar (se cambia en ⚙ Ajustes)')}</label>` : ''}
     <div class="modal-actions">${rebuy ? `<button type="button" class="btn" data-rebuy>${T('Il recave (reste en jeu)', 'Rebuys (stays in)', 'Recompra (sigue en juego)')}</button>` : ''}<button type="button" class="btn" data-pick="">${none || T('Sans préciser', 'Skip', 'Sin precisar')}</button><button type="button" class="btn ghost" data-cancel>${T('Annuler', 'Cancel', 'Cancelar')}</button></div></div>`;
   const close = () => { ov.remove(); document.removeEventListener('keydown', onKey, true); };
   const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
@@ -1877,6 +1879,7 @@ function pickPlayer(title, sub, candidates, cb, { none, rebuy } = {}) {
     if (e.target === ov || e.target.closest('[data-cancel]')) return close();
     if (e.target.closest('[data-rebuy]')) { close(); return rebuy(); }
     const b = e.target.closest('[data-pick]'); if (!b) return;
+    if (skipBox && ov.querySelector('[data-skipbox]').checked) store(KEY_ASK_KILLER, '0');
     close(); cb(b.dataset.pick || null);
   });
   document.addEventListener('keydown', onKey, true);
@@ -1887,13 +1890,18 @@ function eliminatorCandidates(victim) {
     .sort((a, b) => (a.table === victim.table ? 0 : 1) - (b.table === victim.table ? 0 : 1) || a.name.localeCompare(b.name, 'fr'))
     .map(x => ({ id: x.id, name: x.name, table: x.table, other: !!(victim.table && x.table && x.table !== victim.table) }));
 }
-/* Élimination : on demande toujours qui a éliminé le joueur (bounty + statistiques des joueurs) */
+/* Élimination : on demande qui a éliminé le joueur (bounty, points par KO, statistiques).
+   Sans bounty ni points par KO, l'organisateur peut ne plus le demander (⚙ Réglages) : les KO ne comptent alors ni dans les fiches ni pour départager */
+const KEY_ASK_KILLER = 'chipclock.askKiller';
+const koPoints = () => { const se = S.seasonId && readSeasons().find(x => x.id === S.seasonId); return !!(se && se.scoring && se.scoring.ko); };
+const mustAskKiller = () => bountyOn() || koPoints() || localStorage.getItem(KEY_ASK_KILLER) !== '0';
 function requestEliminate(e) {
   if (active().length < 2) return toast(`${e.name} est le dernier joueur en jeu : c'est le vainqueur`);
+  if (!mustAskKiller()) return eliminate(e, null);
   pickPlayer(T(`Qui a éliminé ${e.name} ?`, `Who eliminated ${e.name}?`, `¿Quién eliminó a ${e.name}?`),
     bountyOn() ? T('Le bounty sera attribué à ce joueur.', 'This player gets the bounty.', 'Este jugador se lleva el bounty.') : T('Sert aux statistiques', 'Used for statistics', 'Sirve para las estadísticas'),
     eliminatorCandidates(e), by => eliminate(e, by),
-    { none: T('Éliminer sans préciser', 'Eliminate without saying', 'Eliminar sin precisar'), rebuy: S.settings.rebuysOn && rebuyStatus() !== 'closed' ? () => requestRebuy(e) : null });
+    { none: T('Éliminer sans préciser', 'Eliminate without saying', 'Eliminar sin precisar'), rebuy: S.settings.rebuysOn && rebuyStatus() !== 'closed' ? () => requestRebuy(e) : null, skipBox: !bountyOn() && !koPoints() });
 }
 async function requestRebuy(e) {
   if (rebuyStatus() === 'closed' && !await askConfirm(`Les recaves sont terminées (jusqu'au niveau ${S.settings.rebuyUntil}).\n\nEnregistrer quand même une recave pour ${e.name} ?`)) return;
@@ -4609,13 +4617,13 @@ function shownNights(s) {
   return seasonPrizes(s).planned ? d : d.filter(e => !e.skipped).slice(0, 1);
 }
 /* Les dates de la configuration : comme sur la page de la saison, cliquables pour sauter ou remettre */
-function cfgDatesHtml(dates, clashDays) {
+function cfgDatesHtml(dates, clashDays, lock = []) {   // lock : dates qu'on ne peut pas toucher (sautées avant le brouillon)
   const today = isoDay(new Date()), real = dates.filter(e => !e.skipped), done = e => !!e.t && e.t.status === 'done';
   const next = real.find(e => e.date >= today && !done(e));
   return dates.map(e => {
-    const double = clashDays.includes(e.date), gesture = e.t ? '' : e.skipped ? 'Remettre' : 'Sauter', what = e.skipped ? 'sautée' : `manche ${e.n}`;
+    const off = !!e.t || lock.includes(e.date), double = clashDays.includes(e.date), gesture = off ? '' : e.skipped ? 'Remettre' : 'Sauter', what = e.skipped ? 'sautée' : `manche ${e.n}`;
     const note = e.skipped ? '' : done(e) ? 'jouée' : e.t ? (e.t.status === 'live' ? 'en cours' : 'préparée') : e.date < today ? 'pas jouée' : double ? '⚠ même jour' : e.date === today ? 'ce soir' : e === real[real.length - 1] ? 'dernière' : '';
-    return `<li class="${cls(e.skipped && 'non', done(e) && 'faite', e === next && 'proch', double && 'double')}"><button type="button" data-day="${e.date}" ${e.t ? 'disabled' : ''} aria-label="${esc([fmtDay(e.date), what, note, gesture && gesture + ' cette date'].filter(Boolean).join(', '))}"><time datetime="${e.date}">${esc(shortDay(e.date))}</time><small>${what}</small><small class="note">${note || '&nbsp;'}</small>${gesture ? `<small class="geste">${gesture}</small>` : ''}</button></li>`;
+    return `<li class="${cls(e.skipped && 'non', done(e) && 'faite', e === next && 'proch', double && 'double')}"><button type="button" data-day="${e.date}" ${off ? 'disabled' : ''} aria-label="${esc([fmtDay(e.date), what, note, gesture && gesture + ' cette date'].filter(Boolean).join(', '))}"><time datetime="${e.date}">${esc(shortDay(e.date))}</time><small>${what}</small><small class="note">${note || '&nbsp;'}</small>${gesture ? `<small class="geste">${gesture}</small>` : ''}</button></li>`;
   }).join('');
 }
 // « 12 manches, du … au … »
@@ -4691,11 +4699,13 @@ function returnShifts(after, ids, list = readSeasons()) {
   }
   return moves;
 }
-const shiftList = moves => moves.map(m => `« ${m.name} » ${m.last ? `du ${dayMonth(m.first)} au ${dayMonth(m.last)}` : `à partir du ${dayMonth(m.first)}`}`).join(', ') + '.';
+// Une ligne par saison ; au-delà de quatre, on résume
+const shiftList = moves => { const one = m => `« ${m.name} » ${m.last ? `du ${dayMonth(m.first)} au ${dayMonth(m.last)}` : `à partir du ${dayMonth(m.first)}`}`, end = moves[moves.length - 1];
+  return (moves.length > 4 ? [...moves.slice(0, 3).map(one), `et ${moves.length - 3} autres, jusqu’au ${dayMonth(end.last || end.first)}`] : moves.map(one)).join('\n'); };
 const movedText = (moves, verb) => (!moves.length ? '' : moves.length > 1 ? ` ${moves.length} saisons ${verb}s.` : ` « ${moves[0].name} » ${verb}.`);
-const biteTitle = (s, moves) => `«\u00a0${s.name}\u00a0» mord sur «\u00a0${moves[0].name}\u00a0»`;
+const biteTitle = (s, moves) => `«\u00a0${s.name}\u00a0» déborde sur «\u00a0${moves[0].name}\u00a0»`;
 /* Nombre de manches, jour ou première date changés : on prévient si la saison finit ou démarre (warn),
-   puis, si elle mord sur la suivante, on demande quoi faire. Rien n'est enregistré avant la réponse */
+   puis, si elle déborde sur la suivante, on demande quoi faire. Rien n'est enregistré avant la réponse */
 async function editDates(fn, message, warn = true) {
   const s = readSeasons().find(x => x.id === currentSeasonId); if (!s) return;
   const next = clone(s); fn(next);
@@ -4708,43 +4718,106 @@ async function editDates(fn, message, warn = true) {
     { id: 'leave', label: 'Laisser tel quel', desc: 'Les deux saisons se chevaucheront.' },
   ], id => save(id === 'shift' ? moves : []), { cancel: renderSeason });
 }
-/* Sauter ou remettre une date. Si cela fait mordre la saison sur la suivante, l'organisateur choisit avant que rien ne soit enregistré.
-   Son choix est retenu (schedule.memo) pour pouvoir le défaire quand la date est remise */
+/* Sauter ou remettre une date. Une date sautée qui fait déborder la saison sur la suivante ouvre un brouillon :
+   les dates touchées ensuite ne sont enregistrées qu'à « Valider », qui pose une seule question pour toute la fermeture (closureWindow).
+   Ce que la fermeture a coûté est retenu sur chacune de ses dates (schedule.memo) pour le rendre quand une date est remise */
+let skipDraft = null;   // { sid, days } : dates sautées pas encore enregistrées
+const withSkips = (s, days, fewer = 0) => {
+  const x = clone(s); x.schedule = { ...x.schedule, skipped: [...new Set([...((x.schedule || {}).skipped || []), ...days])] };
+  if (fewer) x.prizes = { ...seasonPrizes(x), planned: seasonPrizes(x).planned - fewer };
+  return x;
+};
+const draftSeason = s => (skipDraft && skipDraft.sid === s.id && !s.virtual ? withSkips(s, skipDraft.days) : s);
 function toggleSkip(day) {
   const s = readSeasons().find(x => x.id === currentSeasonId); if (!s) return;
+  const refocus = () => { const b = $(`#spDates [data-day="${day}"]`); if (b) b.focus({ preventScroll: true }); };
+  if (skipDraft && skipDraft.sid === s.id) {
+    const d = new Set(skipDraft.days); d.has(day) ? d.delete(day) : d.add(day);
+    skipDraft = d.size ? { sid: s.id, days: [...d].sort() } : null;
+    renderSeason(); return refocus();
+  }
   const was = ((s.schedule || {}).skipped || []).includes(day), planned = seasonPrizes(s).planned, memo = ((s.schedule || {}).memo || {})[day];
-  const change = (x, more, keep) => {
+  const change = (x, more, spend) => {
     const sk = new Set((x.schedule || {}).skipped || []), m = { ...(x.schedule || {}).memo };
     sk.has(day) ? sk.delete(day) : sk.add(day);
-    if (keep) m[day] = keep; else delete m[day];
+    delete m[day];
+    if (spend) spend.closure.forEach(d => { if (m[d] && m[d].closure) m[d] = { ...m[d], fewer: m[d].fewer - 1 }; });   // la manche rendue ne l'est qu'une fois
     x.schedule = { ...x.schedule, skipped: [...sk], memo: m };
     if (more) x.prizes = { ...seasonPrizes(x), planned: seasonPrizes(x).planned + more };
   };
-  const preview = more => { const x = clone(s); change(x, more); return x; };
   const lastDay = () => roundDays(readSeasons().find(x => x.id === s.id)).pop();
-  const apply = ({ moves = [], more = 0, keep } = {}) => {
-    changeDates(x => change(x, more, keep),
-      () => `${dayMonth(day)} : date ${was ? 'remise' : 'sautée'}.${lastDay() ? ` La saison ${more ? `${more > 0 ? 'repasse' : 'passe'} à ${manches(planned + more)} et finit` : 'finit maintenant'} le ${dayMonth(lastDay())}.` : ''}${movedText(moves, was ? 'ramenée' : 'décalée')}`,
-      !more || !calEffects(s, preview(more)).ends, moves);
-    const b = $(`#spDates [data-day="${day}"]`); if (b) b.focus({ preventScroll: true });
+  const apply = ({ moves = [], more = 0, spend } = {}) => {
+    changeDates(x => change(x, more, spend),
+      () => `${dayMonth(day)} : date ${was ? 'remise' : 'sautée'}.${lastDay() ? ` La saison ${more ? `repasse à ${manches(planned + more)} et finit` : 'finit maintenant'} le ${dayMonth(lastDay())}.` : ''}${movedText(moves, was ? 'ramenée' : 'décalée')}`,
+      true, moves);
+    refocus();
   };
   if (was) {
-    if (memo && memo.fewer === planned) return apply({ more: 1 });   // elle avait perdu une manche à cause de cette date : elle la retrouve
-    const back = memo && memo.ids ? returnShifts(preview(0), memo.ids) : [];
+    // Remettre une date d'une fermeture : d'abord les manches retirées, puis la suite ramenée
+    if (memo && memo.closure ? memo.fewer > 0 : memo && memo.fewer === planned) return apply({ more: 1, spend: memo && memo.closure ? memo : null });   // memo.fewer === planned : ancien format, une date à la fois
+    const x = clone(s); change(x, 0);
+    const back = memo && memo.ids ? returnShifts(x, memo.ids) : [];
     if (!back.length) return apply();
     return chooseModal('Ramener la suite ?', `Les saisons suivantes avaient été décalées à cause de la date du ${dayMonth(day)}.`, [
       { id: 'back', label: 'Ramener la suite', desc: shiftList(back) },
       { id: 'leave', label: 'Garder une semaine libre', desc: 'Les saisons suivantes ne bougent pas.' },
     ], id => apply({ moves: id === 'back' ? back : [] }));
   }
-  const after = preview(0), moves = followingShifts(s, after);
-  if (!moves.length) return apply();
-  const shorter = planned > 1 ? roundDays(preview(-1)).pop() : '';
-  chooseModal(biteTitle(s, moves), `Sans la manche du ${dayMonth(day)}, « ${s.name} » finit le ${dayMonth(roundDays(after).pop())}, alors que « ${moves[0].name} » commence le ${dayMonth(moves[0].was)}.`, [
-    { id: 'shift', label: 'Décaler la suite', desc: shiftList(moves) },
-    ...(shorter ? [{ id: 'fewer', label: 'Garder le calendrier', desc: `« ${s.name} » se joue en ${manches(planned - 1)} et finit le ${dayMonth(shorter)}.` }] : []),
-    { id: 'leave', label: 'Laisser tel quel', desc: 'Deux manches tomberont le même soir.' },
-  ], id => (id === 'shift' ? apply({ moves, keep: { ids: moves.map(m => m.id) } }) : id === 'fewer' ? apply({ more: -1, keep: { fewer: planned - 1 } }) : apply()));
+  if (!followingShifts(s, withSkips(s, [day])).length) return apply();
+  skipDraft = { sid: s.id, days: [day] };
+  renderSeason(); refocus();
+  const bar = $('#spDraft'), r = bar && bar.getBoundingClientRect();   // au téléphone, la barre peut être sous l'écran : on la montre
+  if (r && (r.bottom > innerHeight || r.top < 0)) bar.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'nearest' });
+}
+// La barre du brouillon, sous les dates
+function draftBarHtml(s) {
+  const n = skipDraft.days.length, moves = followingShifts(s, withSkips(s, skipDraft.days));
+  return `<p><b>${n} date${n > 1 ? 's sautées, pas encore enregistrées' : ' sautée, pas encore enregistrée'}.</b><small>${moves.length ? `Sans ${n > 1 ? 'ces dates' : 'cette date'}, « ${esc(s.name)} » déborderait sur « ${esc(moves[0].name)} ». Sautez les autres dates de la fermeture : à l’étape suivante, vous choisirez de retirer des manches ou de décaler la suite.` : 'La saison ne déborde plus sur la suivante.'}</small></p>
+    <button type="button" class="btn ghost" data-draft="cancel">Annuler</button><button type="button" class="btn primary" data-draft="ok">${moves.length ? 'Choisir quoi faire' : 'Enregistrer'}</button>`;
+}
+/* « Valider » le brouillon : combien de manches retirer à la saison, puis décaler ou non les suivantes. Rien n'est enregistré avant « Enregistrer » */
+function closureWindow() {
+  const s = readSeasons().find(x => x.id === currentSeasonId); if (!s || !skipDraft || skipDraft.sid !== s.id) return;
+  const days = skipDraft.days, planned = seasonPrizes(s).planned, max = Math.max(0, Math.min(days.length, planned - 1));
+  const at = k => { const x = withSkips(s, days, k); return { x, moves: followingShifts(s, x), last: roundDays(x).pop(), fx: calEffects(s, x) }; };
+  const save = (k, shift) => {
+    const { x, moves, last, fx } = at(k), mv = shift ? moves : [];
+    const keep = k || mv.length ? { closure: days, fewer: k, ...(mv.length ? { ids: mv.map(m => m.id) } : {}) } : null;
+    skipDraft = null;
+    changeDates(y => {
+      y.schedule = { ...y.schedule, skipped: x.schedule.skipped, ...(keep ? { memo: { ...(y.schedule || {}).memo, ...Object.fromEntries(days.map(d => [d, keep])) } } : {}) };
+      y.prizes = { ...seasonPrizes(y), planned: planned - k };
+    }, () => `${capFirst(dayList(days))} : date${days.length > 1 ? 's sautées' : ' sautée'}.${last ? ` La saison ${k ? `passe à ${manches(planned - k)} et ` : ''}finit le ${dayMonth(last)}.` : ''}${movedText(mv, 'décalée')}`, !fx.ends, mv);
+  };
+  const first = at(0).moves;
+  if (!first.length) return save(0, false);   // plus de débordement : rien à demander
+  let k = 0, shift = true;
+  const ov = document.createElement('div');
+  ov.className = 'modal-ov';
+  const draw = () => {
+    const { moves, last, fx } = at(k), weeks = moves.length ? Math.round((dayDate(moves[0].first) - dayDate(moves[0].was)) / 6048e5) : 0;
+    const nextDays = new Set(moves.flatMap(m => roundDays(readSeasons().find(y => y.id === m.id) || {}))), clash = roundDays(at(k).x).filter(d => nextDays.has(d));
+    const focus = document.activeElement && document.activeElement.dataset.cwk;
+    ov.innerHTML = `<div class="modal cw-box" role="dialog" aria-modal="true" aria-labelledby="cwTitle"><h3 id="cwTitle">${days.length} date${days.length > 1 ? 's sautées' : ' sautée'}</h3><p class="muted">${esc(capFirst(dayList(days)))}.</p>
+      <div class="cw-q"><b>« ${esc(s.name)} »</b>${max ? `<div class="cw-step"><button type="button" class="btn" data-cwk="-1" aria-label="Une manche retirée de moins" ${k ? '' : 'disabled'}>−</button><output aria-live="polite">${k}</output><button type="button" class="btn" data-cwk="1" aria-label="Une manche retirée de plus" ${k < max ? '' : 'disabled'}>+</button><span>manche${k > 1 ? 's retirées' : ' retirée'}</span></div>` : ''}
+        <p class="cw-res">${k ? `Se joue en ${manches(planned - k)}` : `Garde ses ${manches(planned)}`} et finit le ${dayMonth(last)}.${fx.ends ? ' ⚠ La saison se terminera.' : ''}</p></div>
+      <div class="cw-q"><b>Les saisons suivantes</b>${moves.length
+        ? `<label class="cw-opt"><input type="radio" name="cwShift" value="1" ${shift ? 'checked' : ''}> Décaler de ${weeks} semaine${weeks > 1 ? 's' : ''}<small>${esc(shiftList(moves))}</small></label>
+           <label class="cw-opt"><input type="radio" name="cwShift" value="" ${shift ? '' : 'checked'}> Ne pas bouger<small>${clash.length ? `${esc(capFirst(dayList(clash)))} : deux manches le même soir.` : 'Les deux saisons se chevaucheront.'}</small></label>`
+        : `<p class="cw-res">Rien ne bouge : « ${esc(first[0].name)} » commence toujours le ${dayMonth(first[0].was)}.</p>`}</div>
+      <div class="modal-actions"><button type="button" class="btn ghost" data-cwback>Retour aux dates</button><button type="button" class="btn primary" data-cwsave>Enregistrer</button></div></div>`;
+    const f = focus && ov.querySelector(`[data-cwk="${focus}"]:enabled`); (f || ov.querySelector('[data-cwsave]')).focus();
+  };
+  const close = () => { ov.remove(); document.removeEventListener('keydown', onKey, true); };
+  const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
+  ov.addEventListener('change', e => { if (e.target.name === 'cwShift') shift = !!e.target.value; });
+  ov.addEventListener('click', e => {
+    if (e.target === ov || e.target.closest('[data-cwback]')) return close();   // le brouillon reste
+    if (e.target.closest('[data-cwsave]')) { close(); return save(k, shift); }
+    const b = e.target.closest('[data-cwk]'); if (b) { k = Math.min(max, Math.max(0, k + +b.dataset.cwk)); draw(); }
+  });
+  document.addEventListener('keydown', onKey, true);
+  document.body.appendChild(ov); draw();
 }
 /* « Choisir sur le calendrier » : glisser = première et dernière manche, clic = première seulement.
    Rien n'est enregistré avant « Garder ces dates » */
@@ -5054,10 +5127,12 @@ function renderSeason() {
   $('#spPlanned').value = pz.planned || ''; $('#spPlaces').value = pz.places || '';
   const sch = season.schedule || {};
   $('#spDay').value = sch.weekday == null ? '' : String(sch.weekday); $('#spTime').value = sch.time || ''; $('#spStart').value = sch.start || '';
-  const dates = season.virtual ? [] : shownNights(season), clash = sameDay(season);
+  const shown = draftSeason(season), dates = season.virtual ? [] : shownNights(shown), clash = sameDay(season);   // pendant le brouillon, pas d'alerte « même jour » : la fenêtre suivante règle le débordement
   $('#spDatesHelp').textContent = pz.planned ? `Bar fermé ou jour férié ? ${matchMedia('(max-width: 760px)').matches ? 'Touchez' : 'Cliquez sur'} une date pour la sauter. La saison garde le même nombre de manches et finit une semaine plus tard.` : '';
-  $('#spBilan').innerHTML = season.virtual ? '' : cfgSumHtml(season, dates) + clashHtml(clash, false);
-  $('#spDates').innerHTML = pz.planned ? cfgDatesHtml(dates, clash.days) : '';
+  $('#spBilan').innerHTML = season.virtual ? '' : cfgSumHtml(shown, dates) + clashHtml(clash, false);
+  $('#spDates').innerHTML = pz.planned ? cfgDatesHtml(dates, clash.days, shown === season ? [] : (season.schedule || {}).skipped || []) : '';
+  $('#spDraft').hidden = shown === season;
+  $('#spDraft').innerHTML = shown === season ? '' : draftBarHtml(season);
   $('#spOthers').innerHTML = season.virtual ? '' : calInfo([], otherNights(season.groupId || '', season.id));
   // 2. Format des manches : le dernier tournoi, un modèle, ou le tournoi ouvert
   const tpls = readTemplates().sort((x, y) => x.name.localeCompare(y.name, LOCALE));
@@ -5473,6 +5548,8 @@ function bindSeasonEvents() {
   });
   $('#spCalOpen').addEventListener('click', calWindow);
   $('#spDates').addEventListener('click', e => { const b = e.target.closest('[data-day]'); if (b && !b.disabled) toggleSkip(b.dataset.day); });
+  $('#spDraft').addEventListener('click', e => { const b = e.target.closest('[data-draft]'); if (!b) return; if (b.dataset.draft === 'ok') return closureWindow(); skipDraft = null; renderSeason(); });
+  window.addEventListener('beforeunload', e => { if (skipDraft) e.preventDefault(); });   // dates sautées pas encore enregistrées : le navigateur demande
   // Format des manches : dernier tournoi (rien d'enregistré), un modèle, ou le tournoi ouvert
   $('#spFormat').addEventListener('change', e => {
     const v = e.target.value;
@@ -6096,6 +6173,7 @@ function renderSettings() {
   const theme = document.documentElement.dataset.theme === 'emerald' ? 'emerald' : 'purple';
   $$('[data-theme-set]').forEach(b => b.classList.toggle('on', b.dataset.themeSet === theme));
   $('#clubModeSel').value = clubMode || 'money';
+  $('#askKillerCk').checked = localStorage.getItem(KEY_ASK_KILLER) !== '0';
 }
 function openSettings() { settingsView(false); renderSettings(); $('#settingsOv').hidden = false; }
 function settingsView(account) { $('#settingsOv').classList.toggle('only-account', account); $('#settingsTitle').textContent = account ? T('Compte et données', 'Account and data', 'Cuenta y datos') : T('Réglages', 'Settings', 'Ajustes'); }
@@ -6116,6 +6194,7 @@ function openAnn() {
 function initSettings() {
   $('#btnSettings').addEventListener('click', openSettings);
   $('#btnSettingsClose').addEventListener('click', closeSettings);
+  $('#askKillerCk').addEventListener('change', e => store(KEY_ASK_KILLER, e.target.checked ? '1' : '0'));
   const saveAnn = () => { try { localStorage.setItem('chipclock.ann', JSON.stringify({ text: $('#annText').value.slice(0, 2000), every: +$('#annEvery').value || 12 })); } catch (e) { } renderTicker(); };
   $('#annText').addEventListener('input', saveAnn);
   $('#annEvery').addEventListener('change', saveAnn);
