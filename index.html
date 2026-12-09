@@ -27,7 +27,7 @@ try {
 try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.documentElement.dataset.theme = 'emerald'; } catch (e) {}</script>
 <link rel="stylesheet" href="fonts/fonts.css">
 <!-- ?v= : numéro de version, à augmenter à chaque modification pour que les navigateurs rechargent les fichiers -->
-<link rel="stylesheet" href="styles.css?v=223">
+<link rel="stylesheet" href="styles.css?v=225">
 <meta http-equiv="Cache-Control" content="no-cache">
 </head>
 <body>
@@ -188,6 +188,8 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
               <div class="blinds" id="blinds"></div>
               <div class="bb-ante" id="curAnte" hidden></div>
               <div class="next" id="nextLevel"></div>
+              <svg class="d-ecu" id="dEcu" viewBox="8 4 84 88" aria-hidden="true"><path d="M18 6L82 6L90 14L90 22.4L56 22.4L56 24L54.4 24L54.4 89L56 89L56 90.6L44 90.6L44 89L45.6 89L45.6 24L44 24L44 22.4L10 22.4L10 14ZM10 25.6L23.4 25.6L23.4 72.06L10 60ZM90 25.6L76.6 25.6L76.6 72.06L90 60ZM27.47 25.6L40.8 25.6L40.8 27.2L42.4 27.2L42.4 45.25ZM72.53 25.6L59.2 25.6L59.2 27.2L57.6 27.2L57.6 45.25ZM26.6 29.75L42.4 50.54L42.4 85.8L40.8 85.8L40.8 87.72L26.6 74.94ZM73.4 29.75L57.6 50.54L57.6 85.8L59.2 85.8L59.2 87.72L73.4 74.94Z"/></svg>
+              <div class="d-phrase" id="dPhrase"></div>
             </div>
             <div id="boardSeats"></div>
           </div>
@@ -227,6 +229,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
     </div>
     <!-- Écran TV (?tv) : dessiné en 1920 x 1080 puis mis à l'échelle de la fenêtre ; la table ci-dessus y est déplacée au démarrage -->
     <div class="tv-stage" id="tvStage" hidden>
+      <div class="tension"></div>
       <div class="tv-head"><img src="itm.svg?v=3" alt="ITM"><div class="tv-name" id="tvName"></div><div class="tv-time" id="tvTime"></div></div>
       <div class="tv-col" id="tvLeft"></div>
       <div class="tv-col right" id="tvRight"></div>
@@ -234,6 +237,9 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
       <div class="tv-note" id="tvNote" hidden></div>
       <div class="tv-plan" id="tvPlan"></div>
       <div class="tv-start" id="tvStart"></div>
+      <div class="d-voile" id="dVoile"></div>
+      <div class="reflet" id="reflet"><i></i></div>
+      <svg class="fx-b" id="fxB" viewBox="0 0 1920 1080" aria-hidden="true"><rect x="16" y="16" width="1888" height="1048" rx="30" pathLength="1"/></svg>
     </div>
   </section>
 
@@ -589,6 +595,11 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
       <p class="help">Décoché : un joueur s'élimine d'un clic. La question reste posée avec les bounties ou des points par KO. Sans elle, les KO ne comptent ni dans les fiches des joueurs ni pour départager les saisons.</p>
     </section>
     <section class="set-block">
+      <h4>Écran TV</h4>
+      <label class="tc-ck"><input type="checkbox" id="bubbleFxCk"> Mise en scène de la bulle</label>
+      <p class="help">La tension monte sur la TV à l'approche de la bulle, puis un effet de quelques secondes quand elle éclate.</p>
+    </section>
+    <section class="set-block">
       <h4>Thème</h4>
       <div class="theme-pick">
         <button class="theme-opt" data-theme-set="purple"><span class="sw sw-purple"></span>Bordeaux &amp; or</button>
@@ -719,7 +730,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
 <div id="playerVeil" hidden></div>
 <div id="playerMenu" class="m-menu" role="dialog" aria-label="Actions" hidden></div>
 <div id="toast" class="toast"></div>
-<script src="app.js?v=214"></script>
+<script src="app.js?v=217"></script>
 <script src="sync.js?v=17"></script>
 </body>
 </html>

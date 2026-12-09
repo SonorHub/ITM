@@ -873,7 +873,7 @@ function drawRing(g, r) {
     g.innerHTML = Array.from({ length: r.n }, (_, i) => {
       const at = L * i / r.n, a = p.getPointAtLength(at), b = p.getPointAtLength((at + 1) % L);
       const q = Math.hypot(b.x - a.x, b.y - a.y) || 1, big = !i || (r.n - i) % r.major === 0, h = (big ? 16 : 7) / q, x = -(b.y - a.y) * h, y = (b.x - a.x) * h;
-      return `<line class="tick" stroke-width="${big ? 8 : 4}" x1="${a.x - x}" y1="${a.y - y}" x2="${a.x + x}" y2="${a.y + y}"/>`;
+      return `<line class="tick" style="--i:${i}" stroke-width="${big ? 8 : 4}" x1="${a.x - x}" y1="${a.y - y}" x2="${a.x + x}" y2="${a.y + y}"/>`;
     }).join('');
     g._ring = `${r.n}/${r.major}`; g._left = null;
   }
@@ -892,7 +892,7 @@ function renderClock() {
   if (activeTab === 'tournoi') {
     // Toujours en minutes, même au-delà d'une heure (89:59) ; chaque chiffre a sa case : rien ne bouge d'une seconde à l'autre
     const s = Math.max(0, Math.ceil(rem / 1000)), txt = it ? `${pad(Math.floor(s / 60))}:${pad(s % 60)}` : '--:--';
-    if (put($('#clock'), [...txt].map(c => `<i${c === ':' ? ' class="d"' : ''}>${c}</i>`).join(''))) $('#clock').classList.toggle('long', txt.length > 5);
+    if (!burstLock && put($('#clock'), [...txt].map(c => `<i${c === ':' ? ' class="d"' : ''}>${c}</i>`).join(''))) $('#clock').classList.toggle('long', txt.length > 5);
     renderRing(it);
     renderFelt(it, fin);
     $('#clockPanel').classList.toggle('paused', !S.clock.running);
@@ -941,8 +941,9 @@ function renderFelt(it, fin) {
   const after = nextLevelAfter(i), nxt = S.structure[i + 1], lvl = brk ? (after ? after.it : blindsAt(i)) : it;   // en pause : les blindes de la reprise
   const inMoney = isFreeroll() ? T('dans les lots', 'in the prizes', 'en los premios') : T('dans l’argent', 'in the money', 'en dinero'), won = inMoney[0].toUpperCase() + inMoney.slice(1);
   const just = h && !on && h.itmAt && Date.now() - h.itmAt < 12000;
+  const bub = DISPLAY && !fin && !on && (burstLock || bubbleFx() && bubbleAway() === 0);   // TV : « C'est la bulle » en grand, gardé pendant la montée de l'éclatement
   const label = fin ? T('Tournoi terminé', 'Tournament over', 'Torneo terminado') : on && h.burst ? T('La bulle a éclaté', 'The bubble has burst', 'Se rompió la burbuja')
-    : on ? T('Main par main', 'Hand for hand', 'Mano por mano') : just ? T(`${won} !`, `${won}!`, `¡${won}!`)
+    : on ? T('Main par main', 'Hand for hand', 'Mano por mano') : just ? T(`${won} !`, `${won}!`, `¡${won}!`) : bub ? T('C’est la bulle', 'On the bubble', 'En la burbuja')
     : !it ? '—' : (brk ? T('Pause', 'Break', 'Pausa') : T(`Niveau ${ln[i]}`, `Level ${ln[i]}`, `Nivel ${ln[i]}`)) + (S.clock.running ? '' : T(', en attente', ', on hold', ', en espera'));
   const w = fin && active()[0], n = active().length;
   const next = fin ? `<b>${esc(w ? shortName(w.name) : '')}</b><br>${T('remporte le tournoi !', 'wins the tournament!', '¡gana el torneo!')}${S.deal && S.deal.ended ? ` <small>${T('deal', 'deal', 'trato')}</small>` : ''}`
@@ -951,7 +952,7 @@ function renderFelt(it, fin) {
     : brk && after ? T(`à la reprise, niveau ${ln[after.i]}`, `then level ${ln[after.i]}`, `después, nivel ${ln[after.i]}`)
     : nxt && nxt.type === 'pause' ? T(`Ensuite <b>pause de ${nxt.min} min</b>`, `Next <b>${nxt.min} min break</b>`, `Después <b>pausa de ${nxt.min} min</b>`)
     : nxt ? `${T('Ensuite', 'Next', 'Después')} <b>${fmtBlind(nxt.sb)} / ${fmtBlind(nxt.bb)}</b>` : T('Dernier niveau', 'Last level', 'Último nivel');
-  const lab = $('#levelLabel'), strong = !!(fin || on || just), ante = !fin && S.settings.antes && lvl && lvl.ante ? `BB Ante ${fmtBlind(lvl.ante)}` : '';
+  const lab = $('#levelLabel'), strong = !!(fin || on || just || bub), ante = !fin && S.settings.antes && lvl && lvl.ante ? `BB Ante ${fmtBlind(lvl.ante)}` : '';
   $('#clockPanel').classList.toggle('done', fin);
   if (put(lab, label)) { lab.classList.toggle('strong', strong); fitFelt(lab, 860, .65); }
   if (put($('#blinds'), lvl ? `${fmtBlind(lvl.sb)}<i>/</i>${fmtBlind(lvl.bb)}` : '—')) fitFelt($('#blinds'), 960, .55);
@@ -1025,6 +1026,56 @@ function renderBoardSeats() {
   put($('#boardSeats'), players.filter(p => spots[p.seat - 1]).map(p => { const [x, y] = spots[p.seat - 1]; return `<div class="b-seat" style="left:${((630 + x) / 12.6).toFixed(2)}%;top:${((409.5 + y) / 8.19).toFixed(2)}%" title="${esc(p.name)}"><b>${p.seat}</b><span>${esc(nameInitial(p.name, names))}</span></div>`; }).join(''));
 }
 
+/* ---------- La bulle sur la TV : montée en tension puis éclatement (maquettes docs/maquette/bulle*.html, variante D) ---------- */
+const KEY_BUBBLE_FX = 'chipclock.bubbleFx', KEY_TV_BUBBLES = 'itm.tvBubbles';
+// Éliminations avant la bulle : 0 = c'est la bulle, -1 = pas de bulle ou passée
+const bubbleAway = () => { const n = prizePlaces(); return n > 0 && S.entrants.length > n ? active().length - n - 1 : -1; };
+const bubbleFx = () => localStorage.getItem(KEY_BUBBLE_FX) !== '0' && prizePlaces() > 1;
+let burstLock = false;   // les chiffres de l'horloge sont pris par l'éclatement
+function playBurst() {
+  let seen = [];
+  try { seen = JSON.parse(localStorage.getItem(KEY_TV_BUBBLES)) || []; } catch (e) { }
+  if (seen.includes(S.id)) return;   // une seule fois par tournoi, même après Annuler (mémoire propre à la TV)
+  try { localStorage.setItem(KEY_TV_BUBBLES, JSON.stringify([...seen, S.id].slice(-30))); } catch (e) { }
+  const cells = [...$('#clock').children];
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || cells.length !== 5) return;
+  const T8 = 8000, FORT = 1000, p = $('#clockPanel'), lab = $('#levelLabel'), bl = $('#blinds'), nx = $('#nextLevel'), ph = $('#dPhrase'), ecu = $('#dEcu'), voile = $('#dVoile'), fx = $('#fxB');
+  const anim = (el, kf, o) => el.animate(kf, { fill: 'both', ...o }), out = [{ opacity: 1 }, { opacity: 0 }], inn = [{ opacity: 0 }, { opacity: 1 }];
+  const W = { I: '.42em', T: '.66em', M: '1em', '!': '.4em' }, pos = 'translate(-50%, -50%)';
+  const time = () => { const s = Math.max(0, Math.ceil(S.clock.remaining / 1000)); return `${pad(Math.floor(s / 60))}:${pad(s % 60)}`; };
+  const flip = (i, ch, or, at) => setTimeout(() => {
+    const c = cells[i];
+    c.animate([{ transform: 'rotateX(0)' }, { transform: 'rotateX(90deg)' }], { duration: 120, easing: 'ease-in' }).onfinish = () => {
+      c.textContent = or ? ch : time()[i];
+      c.classList.toggle('or', or); c.classList.toggle('vide', or && ch === '');
+      c.style.width = or ? W[ch] || '' : '';
+      c.animate([{ transform: 'rotateX(-90deg)' }, { transform: 'none' }], { duration: 150, easing: 'ease-out' });
+    };
+  }, at);
+  const reflet = delay => anim($('#reflet i'), [{ opacity: 1, transform: 'translateX(-400px) skewX(-18deg)' }, { opacity: 1, transform: 'translateX(1500px) skewX(-18deg)' }], { duration: 1300, delay, easing: 'ease-in-out' });
+  ph.textContent = isFreeroll() ? T('Tous dans les lots', 'All in the prizes', 'Todos en los premios') : T('Tous dans l’argent', 'All in the money', 'Todos en dinero');
+  burstLock = true; renderClock();
+  p.classList.add('remplit');
+  anim(fx, [{ opacity: 1 }, { opacity: 1 }], { duration: 10 });
+  anim(fx.firstElementChild, [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: FORT, easing: 'cubic-bezier(.5,0,.5,1)' });
+  setTimeout(() => {
+    anim(voile, inn, { duration: 450 });
+    ['I', 'T', '', 'M', '!'].forEach((ch, i) => flip(i, ch, true, i * 80));
+    [lab, bl, nx].forEach(el => anim(el, out, { duration: 220 }));
+    anim(ecu, [{ opacity: 0, transform: pos + ' scale(.6)' }, { opacity: 1, transform: pos }], { duration: 450, delay: 120, easing: 'cubic-bezier(.2,.9,.3,1.25)' });
+    anim(ph, [{ opacity: 0, transform: pos + ' scale(.92)' }, { opacity: 1, transform: pos }], { duration: 450, delay: 380, easing: 'ease-out' });
+    reflet(400);
+    setTimeout(() => reflet(0), T8 / 2 - FORT);
+  }, FORT);
+  setTimeout(() => { p.classList.remove('remplit'); cells.forEach((c, i) => flip(i, '', false, i * 80)); }, T8 - 1100);
+  setTimeout(() => {
+    burstLock = false; renderClock();   // la bulle est passée : le titre redevient le niveau
+    [ecu, ph].forEach(el => anim(el, [{ opacity: 1, transform: pos }, { opacity: 0, transform: pos + ' scale(.85)' }], { duration: 300 }));
+    [lab, bl, nx].forEach(el => anim(el, inn, { duration: 300, delay: 250 }));
+    anim(voile, out, { duration: 700 }); anim(fx, out, { duration: 700 });
+  }, T8 - 800);
+}
+
 /* ---------- Écran TV (?tv) : ce qui entoure la table. Tailles en pixels d'un écran 1920 x 1080 ---------- */
 /* Places au départ : affichées tant que l'horloge n'a jamais été lancée */
 const tvPlanOn = () => !S.clock.running && !S.clock.elapsed && seatingExists() && active().length === S.entrants.length;
@@ -1032,17 +1083,24 @@ const TV_PAGE_MS = 10000;   // au-delà de dix tables, ou de huit déplacements 
 // Pages égales : 12 tables en 6 et 6, pas 10 et 2
 const tvPage = (list, size) => { const pages = Math.ceil(list.length / size) || 1, per = Math.ceil(list.length / pages); return list.slice(Math.floor(Date.now() / TV_PAGE_MS) % pages * per).slice(0, per); };
 function renderTvLive(nb, fin) {
-  const st = stats(), it = cur(), h = S.h4h && S.h4h.on && !fin ? S.h4h : null, mv = movesNow(), list = mv && mv.items.length > 2, plan = tvPlanOn();
-  $('#tvStage').classList.toggle('plan', plan);
+  const st = stats(), it = cur(), h = S.h4h && S.h4h.on && !fin ? S.h4h : null, mv = movesNow(), list = mv && mv.items.length > 2, plan = tvPlanOn(), stage = $('#tvStage');
+  stage.classList.toggle('plan', plan);
+  if (S.bubbleAt && Date.now() - S.bubbleAt < 15000 && bubbleFx()) playBurst();
   if (plan) return renderTvPlan();
 
   // À gauche : les chiffres, ou la liste des joueurs à déplacer pendant une minute
-  const L = $('#tvLeft'), facts = [];
-  if (!list) {
-    const left = regMsLeft(), n = prizePlaces(), away = n > 0 && S.entrants.length > n ? st.active - n - 1 : -1, rs = rebuyStatus();
+  const L = $('#tvLeft'), facts = [], rs = rebuyStatus();
+  {
+    const left = regMsLeft(), away = bubbleAway(), e = !fin && left == null && bubbleFx() && away >= 0 && away <= 4 ? away : -1;
+    stage.classList.toggle('mise', e >= 0);
+    if (e >= 0) stage.dataset.e = e; else delete stage.dataset.e;
     facts.push([T('Joueurs', 'Players', 'Jugadores'), `${st.active}<small> ${T('sur', 'of', 'de')} ${st.entries}</small>`,
       fin ? '' : left != null ? T(`Inscriptions ${fmtMin(Math.ceil(left / 60000))}`, `Registration ${fmtMin(Math.ceil(left / 60000))}`, `Inscripción ${fmtMin(Math.ceil(left / 60000))}`)
-        : away === 0 ? T('C’est la bulle', 'On the bubble', 'En la burbuja') : away > 0 && away <= 5 ? T(`${away} avant la bulle`, `${away} to the bubble`, `${away} para la burbuja`) : '']);
+        : away === 0 ? T('C’est la bulle', 'On the bubble', 'En la burbuja') : away > 0 && away <= 5 ? T(`${away} avant la bulle`, `${away} to the bubble`, `${away} para la burbuja`) : '', false,
+      e >= 0 ? `<div class="reserve">${[0, 1, 2, 3].map(k => `<i${k < e ? ' class="on"' : ''}></i>`).join('')}</div>` : '']);
+  }
+  const fact = f => `<div class="fact${f[3] ? ' hot' : ''}"><span>${f[0]}</span><b>${f[1]}</b>${f[2] ? `<small>${f[2]}</small>` : ''}${f[4] || ''}</div>`;
+  if (!list) {
     if (st.active) facts.push([T('Tapis moyen', 'Average stack', 'Stack medio'), fmtChips(st.chips / st.active), avgBB(st)]);
     if (nb && !fin) facts.push([T('Pause dans', 'Break in', 'Pausa en'), fmtMin(Math.ceil(nb / 60000)), '']);
     if (S.settings.rebuysOn && rs !== 'closed' && !fin) facts.push([T('Recaves', 'Rebuys', 'Recompras'), st.rebuys,
@@ -1055,12 +1113,12 @@ function renderTvLive(nb, fin) {
       } else facts.push(['Bounty', fmtMoney(Math.round(S.payout.bounty * 100)), T('par tête', 'per player', 'por jugador')]);
     }
   }
-  const page = list ? tvPage(mv.items, 8) : [], broken = list && mv.broken && mv.broken.length ? mv.broken : null, one = broken && Object.keys(tableGroups()).length === 1;
+  const page = list ? tvPage(mv.items, 6) : [], broken = list && mv.broken && mv.broken.length ? mv.broken : null, one = broken && Object.keys(tableGroups()).length === 1;
   if (put(L, list
-    ? `<h3>${one ? T('Table finale', 'Final table', 'Mesa final') : broken ? brokenTxt(broken) : T('Changez de place', 'Change seats', 'Cambien de sitio')}</h3><ol>${page.map(m => `<li>${esc(m.name)}<span>${one ? T(`siège ${m.seat}`, `seat ${m.seat}`, `asiento ${m.seat}`) : seatTxt(m)}</span></li>`).join('')}</ol>`
-    : facts.map(f => `<div class="fact${f[3] ? ' hot' : ''}"><span>${f[0]}</span><b>${f[1]}</b>${f[2] ? `<small>${f[2]}</small>` : ''}</div>`).join(''))) {
+    ? `${fact(facts[0])}<h3>${one ? T('Table finale', 'Final table', 'Mesa final') : broken ? brokenTxt(broken) : T('Changez de place', 'Change seats', 'Cambien de sitio')}</h3><ol>${page.map(m => `<li>${esc(m.name)}<span>${one ? T(`siège ${m.seat}`, `seat ${m.seat}`, `asiento ${m.seat}`) : seatTxt(m)}</span></li>`).join('')}</ol>`
+    : facts.map(fact).join(''))) {
     L.classList.toggle('moves', !!list);
-    L.classList.toggle('tight', list ? page.length > 6 : facts.length > 4);
+    L.classList.toggle('tight', list ? page.length > 4 : facts.length > 4);
     $$('.fact > b, .fact > small, h3, li', L).forEach(x => fitText(x, x.clientWidth, x.tagName === 'B' ? .44 : .8));
   }
 
@@ -2026,8 +2084,10 @@ async function mergePlayers(from, into) {
 function eliminate(e, by = null) {
   if (e.eliminated || active().length < 2) return;   // jamais 0 joueur en jeu : le dernier est le vainqueur
   checkpoint(`Élimination de ${e.name}`);
-  const fromTable = e.table;
+  const fromTable = e.table, was = active().length, n = prizePlaces();
   e.eliminated = true; e.elimOrder = ++S.elimSeq; e.table = null; e.seat = null;
+  // La bulle éclate : la TV joue l'effet si la marque a moins de 15 s (voir playBurst)
+  if (nightLots() && n > 1 && S.entrants.length > n && was > n && was - 1 <= n && was - 1 >= 2 && !S.deal) S.bubbleAt = Date.now();
   // Main par main : on note la main jouée, pour repérer deux joueurs sautés sur la même main
   const h = S.h4h && S.h4h.on ? S.h4h : null;
   if (h) { e.h4hHand = `${h.sid || 0}:${h.hands}`; e.h4hTable = fromTable; }
@@ -2157,8 +2217,9 @@ function endResult() {
   const gain = (e, p) => fr ? (nightLots() && lotOf(S, p) ? lotOf(S, p) : '')
     : (v => v ? fmtMoney(v) : '')(prizeOf(e, p, fin) + (bs ? Math.round(bs.cash[e.id] * 100) : 0));
   const inDeal = e => !!(S.deal && S.deal.amounts[e.id] != null);   // payé par le deal, même hors des places payées prévues
-  const places = S.entrants.filter(e => pm[e.id] && (pm[e.id] <= Math.max(3, prizePlaces()) || inDeal(e))).sort((a, b) => pm[a.id] - pm[b.id])
-    .map(e => ({ key: e.pid || e.name.toLowerCase(), name: e.name, place: pm[e.id], gain: gain(e, pm[e.id]) }));
+  const all = S.entrants.filter(e => pm[e.id]).sort((a, b) => pm[a.id] - pm[b.id])
+    .map(e => ({ key: e.pid || e.name.toLowerCase(), name: e.name, place: pm[e.id], gain: gain(e, pm[e.id]), paid: pm[e.id] <= Math.max(3, prizePlaces()) || inDeal(e) }));
+  const places = all.filter(p => p.paid);
   const season = S.seasonId && readSeasons().find(x => x.id === S.seasonId);
   let rank = null;
   if (season) {
@@ -2193,7 +2254,7 @@ function endResult() {
   // Bounties gagnés hors des places affichées : à ne pas oublier de payer
   const bounties = !bs ? [] : S.entrants.filter(e => bs.cash[e.id] > 0 && !places.some(p => p.name === e.name))
     .map(e => ({ name: e.name, gain: fmtMoney(Math.round(bs.cash[e.id] * 100)) }));
-  return { winner: places[0] ? places[0].name : '', places, rank, stats, bounties, secs };
+  return { winner: places[0] ? places[0].name : '', places, all, rank, stats, bounties, secs };
 }
 /* « +16 pts ce soir, 3e de la saison (▲13) » ; le dernier soir, seulement les points */
 const tonightTxt = p => p.tonight == null ? '' : T(`+${ptsTxt(p.tonight)} ce soir`, `+${ptsTxt(p.tonight)} tonight`, `+${ptsTxt(p.tonight)} hoy`);
@@ -2240,12 +2301,12 @@ const endHead = k => [k ? T(`Manche ${k.round}`, `Round ${k.round}`, `Jornada ${
   !k ? T(`${S.entrants.length} joueurs`, `${S.entrants.length} players`, `${S.entrants.length} jugadores`) : k.final ? T('Dernière manche de la saison', 'Last round of the season', 'Última jornada de la temporada') : k.name];
 /* La soirée : le gagnant sur la table, 2e et 3e dessous, à droite le classement de la saison ou les autres lots */
 function nightHtml(r) {
-  const k = r.rank, live = k && !k.final, money = !isFreeroll(), reste = r.places.slice(3), tabs = live && reste.length > 3, tab = tabs && S.endTab !== 'rank' ? 'lots' : 'rank';
-  const others = money ? T('Les autres gains', 'Other payouts', 'Los otros premios') : T('Les autres lots', 'Other prizes', 'Los otros premios');
+  const k = r.rank, live = k && !k.final, money = !isFreeroll(), reste = (live ? r.places : r.all).slice(3), tabs = live && reste.length > 3, tab = tabs && S.endTab !== 'rank' ? 'lots' : 'rank';
+  const others = !live && reste.some(x => !x.paid) ? T('Classement', 'Standings', 'Clasificación') : money ? T('Les autres gains', 'Other payouts', 'Los otros premios') : T('Les autres lots', 'Other prizes', 'Los otros premios');
   const h2 = t => t ? `<h2>${t}</h2>` : '';
   const lotList = title => {
     const n = DISPLAY ? Math.max(0, reste.length - ES_MAX) : 0;   // l'ordinateur et le téléphone font défiler
-    return `${h2(title)}<ul class="es-rank ch-ll">${reste.slice(0, reste.length - n).map(x => `<li><span class="es-rk">${x.place}</span><b>${esName(x.name)}</b><em>${esMots(x.gain)}</em></li>`).join('')}</ul>${n ? `<div class="ch-plus">${T(`et ${n} autre${n > 1 ? 's lots' : ' lot'}`, `and ${n} more`, `y ${n} más`)}</div>` : ''}`;
+    return `${h2(title)}<ul class="es-rank ch-ll">${reste.slice(0, reste.length - n).map(x => `<li><span class="es-rk">${x.place}</span><b>${esName(x.name)}</b><em>${esMots(x.gain)}</em></li>`).join('')}</ul>${n ? `<div class="ch-plus">${reste.some(x => !x.paid) ? T(`et ${n} autre${n > 1 ? 's joueurs' : ' joueur'}`, `and ${n} more player${n > 1 ? 's' : ''}`, `y ${n} jugador${n > 1 ? 'es' : ''} más`) : T(`et ${n} autre${n > 1 ? 's lots' : ' lot'}`, `and ${n} more`, `y ${n} más`)}</div>` : ''}`;
   };
   const standings = title => {
     const n = k.rows.length - ES_MAX;
@@ -6223,6 +6284,7 @@ function renderSettings() {
   $$('[data-theme-set]').forEach(b => b.classList.toggle('on', b.dataset.themeSet === theme));
   $('#clubModeSel').value = clubMode || 'money';
   $('#askKillerCk').checked = localStorage.getItem(KEY_ASK_KILLER) !== '0';
+  $('#bubbleFxCk').checked = localStorage.getItem(KEY_BUBBLE_FX) !== '0';
 }
 function openSettings() { settingsView(false); renderSettings(); $('#settingsOv').hidden = false; }
 function settingsView(account) { $('#settingsOv').classList.toggle('only-account', account); $('#settingsTitle').textContent = account ? T('Compte et données', 'Account and data', 'Cuenta y datos') : T('Réglages', 'Settings', 'Ajustes'); }
@@ -6244,6 +6306,7 @@ function initSettings() {
   $('#btnSettings').addEventListener('click', openSettings);
   $('#btnSettingsClose').addEventListener('click', closeSettings);
   $('#askKillerCk').addEventListener('change', e => store(KEY_ASK_KILLER, e.target.checked ? '1' : '0'));
+  $('#bubbleFxCk').addEventListener('change', e => store(KEY_BUBBLE_FX, e.target.checked ? '1' : '0'));
   const saveAnn = () => { try { localStorage.setItem('chipclock.ann', JSON.stringify({ text: $('#annText').value.slice(0, 2000), every: +$('#annEvery').value || 12 })); } catch (e) { } renderTicker(); };
   $('#annText').addEventListener('input', saveAnn);
   $('#annEvery').addEventListener('change', saveAnn);
