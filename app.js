@@ -1868,8 +1868,7 @@ function pickPlayer(title, sub, candidates, cb, { none, rebuy, skipBox } = {}) {
     ${folded ? `<details class="pick-more"><summary>${T('Autres tables', 'Other tables', 'Otras mesas')}</summary>${pickGroups(far)}</details>` : ''}
     ${skipBox ? `<label class="pick-skip"><input type="checkbox" data-skipbox> ${T('Ne plus demander (se change dans ⚙ Réglages)', 'Don’t ask again (change in ⚙ Settings)', 'No volver a preguntar (se cambia en ⚙ Ajustes)')}</label>` : ''}
     <div class="modal-actions">${rebuy ? `<button type="button" class="btn" data-rebuy>${T('Il recave (reste en jeu)', 'Rebuys (stays in)', 'Recompra (sigue en juego)')}</button>` : ''}<button type="button" class="btn" data-pick="">${none || T('Sans préciser', 'Skip', 'Sin precisar')}</button><button type="button" class="btn ghost" data-cancel>${T('Annuler', 'Cancel', 'Cancelar')}</button></div></div>`;
-  const close = () => { ov.remove(); document.removeEventListener('keydown', onKey, true); };
-  const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  const close = overlayClose(ov);
   ov.addEventListener('click', e => {
     if (e.target === ov || e.target.closest('[data-cancel]')) return close();
     if (e.target.closest('[data-rebuy]')) { close(); return rebuy(); }
@@ -1877,7 +1876,6 @@ function pickPlayer(title, sub, candidates, cb, { none, rebuy, skipBox } = {}) {
     if (skipBox && ov.querySelector('[data-skipbox]').checked) store(KEY_ASK_KILLER, '0');
     close(); cb(b.dataset.pick || null);
   });
-  document.addEventListener('keydown', onKey, true);
   document.body.appendChild(ov);
 }
 function eliminatorCandidates(victim) {
@@ -2058,8 +2056,7 @@ function askSameHand(e, others) {
   const names = others.map(x => x.name).join(', ');
   const ov = document.createElement('div');
   ov.className = 'modal-ov';
-  const close = () => { ov.remove(); document.removeEventListener('keydown', onKey, true); };
-  const onKey = ev => { if (ev.key === 'Escape') { ev.stopPropagation(); close(); } };
+  const close = overlayClose(ov);
   const ranked = [];   // du plus gros au plus petit tapis de début de main
   const draw = () => {
     const left = group.filter(x => !ranked.includes(x));
@@ -2081,7 +2078,6 @@ function askSameHand(e, others) {
     close(); applySameHand(ranked);
   });
   draw();
-  document.addEventListener('keydown', onKey, true);
   document.body.appendChild(ov);
 }
 function applySameHand(ranked) {
@@ -2846,9 +2842,8 @@ function chooseModal(title, sub, options, cb, { back, cancel, top = '' } = {}) {
   ov.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><h3>${esc(title)}</h3><p class="muted">${esc(sub)}</p>${top}
     <div class="choice-list">${options.map(o => o.sub ? btn(o, 'data-unfold aria-expanded="false"', ' ▾') + `<div class="choice-list choice-sub" hidden>${o.sub.map(c => btn(c)).join('')}</div>` : btn(o)).join('')}</div>
     <div class="modal-actions">${back ? `<button class="btn ghost" data-back>← ${esc(T('Précédent', 'Back', 'Anterior'))}</button><span class="spacer"></span>` : ''}<button class="btn ghost" data-cancel>${esc(T('Annuler', 'Cancel', 'Cancelar'))}</button></div></div>`;
-  const close = () => { ov.remove(); document.removeEventListener('keydown', onKey, true); };
+  const close = overlayClose(ov, () => dismiss());
   const dismiss = () => { close(); if (cancel) cancel(); };
-  const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); dismiss(); } };
   ov.addEventListener('click', e => {
     if (e.target === ov || e.target.closest('[data-cancel]')) return dismiss();
     if (e.target.closest('[data-back]')) { close(); return back(); }
@@ -2857,7 +2852,6 @@ function chooseModal(title, sub, options, cb, { back, cancel, top = '' } = {}) {
     const b = e.target.closest('[data-choice]'); if (!b) return;
     close(); cb(b.dataset.choice);
   });
-  document.addEventListener('keydown', onKey, true);
   document.body.appendChild(ov);
 }
 
@@ -3096,14 +3090,19 @@ function tplFacts(t, d) {
     [T('Durée', 'Length', 'Duración'), b && !b.levels ? fmtHours(planStructure(d.settings.assist, d.settings).end / 60) : b ? b.dur : d.dur || fmtHours(dur / 60)], [T('Niveaux', 'Levels', 'Niveles'), `${lv.length} × ${lv[0].min} min`]];
   return `<div class="tv-facts">${facts.map(([k, v]) => `<span><small>${esc(k)}</small><b>${esc(v)}</b></span>`).join('')}</div>`;
 }
+/* Fermeture commune des fenêtres : renvoie close(), Échap appelle onEsc (close par défaut), onOther reçoit les autres touches */
+function overlayClose(ov, onEsc, onOther) {
+  const close = () => { ov.remove(); document.removeEventListener('keydown', onKey, true); };
+  const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); (onEsc || close)(); } else if (onOther) onOther(e); };
+  document.addEventListener('keydown', onKey, true);
+  return close;
+}
 function qqModal(cls, html) {
   const ov = document.createElement('div');
   ov.className = 'modal-ov qq-dialog';
   ov.innerHTML = `<div class="modal ${cls}" role="dialog" aria-modal="true">${html}</div>`;
-  const close = () => { ov.remove(); document.removeEventListener('keydown', onKey, true); };
-  const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  const close = overlayClose(ov);
   ov.addEventListener('click', e => { if (e.target === ov || e.target.closest('[data-close]')) close(); });
-  document.addEventListener('keydown', onKey, true);
   document.body.appendChild(ov);
   return { ov, close };
 }
@@ -4797,15 +4796,13 @@ function closureWindow() {
       <div class="modal-actions"><button type="button" class="btn ghost" data-cwback>Retour aux dates</button><button type="button" class="btn primary" data-cwsave>Enregistrer</button></div></div>`;
     const f = focus && ov.querySelector(`[data-cwk="${focus}"]:enabled`); (f || ov.querySelector('[data-cwsave]')).focus();
   };
-  const close = () => { ov.remove(); document.removeEventListener('keydown', onKey, true); };
-  const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
+  const close = overlayClose(ov);
   ov.addEventListener('change', e => { if (e.target.name === 'cwShift') shift = !!e.target.value; });
   ov.addEventListener('click', e => {
     if (e.target === ov || e.target.closest('[data-cwback]')) return close();   // le brouillon reste
     if (e.target.closest('[data-cwsave]')) { close(); return save(k, shift); }
     const b = e.target.closest('[data-cwk]'); if (b) { k = Math.min(max, Math.max(0, k + +b.dataset.cwk)); draw(); }
   });
-  document.addEventListener('keydown', onKey, true);
   document.body.appendChild(ov); draw();
 }
 /* « Choisir sur le calendrier » : glisser = première et dernière manche, clic = première seulement.
@@ -4833,8 +4830,7 @@ function calWindow() {
     if (planned) draft.prizes = { ...pz, planned };
     changed = true; draw();
   };
-  const close = () => { ov.remove(); document.removeEventListener('keydown', onKey, true); };
-  const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
+  const close = overlayClose(ov);
   const keep = () => {
     close(); if (!changed) return;
     const { start, weekday } = draft.schedule, planned = draft.prizes.planned;
@@ -4850,7 +4846,6 @@ function calWindow() {
     const nav = e.target.closest('[data-calnav]'); if (nav) { month = shiftMonth(month, +nav.dataset.calnav); return draw(); }
     const d = e.target.closest('[data-calday]'); if (d) pick(d.dataset.calday);
   });
-  document.addEventListener('keydown', onKey, true);
   document.body.appendChild(ov); draw();
   ov.querySelector('[data-keep]').focus();
 }
@@ -5308,11 +5303,7 @@ function seasonWizard() {
     toast(T(`Saison « ${s.name} » prête : les prochains tournois y seront ajoutés automatiquement`, `Season “${s.name}” ready: new tournaments will be added automatically`, `Temporada «${s.name}» lista: los próximos torneos se añadirán automáticamente`));
   };
   const next = () => { collect(); if (!valid()) return; if (step < STEPS.length - 1) { step++; render(); } else finish(); };
-  const close = () => { ov.remove(); document.removeEventListener('keydown', onKey, true); };
-  const onKey = e => {
-    if (e.key === 'Escape') { e.stopPropagation(); close(); }
-    else if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); e.stopPropagation(); next(); }
-  };
+  const close = overlayClose(ov, null, e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); e.stopPropagation(); next(); } });
   // Jour choisi sur le calendrier : première manche (et son jour de semaine) ; planned seulement quand on a glissé
   const pick = (from, planned) => {
     collect(); w.start = from; w.weekday = String(dayDate(from).getDay()); if (planned) w.planned = planned;
@@ -5348,7 +5339,6 @@ function seasonWizard() {
     const er = ov.querySelector('[data-err]'); if (er) er.hidden = true;
   });
   ov.addEventListener('change', e => { if (e.target.dataset.w === 'groupId') { collect(); usePrev(); render(); } });
-  document.addEventListener('keydown', onKey, true);
   document.body.appendChild(ov); render();
 }
 async function groupAction(act) {
