@@ -577,6 +577,86 @@ main { position: relative; overflow: hidden; }
 .app2.etroit .form label { grid-template-columns: 1fr 120px; }
 .app2.etroit .assist-preview { min-height: 190px; }
 
+.app .modal.profile { width: min(860px, 100%); max-height: 90vh; padding: 22px 24px 18px; }
+.app .pf-head { display: flex; align-items: center; gap: 14px; }
+.app .pf-head h3 { flex: 1; font-family: var(--num); font-size: 28px; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app .pf-period { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 14px 0 4px; }
+.app .pf-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.app .pf-period select { width: auto; max-width: 240px; }
+.app .modal.profile h4 { color: var(--accent-2); font-size: 13px; margin: 22px 0 8px; }
+.app .pf-rank { margin-top: 14px; padding: 10px 14px; border: 1px solid var(--accent); border-radius: 8px; background: var(--accent-soft); color: var(--text-2); }
+.app .pf-rank b { color: var(--accent-2); font-family: var(--num); font-weight: 600; }
+.app .pf-rank span { color: var(--muted); margin-left: 8px; }
+.app .pf-bigs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
+.app .pf-big { display: grid; gap: 2px; padding: 14px 16px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; }
+.app .pf-big b { font-family: var(--num); font-size: 36px; font-weight: 600; line-height: 1.1; }
+.app .pf-big span { font-size: 13px; color: var(--muted); font-weight: 700; }
+.app .pf-big.gold b { color: var(--accent-2); }
+.app .pf-curvebox { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 4px; }
+.app .pf-curve { display: block; max-width: 100%; height: auto; margin: 0 auto; overflow: visible; }
+.app .pf-curve .g { stroke: var(--line); stroke-dasharray: 3 4; }
+.app .pf-curve polyline { fill: none; stroke: var(--line-2); stroke-width: 2; stroke-linejoin: round; }
+.app .pf-curve g { cursor: pointer; }
+.app .pf-curve circle { fill: var(--panel); stroke: var(--muted); stroke-width: 2; }
+.app .pf-curve text { fill: var(--text-2); font-family: var(--num); font-size: 14px; font-weight: 600; text-anchor: middle; }
+.app .pf-curve text.d { fill: var(--muted); font-family: var(--ui); font-size: 11px; font-weight: 500; }
+.app .pf-curve :is(.pod, .win) circle { fill: var(--accent-2); stroke: var(--accent-2); }
+.app .pf-curve :is(.pod, .win) text:not(.d) { fill: var(--accent-2); }
+.app .pf-curve g:hover circle { stroke: var(--text); }
+.app .pf-h4 { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 22px 0 8px; }
+.app .modal.profile .pf-h4 h4 { margin: 0; }
+.app .pf-h4 .gchip { padding: 3px 11px; font-size: 13px; }
+.app .pf-curve.dense text { font-size: 12px; }
+.app .pf-curve.dense text.d { font-size: 10px; }
+.app .pf-curve.dense polyline { stroke-width: 1.5; }
+.app .pf-streak { margin: 8px 2px 0; color: var(--text-2); font-weight: 600; }
+.app .pf-rivals { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
+.app .pf-rival { display: grid; gap: 2px; padding: 12px 16px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; }
+.app .pf-rival span { font-size: 12px; color: var(--muted); font-weight: 700; }
+.app .pf-rival b { font-family: var(--num); font-size: 22px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app .pf-rival small { color: var(--text-2); }
+.app .pf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+.app .pf-stat { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; }
+.app .pf-stat.wide { grid-column: span 2; }
+.app .pf-stat .v { font-family: var(--num); font-size: 18px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app .pf-stat .v small { font-size: 12px; color: var(--muted); font-weight: 500; }
+.app .pf-stat .k { font-size: 12px; color: var(--muted); font-weight: 700; margin-top: 2px; }
+.app .pf-stat.big .v { font-size: 22px; }
+.app .pf-stat.gold .v { color: var(--accent-2); }
+.app .pf-stat.lots .v { white-space: normal; font-size: 16px; line-height: 1.4; }
+.app .pf-stat.pos .v { color: var(--good); }
+.app .pf-stat.neg .v { color: var(--bad); }
+.app .pf-hist tbody tr { cursor: pointer; }
+.app .pf-hist tbody tr:hover td { background: var(--accent-soft); }
+.app .pf-hist .pos { color: var(--good); font-weight: 700; }
+.app .pf-pl { white-space: nowrap; }
+.app .pf-place { font-family: var(--num); font-weight: 700; }
+.app .pf-place.pod { display: inline-block; min-width: 22px; padding: 0 5px; border-radius: 99px; text-align: center; color: var(--on-accent); background: var(--accent-2); }
+.app .pf-pl small { color: var(--muted); }
+.app .pf-bar { display: block; width: 64px; height: 3px; margin-top: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.app .pf-bar i { display: block; height: 100%; background: var(--accent); }
+
+/* ---------- La fiche joueur, dans une fenêtre (règles .pf-* copiées de styles.css, préfixées .app) ---------- */
+.fiche .intro { padding-bottom: 0; }
+.app3 { position: relative; width: 1000px; height: 762px; }
+.app3 select { color: var(--text); color-scheme: dark; font: inherit; font-size: 14px; pointer-events: none; }
+.app3 .modal-ov { position: absolute; z-index: 5; inset: 62px 0 0; padding: 0; display: grid; place-items: center; backdrop-filter: blur(2px); }
+.app3 .modal.profile { max-height: 660px; overflow: hidden; transition: opacity .26s ease; -webkit-mask-image: linear-gradient(#000 88%, transparent); mask-image: linear-gradient(#000 88%, transparent); }
+.app3 .modal h3, .app3 .modal.profile h4 { color: var(--text); }
+.app3 .pf-hist tbody tr { cursor: default; }
+.app3 .pf-curve g { cursor: default; }
+.app3.etroit { width: 480px; height: 700px; }
+.app3.etroit .modal-ov { place-items: start center; padding-top: 14px; }
+.app3.etroit .modal.profile { width: calc(100% - 28px); padding: 16px 14px 14px; max-height: 620px; }
+.app3.etroit .pf-head h3 { font-size: 22px; }
+.app3.etroit .pf-period select { flex-basis: 100%; max-width: none; }
+.app3.etroit .pf-big { padding: 10px; }
+.app3.etroit .pf-big b { font-size: 26px; }
+.app3.etroit .pf-big span { font-size: 12px; }
+.app3.etroit .pf-stat.wide { grid-column: 1 / -1; }
+.app3.etroit .pf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.app3.etroit .pf-wide { display: none; }
+
 /* Gratuit : retour à la table du salon */
 .gratuit { position: relative; isolation: isolate; text-align: center; min-height: max(760px, 58vw); padding: clamp(56px, 5.5vw, 96px) 24px 0; }
 .gratuit::before { content: ""; position: absolute; z-index: -1; inset: 0; background: linear-gradient(var(--nuit) 12%, rgba(13, 4, 6, .86) 42%, rgba(13, 4, 6, .12) 62%, rgba(13, 4, 6, .3) 78%, var(--nuit) 98%), url(salon.webp?v=1) 50% 100% / auto 118%; }
@@ -779,6 +859,21 @@ try { localStorage.setItem('chipclock.vitrine', '1'); } catch (e) {}</script>
           </main>
         </div>
       </div>
+    </div>
+  </section>
+
+  <section class="fiche">
+    <div class="bloc intro">
+      <h2>La fiche de chaque joueur</h2>
+      <p>Un clic sur un nom : ses résultats, sa courbe de places, ses rivalités et ses saisons. Par saison, par année ou depuis toujours.</p>
+    </div>
+    <div class="fen">
+      <div class="fen-cadre" id="cadre3">
+        <div class="app app3" id="app3" aria-label="La fiche d'un joueur dans ITM : chiffres forts, courbe des places, rivalités, saisons et liste des tournois.">
+          <div class="modal-ov"><div class="modal profile" id="fiche3" role="group" aria-label="Fiche de Fiffou"></div></div>
+        </div>
+      </div>
+      <p class="fen-note">Touchez la période ou la courbe pour changer la fiche.</p>
     </div>
   </section>
 
@@ -1172,6 +1267,100 @@ tableau2(planStructure({ players: 24, hours: 3, pace: 'turbo' }), false);
 regler2({ players: 16, hours: 5, pace: 'normal' });
 poser2();
 document.fonts && document.fonts.ready.then(poser2);
+
+/* La fiche joueur : Fiffou, champion de l'hiver. Même mise en page que renderPlayerProfile de l'appli ; les périodes tournent toutes seules, un clic fige 25 s */
+const JOURS_HIVER = ['23/10', '30/10', '06/11', '13/11', '20/11', '27/11', '04/12', '11/12'];
+const T3 = tableauSaison(8), FIF = T3.list.find(p => p.nom === 'Fiffou');
+const HIST = (() => {   // du plus récent au plus ancien
+  const h = [], add = (d, nom, place, N, saison, lot = '') => h.push({ d, nom, place, N, saison, lot });
+  add('14/11/2025', 'Tournoi du club', 3, 9, '');
+  add('19/12/2025', 'Tournoi de Noël', 2, 14, '', 'Panier garni');
+  [['24/04', 4, 9], ['15/05', 2, 10], ['29/05', 1, 8], ['12/06', 3, 10], ['26/06', 5, 9], ['10/07', 2, 10]].forEach(([d, p, n], i) => add(d + '/2026', `Été, manche ${i + 1}`, p, n, 'ete'));
+  SAISON.joueurs.find(j => j[0] === 'Fiffou')[1].forEach((p, r) => add(JOURS_HIVER[r] + '/2026', `Hiver, manche ${r + 1}`, p, T3.N[r], 'hiver'));
+  return h.reverse();
+})();
+const PERIODES = {
+  saison: { hist: HIST.filter(x => x.saison === 'hiver'), choix: 'Saison d\u2019hiver', victime: ['Garance', 5], bete: ['Vivien', 3], kos: 19, elimine: 7 },
+  annee: { hist: HIST.filter(x => x.d.endsWith('2026')), choix: '2026', victime: ['Garance', 7], bete: ['Vivien', 5], kos: 33, elimine: 14, saisons: true },
+  toujours: { hist: HIST, choix: '', victime: ['Garance', 7], bete: ['Vivien', 5], kos: 33, elimine: 15, saisons: true }
+};
+const SCENES3 = [{ per: 'saison', tous: false }, { per: 'annee', tous: false }, { per: 'toujours', tous: true }];
+let scene3 = 0, per3 = 'saison', tous3 = false;
+const dec3 = n => n.toFixed(1).replace('.', ',');
+function courbe3(hist, tous, etroit) {   // port de placeCurve : le plus ancien à gauche, 1re place en haut, échelle en racine carrée
+  const base = etroit ? 8 : 10, h = (tous ? hist : hist.slice(0, base)).slice().reverse();
+  if (h.length < 2) return '';
+  const W = base * (etroit ? 52 : 76), step = Math.min(W / base, W / h.length), H = 150, top = 28, bot = 30, dense = step < 30;
+  const worst = Math.max(2, ...h.map(x => x.place)), every = Math.ceil(h.length / (etroit ? 5 : base));
+  const pt = h.map((x, i) => ({ ...x, x: +(step / 2 + i * step).toFixed(1), y: +(top + Math.sqrt((x.place - 1) / (worst - 1)) * (H - top - bot)).toFixed(1) }));
+  const jour = x => dense ? x.d.slice(0, 6) + x.d.slice(8) : x.d.slice(0, 5), r = p => dense ? (p.place === 1 ? 4.5 : 3) : p.place === 1 ? 7 : 5;
+  return `<svg class="pf-curve ${dense ? 'dense' : ''}" viewBox="0 0 ${step * h.length} ${H}" width="${step * h.length}" role="img" aria-label="Places sur ${h.length} tournois">
+    <line class="g" x1="0" x2="${step * h.length}" y1="${top}" y2="${top}"/><line class="g" x1="0" x2="${step * h.length}" y1="${H - bot}" y2="${H - bot}"/>
+    <polyline points="${pt.map(p => `${p.x},${p.y}`).join(' ')}"/>
+    ${pt.map((p, i) => `<g class="${p.place === 1 ? 'win' : p.place <= 3 ? 'pod' : ''}"><title>${p.nom}, ${p.place} sur ${p.N}</title>
+      <circle cx="${p.x}" cy="${p.y}" r="${r(p)}"/>${!dense || p.place <= 3 ? `<text x="${p.x}" y="${p.y - (dense ? 8 : 12)}">${p.place}</text>` : ''}${!dense || (h.length - 1 - i) % every === 0 ? `<text class="d" x="${p.x}" y="${H - 8}">${jour(p)}</text>` : ''}</g>`).join('')}
+  </svg>`;
+}
+function ficheHtml(per, tous, etroit) {
+  const f = PERIODES[per], hist = f.hist, n = hist.length, wins = hist.filter(x => x.place === 1).length;
+  const tile = (k, v, c = '') => `<div class="pf-stat ${c}"><div class="v">${v}</div><div class="k">${k}</div></div>`;
+  const big = (k, v, c = '') => `<div class="pf-big ${c}"><b>${v}</b><span>${k}</span></div>`;
+  const chip = (m, l) => `<button type="button" class="gchip ${per === m ? 'on' : ''}" aria-pressed="${per === m}" data-pf-mode="${m}">${l}</button>`;
+  const periode = `<div class="pf-period"><div class="pf-chips">${chip('saison', 'Saison')}${chip('annee', 'Année')}${chip('toujours', 'Depuis toujours')}</div>
+    ${f.choix ? `<select tabindex="-1" aria-label="Période"><option>${f.choix}</option></select>` : ''}</div>`;
+  const rang = per === 'saison' ? `<div class="pf-rank"><b>${ord(FIF.rank)}</b> du classement avec <b>${pts(FIF.points)}</b>, <b>${SAISON.lots[0]}</b><span>sur ${T3.list.length} joueurs</span></div>` : '';
+  const chipsCourbe = n > 10 ? `<span class="pf-chips">${[['last', '10 derniers'], ['all', `Tous (${n})`]].map(([k, l]) => `<button type="button" class="gchip ${(k === 'all') === tous ? 'on' : ''}" aria-pressed="${(k === 'all') === tous}" data-pf-curve="${k}">${l}</button>`).join('')}</span>` : '';
+  const rival = (k, r, s) => `<div class="pf-rival"><span>${k}</span><b>${r[0]}</b><small>${s(r[1])}</small></div>`;
+  const saisons = f.saisons ? `<h4>Saisons</h4><div class="pf-grid">${tile('Saison gagnée', '1 <small>sur 2</small>', 'gold')}${tile('Lot de saison', `${SAISON.lots[0]} <small>Saison d\u2019hiver</small>`, 'wide lots')}</div>` : '';
+  const barre = x => Math.round(((x.N - x.place) / (x.N - 1)) * 100);
+  return `<div class="pf-head"><h3>Fiffou</h3><button class="ibtn" tabindex="-1" aria-hidden="true">\u2715</button></div>
+    ${periode}${rang}
+    <div class="pf-bigs">${big('Tournois', n)}${big(wins > 1 ? 'Victoires' : 'Victoire', wins, 'gold')}${big('Place moyenne', dec3(hist.reduce((a, x) => a + x.place, 0) / n))}</div>
+    <div class="pf-h4"><h4>Places sur ${tous ? 'les tournois de la période' : 'les derniers tournois'}</h4>${chipsCourbe}</div><div class="pf-curvebox">${courbe3(hist, tous, etroit)}</div>
+    <h4>Rivalités</h4><div class="pf-rivals">${rival('Meilleur client', f.victime, k => `éliminé ${k} fois`)}${rival('Bête noire', f.bete, k => `l\u2019a éliminé ${k} fois`)}</div>
+    ${saisons}
+    <h4>Détails</h4>
+    <div class="pf-grid">${tile('Podiums', hist.filter(x => x.place <= 3).length)}${tile('Tables finales', hist.filter(x => x.place <= 9).length)}${tile('Meilleure place', '1er')}${tile('KO réalisés', f.kos)}${tile('Éliminé', `${f.elimine} <small>fois</small>`)}</div>
+    <h4>Tournois</h4>
+    <div class="table-wrap pf-hist"><table class="grid"><thead><tr><th>Date</th><th>Tournoi</th><th>Place</th><th>Lot</th></tr></thead><tbody>
+      ${hist.map(x => `<tr><td>${x.d}</td><td><b>${x.nom}</b></td><td class="pf-pl"><span class="pf-place ${x.place <= 3 ? 'pod' : ''}">${x.place}</span><small> / ${x.N}</small><i class="pf-bar"><i style="width:${barre(x)}%"></i></i></td><td>${x.lot || '\u2014'}</td></tr>`).join('')}
+    </tbody></table></div>`;
+}
+const cadre3 = document.getElementById('cadre3'), app3 = document.getElementById('app3'), fiche3 = document.getElementById('fiche3');
+const haut3 = app2.querySelector('.topbar').cloneNode(true);   // même barre du haut que les autres fenêtres, onglet « Joueurs & tables »
+haut3.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.textContent.startsWith('Joueurs')));
+app3.prepend(haut3);
+function poser3() {
+  const w = cadre3.clientWidth, etroit = w < 700, base = etroit ? 480 : 1000;
+  app3.classList.toggle('etroit', etroit);
+  fiche3.innerHTML = ficheHtml(per3, tous3, etroit);
+  app3.style.transform = `scale(${w / base})`; app3.style.transformOrigin = '0 0';
+  cadre3.style.height = Math.ceil(app3.offsetHeight * w / base) + 'px';
+}
+const calme3 = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function allerA3(per, tous) {
+  const fait = () => { per3 = per; tous3 = tous; poser3(); fiche3.style.opacity = 1; };
+  if (calme3) return fait();
+  fiche3.style.opacity = 0; setTimeout(fait, 260);
+}
+let gele3 = 0, visible3 = false;
+new IntersectionObserver(([e]) => { visible3 = e.isIntersecting; }, { threshold: .3 }).observe(cadre3);
+if (!calme3) setInterval(() => {
+  if (!visible3 || Date.now() < gele3) return;
+  scene3 = (scene3 + 1) % SCENES3.length; allerA3(SCENES3[scene3].per, SCENES3[scene3].tous);
+}, 6500);
+app3.addEventListener('click', e => {
+  const m = e.target.closest('[data-pf-mode]'), c = e.target.closest('[data-pf-curve]');
+  if (!m && !c) return;
+  gele3 = Date.now() + 25000;
+  if (m) { per3 = m.dataset.pfMode; tous3 = false; } else tous3 = c.dataset.pfCurve === 'all';
+  scene3 = Math.max(0, SCENES3.findIndex(s => s.per === per3));
+  poser3();
+});
+let largeur3 = cadre3.clientWidth;
+new ResizeObserver(() => { if (cadre3.clientWidth !== largeur3) { largeur3 = cadre3.clientWidth; poser3(); } }).observe(cadre3);
+poser3();
+document.fonts && document.fonts.ready.then(poser3);
 </script>
 </body>
 </html>
