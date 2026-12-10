@@ -6,9 +6,9 @@
      (utile à la toute première visite, où ils sont chargés avant que ce service worker soit actif) et on efface
      les anciennes versions restées en cache.
    Les tournois ne passent jamais par ici : ils restent dans le stockage du navigateur (localStorage). */
-const CACHE = 'itm-v3';
+const CACHE = 'itm-v4';
 const CORE = ['./', 'index.html', 'manifest.webmanifest', 'logo.svg', 'logo-emerald.svg', 'itm.svg?v=3', 'fonts/fonts.css', 'mentions.html', 'fonts/OFL.txt', 'icons/icon-192.png', 'icons/apple-touch-icon.png',
-  'aide/index.html', 'aide/mains.html', 'aide/glossaire.html', 'aide/structure.webp?v=2', 'aide/joueurs.webp?v=2', 'aide/horloge.webp?v=3'];
+  'aide/index.html', 'aide/mains.html', 'aide/glossaire.html', 'aide/structure.webp?v=3', 'aide/joueurs.webp?v=3', 'aide/horloge.webp?v=4'];
 
 /* Garde une réponse et efface les autres versions du même fichier (même adresse, « ?v= » différent) */
 function keep(req, res) {
