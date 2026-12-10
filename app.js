@@ -3744,9 +3744,9 @@ const groupHelp = () => T('Un groupe est un cercle de joueurs qui a son propre c
   'A group is a circle of players with its own ranking, for example “Family” and “Colleagues”.\nYou choose the group of a season or a tournament (Structure tab): the players who take part then appear in that group.',
   'Un grupo es un círculo de jugadores con su propia clasificación, por ejemplo «Familia» y «Compañeros».\nElija el grupo de una temporada o de un torneo (pestaña Structure): los jugadores que participan aparecen entonces en ese grupo.');
 let cpSort = { key: 'played', dir: -1 };
-/* Sans tournoi terminé, pas de moyenne, de taux ni de bilan : ces joueurs restent en bas dans les deux sens */
+/* « Places payées » : nombre ; « % payé » : places payées sur les seuls tournois à gains ou à lots (comme la fiche joueur). Sans tournoi terminé, pas de moyenne, de taux ni de bilan : ces joueurs restent en bas dans les deux sens */
 function sortClubRows(rows, key, dir) {
-  const ratio = { avg: st => st.sumPlace / st.played, pay: st => st.itm / st.played, net: st => st.won - st.spent }[key];
+  const ratio = { avg: st => st.sumPlace / st.played, pay: st => (st.withPrize ? st.itm / st.withPrize : null), net: st => st.won - st.spent }[key];
   const val = ({ st }) => (!ratio ? st[key] : st.played ? ratio(st) : null);
   const byName = (a, b) => a.p.name.localeCompare(b.p.name, 'fr');
   return rows.sort((a, b) => {
@@ -3768,7 +3768,7 @@ function renderClubPlayers() {
   chips.hidden = !hasGroups();
   chips.innerHTML = [['all', T('Tous', 'All', 'Todos')], ...allGroupIds().map(g => [g, groupName(g)])]
     .map(([g, l]) => `<button type="button" class="gchip ${g === fg ? 'on' : ''}" data-cpg="${g}">${esc(l)}</button>`).join('');
-  if (!money && (cpSort.key === 'pay' || cpSort.key === 'net')) cpSort = { key: 'played', dir: -1 };
+  if (!money && (cpSort.key === 'pay' || cpSort.key === 'itm' || cpSort.key === 'net')) cpSort = { key: 'played', dir: -1 };
   const rows = sortClubRows(DB.filter(p => !q || p.name.toLowerCase().includes(q)).map(p => ({ p, st: playerStats(p.id, clubProfileScope(), list) }))
     .filter(r => fg === 'all' || r.st.played || r.st.live), cpSort.key, cpSort.dir);
   if (!rows.length) {
@@ -3778,7 +3778,7 @@ function renderClubPlayers() {
     return;
   }
   const cols = [['name', 'Joueur', ''], ['played', 'Tournois', 'right'], ['wins', 'Victoires', 'right'], ['podiums', 'Podiums', 'right pc'],
-    ...(money ? [['pay', 'Payé', 'right pc'], ['net', 'Bilan', 'right']] : []), ['avg', 'Place moyenne', 'right pc moy'], ['kos', 'KO', money ? 'right pc' : 'right']];
+    ...(money ? [['itm', 'Places payées', 'right pc'], ['pay', '% payé', 'right pc'], ['net', 'Bilan', 'right']] : []), ['avg', 'Place moyenne', 'right pc moy'], ['kos', 'KO', money ? 'right pc' : 'right']];
   const cell = (v, cls = '') => `<td class="n right ${v ? '' : 'z'} ${cls}">${v || '–'}</td>`;
   el.innerHTML = `<table class="club-list"><thead><tr>${cols.map(([k, l, c]) => `<th class="${c}" ${cpSort.key === k ? `aria-sort="${cpSort.dir < 0 ? 'descending' : 'ascending'}"` : ''}><button type="button" data-cpsort="${k}">${l}</button></th>`).join('')}
       <th class="right pc" title="La plus récente est à droite">5 dernières places</th><th></th></tr></thead><tbody>
@@ -3788,7 +3788,7 @@ function renderClubPlayers() {
       return `<tr data-profile="${p.id}">
         <td><button type="button" class="nm" data-cp="open" data-id="${p.id}">${esc(p.name)}</button>${st.live ? ' <span class="muted">· en jeu</span>' : ''}${last ? `<small class="der tel" aria-label="Dernières places">${last}</small>` : ''}</td>
         ${cell(st.played)}${cell(st.wins)}${cell(st.podiums, 'pc')}
-        ${money ? `${cell(st.played ? Math.round((st.itm / st.played) * 100) + ' %' : '', 'pc')}<td class="n right ${net > 0 ? 'pos' : 'z'}">${st.played ? (net > 0 ? '+' : net < 0 ? '−' : '') + fmtMoney(Math.abs(net)) : '–'}</td>` : ''}
+        ${money ? `${cell(st.itm, 'pc')}${st.withPrize ? `<td class="n right pc" title="${st.itm} sur ${st.withPrize} tournoi${st.withPrize > 1 ? 's' : ''} à gains">${Math.round((st.itm / st.withPrize) * 100)} %</td>` : cell('', 'pc')}<td class="n right ${net > 0 ? 'pos' : 'z'}">${st.played ? (net > 0 ? '+' : net < 0 ? '−' : '') + fmtMoney(Math.abs(net)) : '–'}</td>` : ''}
         ${cell(st.played ? (st.sumPlace / st.played).toFixed(1).replace('.', ',') : '', 'pc moy')}${cell(st.kos, money ? 'pc' : '')}
         <td class="der right pc">${last}</td>
         <td class="right"><button type="button" class="row-dots" data-cp="menu" data-id="${p.id}" aria-label="Actions sur ${esc(p.name)}">⋯</button></td></tr>`;
@@ -5716,7 +5716,8 @@ function playerStats(key, seasonId = '', all = null) {
     const fin = payoutCalc(t).final;
     const bs = bountyOn(t) ? bountyState(t) : null;
     const prize = prizeOf(e, place, fin, t) + (bs ? Math.round(bs.cash[e.id] * 100) : 0);
-    const spent = Math.round((p.buyin * (1 + (e.reentries || 0)) + e.rebuys * p.rebuyCost + e.addons * p.addonCost) * 100);
+    // Un freeroll garde un buy-in caché (10 par défaut) : il ne coûte rien au joueur
+    const spent = isFreeroll(t) ? 0 : Math.round((p.buyin * (1 + (e.reentries || 0)) + e.rebuys * p.rebuyCost + e.addons * p.addonCost) * 100);
     const nameOf = id => { const x = t.entrants.find(y => y.id === id); return x ? x.name : null; };
     res.played++; res.sumPlace += place; res.best = Math.min(res.best, place);
     if (place === 1) res.wins++;
