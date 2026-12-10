@@ -3500,6 +3500,51 @@ function homeNight({ season, n }) {
     felt: hour ? [when, esc(hour), round + ofPlanned(season)] : [round + ofPlanned(season), `<span class="nom">${when}</span>`, ''],
     ...(n.t ? { id: n.t.id, go: ['players', T('Inscrire les joueurs', 'Register the players', 'Inscribir a los jugadores')] } : { season: season.id, go: ['night', T('Préparer la manche', 'Prepare the round', 'Preparar la jornada')] }) };
 }
+/* La table de l'accueil : plusieurs écrans qui défilent. Le classement et les statistiques restent cachés entre la fin de la dernière manche et la révélation du champion */
+let homeStats = [], homeStatI = 0, homeFeltTimer = 0;
+const slideInner = ([a, b, c]) => `<span>${a}</span><b>${b}</b><span>${c}</span>`;
+function homeStatList({ list, done }) {
+  const out = [], and = T(' et ', ' and ', ' y '), nom = ps => { const t = ps.map(p => p.name).join(and); return `<span class="nom${t.length > 12 ? ' long' : ''}">${esc(t)}</span>`; };
+  const best = k => { const m = Math.max(0, ...list.map(p => p[k])); const w = list.filter(p => p[k] === m); return m > 0 && w.length <= 2 ? { m, w } : null; };
+  const win = done.map(t => (list.find(p => p.history.some(x => x.tid === t.id && x.place === 1)) || {}).key), end = win[win.length - 1];
+  let k = 0; while (end && win[win.length - 1 - k] === end) k++;
+  if (k >= 2) out.push([T('Série en cours', 'Current streak', 'Racha actual'), nom([list.find(p => p.key === end)]), T(`${k} victoires de suite`, `${k} wins in a row`, `${k} victorias seguidas`)]);
+  const ko = best('kos'), w = best('wins');
+  if (ko) out.push([T('Le plus de KO', 'Most KOs', 'Más KO'), nom(ko.w), T(`${ko.m} KO cette saison`, `${ko.m} KOs this season`, `${ko.m} KO esta temporada`)]);
+  if (w && w.m >= 2) out.push([T('Le plus de victoires', 'Most wins', 'Más victorias'), nom(w.w), T(`${w.m} victoires cette saison`, `${w.m} wins this season`, `${w.m} victorias esta temporada`)]);
+  if (done.length >= 2) { const n = done.map(t => t.entrants.length); out.push([T('Affluence moyenne', 'Average turnout', 'Asistencia media'), T(`${Math.round(n.reduce((a, b) => a + b, 0) / n.length)} joueurs`, `${Math.round(n.reduce((a, b) => a + b, 0) / n.length)} players`, `${Math.round(n.reduce((a, b) => a + b, 0) / n.length)} jugadores`), T(`par manche, ${Math.max(...n)} au record`, `per round, ${Math.max(...n)} at most`, `por jornada, ${Math.max(...n)} como máximo`)]); }
+  return out;
+}
+function homeFelt(first, lw, r) {
+  const slides = [first, first !== lw && lw].filter(Boolean).map(x => `<div class="sl">${slideInner(x)}</div>`);
+  homeStats = [];
+  if (r && !champSecret(r.s) && r.st.done.length) {
+    const { list } = r.st, rows = list.filter(p => p.rank <= 3).slice(0, 3);
+    if (rows.length > 1) slides.push(`<div class="sl pod"><span>${r.s.closed ? T('Podium final de ', 'Final podium of ', 'Podio final de ') : T('Podium de ', 'Podium of ', 'Podio de ')}${esc(r.s.name)}</span><ol>${rows.map(p => `<li><i>${p.rank}</i><b>${esc(p.name)}</b><em>${ptsTxt(p.points)}</em></li>`).join('')}</ol></div>`);
+    homeStats = homeStatList(r.st);
+    if (homeStats.length) slides.push(`<div class="sl sl-stat">${slideInner(homeStats[homeStatI % homeStats.length])}</div>`);
+  }
+  if (!slides.length) return '';
+  slides[0] = slides[0].replace('class="sl', 'class="sl on');
+  return slides.join('') + (slides.length > 1 ? `<div class="a-dots">${slides.map((_, k) => `<button type="button" aria-label="${T(`Écran ${k + 1} sur ${slides.length}`, `Screen ${k + 1} of ${slides.length}`, `Pantalla ${k + 1} de ${slides.length}`)}" aria-current="${k === 0}"></button>`).join('')}</div>` : '');
+}
+/* Défile toutes les 6 s ; s'arrête au survol, au toucher (12 s) et si les animations sont réduites (les points restent cliquables) */
+function startHomeFelt() {
+  clearInterval(homeFeltTimer);
+  const el = $('#homeHero .a-felt'), sl = el ? [...el.querySelectorAll('.sl')] : [];
+  if (sl.length < 2) return;
+  const dots = [...el.querySelectorAll('.a-dots button')];
+  let i = 0, hold = 0, over = false;
+  const go = k => {
+    if (k === 0 && i && homeStats.length) { homeStatI++; const st = el.querySelector(".sl-stat"); if (st) st.innerHTML = slideInner(homeStats[homeStatI % homeStats.length]); }   // une autre statistique à chaque tour
+    i = k; sl.forEach((x, n) => x.classList.toggle('on', n === k)); dots.forEach((d, n) => d.setAttribute('aria-current', n === k));
+  };
+  const tbl = el.closest('.a-table');
+  dots.forEach((d, n) => d.addEventListener('click', () => { hold = Date.now() + 12000; go(n); }));
+  tbl.addEventListener('pointerenter', () => { over = true; }); tbl.addEventListener('pointerleave', () => { over = false; });
+  tbl.addEventListener('pointerdown', () => { hold = Date.now() + 12000; });
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) homeFeltTimer = setInterval(() => { if (!over && !document.hidden && Date.now() > hold && activeTab === 'home') go((i + 1) % sl.length); }, 6000);
+}
 function homeHtml(all) {
   const link = (act, txt, more = '') => `<button type="button" class="m-lien" data-home="${act}"${more}>${txt}</button>`;
   const page = (left, felt) => `<section class="a-haut"><div class="a-g">${left}</div><div class="a-table">${tableSvg()}<div class="a-felt">${felt}</div></div></section>`;
@@ -3521,15 +3566,19 @@ function homeHtml(all) {
     <p class="a-petit">${accountLink()}${T('Une sauvegarde ITM ?', 'An ITM backup?', '¿Una copia de ITM?')} ${link('import', T('Importer un fichier', 'Import a file', 'Importar un archivo'))}</p>`, logo);
 
   const done = all.filter(m => m.status === 'done').sort((a, b) => playedDay(b).localeCompare(playedDay(a)) || b.createdAt - a.createdAt), last = done[0];
+  const lw = last && last.winner ? [T('Dernier vainqueur', 'Last winner', 'Último ganador'), `<span class="nom${last.winner.length > 12 ? ' long' : ''}">${esc(last.winner)}</span>`, esc(`${undatedName(last)}, ${shortDay(playedDay(last))}`)] : null;
+  // Classement de chaque saison en cours (à défaut, de la dernière ouverte)
+  const ranks = (lives.length ? lives : [seasons.find(s => s.id === currentSeasonId) || seasons[0]].filter(Boolean)).map(s => { const st = seasonStandings(s); return { s, st, list: st.list.slice(0, 7) }; }).filter(x => x.list.length);
+  const r = ranks.find(x => x.s.id === homeSeason) || ranks[0], sName = s => (hasGroups() ? groupName(s.groupId || '') + ' · ' : '') + s.name + (s.closed ? `, ${T('terminée', 'ended', 'terminada')}` : '');
   const h = t ? homeTournament(res, t) : nights.length ? homeNight(nights[0])
     : { kicker: T('Aucun tournoi prévu', 'No tournament planned', 'Ningún torneo previsto'), title: T('On rejoue quand ?', 'When do we play next?', '¿Cuándo jugamos?'),
       sub: T('Partez d’un modèle, ou reprenez les réglages du dernier tournoi.', 'Start from a template, or reuse the last tournament’s settings.', 'Parta de una plantilla, o retome los ajustes del último torneo.'), facts: [], go: ['new', NEW_TITLE()],
-      felt: last && last.winner ? [T('Dernier vainqueur', 'Last winner', 'Último ganador'), `<span class="nom">${esc(last.winner)}</span>`, esc(`${undatedName(last)}, ${shortDay(playedDay(last))}`)] : null };
+      felt: lw };
   homeLive = h.live || null;
   const btn = ([act, txt], cls) => `<button type="button" class="btn ${cls}" data-home="${act}" data-id="${h.id || ''}" data-season="${h.season || ''}">${txt}</button>`;
   const top = page(`<p class="a-k">${h.kicker}</p><h1>${esc(h.title)}</h1><p class="a-d">${esc(h.sub)}</p>
     ${h.facts.length ? `<dl class="a-f">${h.facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>` : ''}
-    <div class="a-act">${btn(h.go, 'primary')}${h.go2 ? btn(h.go2, 'ghost') : ''}</div>`, h.live ? '' : h.felt ? `<span>${h.felt[0]}</span><b>${h.felt[1]}</b><span>${h.felt[2]}</span>` : logo);
+    <div class="a-act">${btn(h.go, 'primary')}${h.go2 ? btn(h.go2, 'ghost') : ''}</div>`, h.live ? '' : homeFelt(h.felt, lw, r) || logo);
 
   // À venir : les autres tournois pas terminés, puis la prochaine date de chaque saison
   const row = (attrs, a, b, c) => `<button type="button" class="a-l" ${attrs}><span>${esc(a)}</span><b>${esc(b)}</b><em>${esc(c)}</em></button>`;
@@ -3539,9 +3588,6 @@ function homeHtml(all) {
     .concat(coming.map(({ season, n }) => row(n.t ? `data-home="${n.t.status === 'live' ? 'open' : 'players'}" data-id="${n.t.id}"` : `data-home="${n.date === today ? 'night' : 'season'}" data-id="${season.id}" data-season="${season.id}"`,
       shortDay(n.date), lives.length > 1 ? `${season.name}, ${roundWord().toLowerCase()} ${n.n}` : `${roundWord()} ${n.n}`, fmtHour((season.schedule || {}).time)))).join('');
   const results = done.slice(0, 4).map(m => row(`data-home="open" data-id="${m.id}"`, shortDay(playedDay(m)), undatedName(m), m.winner || '')).join('');
-  // Classement de chaque saison en cours (à défaut, de la dernière ouverte)
-  const ranks = (lives.length ? lives : [seasons.find(s => s.id === currentSeasonId) || seasons[0]].filter(Boolean)).map(s => ({ s, list: seasonStandings(s).list.slice(0, 7) })).filter(x => x.list.length);
-  const r = ranks.find(x => x.s.id === homeSeason) || ranks[0], sName = s => (hasGroups() ? groupName(s.groupId || '') + ' · ' : '') + s.name + (s.closed ? `, ${T('terminée', 'ended', 'terminada')}` : '');
   const left = !r ? '' : `<section><header>${ranks.length > 1 ? `<div class="m-ong">${ranks.map(x => `<button type="button" data-home="rank" data-id="${x.s.id}" aria-pressed="${x === r}">${esc(sName(x.s))}</button>`).join('')}</div>` : `<h2>${esc(sName(r.s))}</h2>`}${link('season', T('Classement', 'Standings', 'Clasificación'), ` data-id="${r.s.id}"`)}</header>
     ${r.list.map(p => `<button type="button" class="a-l a-c" data-home="profile" data-id="${esc(p.key)}" data-season="${r.s.id}"><span>${p.rank}</span><b>${esc(p.name)}</b><em>${ptsTxt(p.points)}</em></button>`).join('')}</section>`;
   const right = next || results ? `<section>${next ? `<header><h2>${others.length ? T('En cours et à venir', 'In progress and upcoming', 'En curso y próximos') : T('À venir', 'Upcoming', 'Próximos')}</h2></header>${next}` : ''}
@@ -3555,6 +3601,7 @@ function renderHome() {
   el.innerHTML = homeHtml(readIndex().sort((a, b) => b.updatedAt - a.updatedAt));
   $('#btnNew').hidden = !!$('[data-home="new"], [data-club]', el);   // l'écran porte déjà ce bouton en grand
   renderHomeClock();
+  startHomeFelt();
 }
 /* Le chrono de l'accueil, rafraîchi avec l'horloge */
 function renderHomeClock() {
