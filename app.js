@@ -899,6 +899,7 @@ function renderClock() {
   }
   if (DISPLAY) { put($('#tvTime'), hm); renderTvLive(nb, fin); }
   else {
+    if (activeTab === 'tournoi' && S.bubbleAt && Date.now() - S.bubbleAt < 15000 && bubbleFx()) playBurst();   // l'horloge sert de TV : même effet que sur la fenêtre TV
     put($('#elapsed'), fmtMin(Math.floor(S.clock.elapsed / 60000)));
     put($('#nowClock'), hm);
     put($('#nextBreak'), fin || nb === null ? '—' : nb === 0 ? T('en cours', 'now', 'ahora') : fmtMin(Math.ceil(nb / 60000)));
@@ -1027,7 +1028,7 @@ function renderBoardSeats() {
 }
 
 /* ---------- La bulle sur la TV : montée en tension puis éclatement (maquettes docs/maquette/bulle*.html, variante D) ---------- */
-const KEY_BUBBLE_FX = 'chipclock.bubbleFx', KEY_TV_BUBBLES = 'itm.tvBubbles';
+const KEY_BUBBLE_FX = 'chipclock.bubbleFx', KEY_TV_BUBBLES = DISPLAY ? 'itm.tvBubbles' : 'itm.orgBubbles';   // mémoire propre à chaque écran
 // Éliminations avant la bulle : 0 = c'est la bulle, -1 = pas de bulle ou passée
 const bubbleAway = () => { const n = prizePlaces(); return n > 0 && S.entrants.length > n ? active().length - n - 1 : -1; };
 const bubbleFx = () => localStorage.getItem(KEY_BUBBLE_FX) !== '0' && prizePlaces() > 1;
@@ -1039,7 +1040,8 @@ function playBurst() {
   try { localStorage.setItem(KEY_TV_BUBBLES, JSON.stringify([...seen, S.id].slice(-30))); } catch (e) { }
   const cells = [...$('#clock').children];
   if (matchMedia('(prefers-reduced-motion: reduce)').matches || cells.length !== 5) return;
-  const T8 = 8000, FORT = 1000, p = $('#clockPanel'), lab = $('#levelLabel'), bl = $('#blinds'), nx = $('#nextLevel'), ph = $('#dPhrase'), ecu = $('#dEcu'), voile = $('#dVoile'), fx = $('#fxB');
+  const T8 = 8000, FORT = 1000, p = $('#clockPanel'), lab = $('#levelLabel'), bl = $('#blinds'), nx = $('#nextLevel'), ph = $('#dPhrase'), ecu = $('#dEcu'), voile = $(DISPLAY ? '#dVoile' : '#oVoile'), fx = $(DISPLAY ? '#fxB' : '#fxWin'), k = DISPLAY ? 1 : p.clientWidth / 1260;   // k : taille de la table par rapport à la TV
+  if (!DISPLAY) { const w = innerWidth, h = innerHeight, r = fx.firstElementChild; fx.setAttribute('viewBox', `0 0 ${w} ${h}`); [['x', 8], ['y', 8], ['width', w - 16], ['height', h - 16]].forEach(([n, v]) => r.setAttribute(n, v)); p.classList.add('fx'); }
   const anim = (el, kf, o) => el.animate(kf, { fill: 'both', ...o }), out = [{ opacity: 1 }, { opacity: 0 }], inn = [{ opacity: 0 }, { opacity: 1 }];
   const W = { I: '.42em', T: '.66em', M: '1em', '!': '.4em' }, pos = 'translate(-50%, -50%)';
   const time = () => { const s = Math.max(0, Math.ceil(S.clock.remaining / 1000)); return `${pad(Math.floor(s / 60))}:${pad(s % 60)}`; };
@@ -1052,7 +1054,7 @@ function playBurst() {
       c.animate([{ transform: 'rotateX(-90deg)' }, { transform: 'none' }], { duration: 150, easing: 'ease-out' });
     };
   }, at);
-  const reflet = delay => anim($('#reflet i'), [{ opacity: 1, transform: 'translateX(-400px) skewX(-18deg)' }, { opacity: 1, transform: 'translateX(1500px) skewX(-18deg)' }], { duration: 1300, delay, easing: 'ease-in-out' });
+  const reflet = delay => anim($(DISPLAY ? '#reflet i' : '#oReflet i'), [{ opacity: 1, transform: `translateX(${-400 * k}px) skewX(-18deg)` }, { opacity: 1, transform: `translateX(${1500 * k}px) skewX(-18deg)` }], { duration: 1300, delay, easing: 'ease-in-out' });
   ph.textContent = isFreeroll() ? T('Tous dans les lots', 'All in the prizes', 'Todos en los premios') : T('Tous dans l’argent', 'All in the money', 'Todos en dinero');
   burstLock = true; renderClock();
   p.classList.add('remplit');
@@ -1073,6 +1075,7 @@ function playBurst() {
     [ecu, ph].forEach(el => anim(el, [{ opacity: 1, transform: pos }, { opacity: 0, transform: pos + ' scale(.85)' }], { duration: 300 }));
     [lab, bl, nx].forEach(el => anim(el, inn, { duration: 300, delay: 250 }));
     anim(voile, out, { duration: 700 }); anim(fx, out, { duration: 700 });
+    setTimeout(() => p.classList.remove('fx'), 700);
   }, T8 - 800);
 }
 

@@ -1989,7 +1989,7 @@ body:has(#tab-joueurs.active) #balanceBar { display: none; }   /* le conseil est
 
 /* ===== La bulle sur la TV (maquettes docs/maquette/bulle*.html). .mise : réglage sur Oui et tournoi avec bulle ; data-e : 4 à 1 avant la bulle, 0 = la bulle ===== */
 .d-ecu, .d-phrase, .tension, .d-voile, .reflet, .fx-b { display: none; }
-.tv-stage :is(.d-ecu, .d-phrase, .tension, .d-voile, .reflet, .fx-b) { display: block; }
+.tv-stage :is(.d-ecu, .d-phrase, .tension, .d-voile, .reflet, .fx-b), .rail :is(.d-ecu, .d-phrase, .d-voile, .reflet), #fxWin { display: block; }
 .tv-stage .fact:first-child > small { transition: color 1.5s; }
 .tv-stage.mise[data-e="3"] .fact:first-child > small { color: var(--text); }
 .tv-stage.mise:is([data-e="2"], [data-e="1"], [data-e="0"]) .fact:first-child > small { color: var(--accent-2); }
@@ -2011,12 +2011,17 @@ body:has(#tab-joueurs.active) #balanceBar { display: none; }   /* le conseil est
 .fx-b rect { fill: none; stroke: var(--accent); stroke-width: 3; stroke-dasharray: 1; stroke-dashoffset: 1; }
 .reflet { position: absolute; left: 330px; top: 122px; width: 1260px; height: 819px; border-radius: 410px; overflow: hidden; pointer-events: none; }
 .reflet i { position: absolute; top: -10%; left: 0; width: 240px; height: 120%; transform: translateX(-400px) skewX(-18deg); background: linear-gradient(90deg, transparent, rgba(255, 233, 196, .34), transparent); mix-blend-mode: screen; opacity: 0; }
-.tv-stage .clock { perspective: 700px; }
-.tv-stage .clock i { transform-origin: 50% 55%; transition: width .25s; }
-.tv-stage .clock i.or { color: var(--accent-2); }
-.tv-stage .clock i.vide { width: 0; overflow: hidden; }
+.clock { perspective: 700px; }
+.clock i { transform-origin: 50% 55%; transition: width .25s; }
+.clock i.or { color: var(--accent-2); }
+.clock i.vide { width: 0; overflow: hidden; }
 .d-voile { position: absolute; left: 330px; top: 122px; width: 1260px; height: 819px; border-radius: 410px; box-shadow: 0 0 0 2400px rgba(9, 8, 8, .86); pointer-events: none; opacity: 0; }
-.d-ecu { position: absolute; left: 50%; top: 70px; width: 105px; height: 110px; fill: var(--accent); opacity: 0; transform: translate(-50%, -50%); pointer-events: none; }
-.d-phrase { position: absolute; left: 50%; top: 446px; font-size: 88px; font-weight: 700; line-height: 1; letter-spacing: -.01em; color: var(--text); opacity: 0; transform: translate(-50%, -50%); white-space: nowrap; pointer-events: none; }
+.d-ecu { position: absolute; left: 50%; top: calc(70 * var(--u, 1px)); width: calc(105 * var(--u, 1px)); height: calc(110 * var(--u, 1px)); fill: var(--accent); opacity: 0; transform: translate(-50%, -50%); pointer-events: none; }
+.d-phrase { position: absolute; left: 50%; top: calc(446 * var(--u, 1px)); font-size: calc(88 * var(--u, 1px)); font-weight: 700; line-height: 1; letter-spacing: -.01em; color: var(--text); opacity: 0; transform: translate(-50%, -50%); white-space: nowrap; pointer-events: none; }
+/* Sur l'écran de l'organisateur : le voile et le reflet épousent la table, le filet fait le tour de la fenêtre */
+.rail > :is(.d-voile, .reflet) { left: 0; top: 0; width: 100%; height: 100%; border-radius: calc(410 * var(--u)); }
+.rail > .reflet i { width: calc(240 * var(--u)); }
+.table-zone > #clockPanel.fx { z-index: 40; }
+#fxWin { position: fixed; z-index: 90; width: 100%; height: 100%; filter: none; }
 #clockPanel.remplit .tick { stroke: var(--accent-2); transition: stroke .12s calc(var(--i) * 7ms); }
 .tv-col.moves .fact { margin-bottom: 36px; }
