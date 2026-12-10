@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0d0406">
+<link rel="icon" href="../logo.svg" type="image/svg+xml">
+<title>ITM : le glossaire du poker et d'ITM</title>
+<!-- Glossaire, ouvert depuis l'aide (aide/index.html). Définitions écrites pour ITM. -->
+<link rel="stylesheet" href="../fonts/fonts.css">
+<style>
+:root { --nuit: #0d0406; --ivoire: #f7efe2; --sable: #d8c8b4; --or: #e9b949; --or-clair: #f6d77e; --filet: rgba(233, 185, 73, .26);
+  --title: 'Cinzel', Georgia, serif; --ui: 'Manrope', system-ui, sans-serif; --rouge: #c4152f; --noir: #1b1416; }
+* { box-sizing: border-box; margin: 0; }
+body { background: var(--nuit); color: var(--ivoire); font: 16px/1.6 var(--ui); -webkit-font-smoothing: antialiased; }
+a { color: var(--or-clair); text-underline-offset: 4px; }
+.page { max-width: 980px; margin: 0 auto; padding: 0 clamp(18px, 4vw, 40px); }
+header { padding: 22px 0 8px; background: radial-gradient(ellipse 75% 90% at 50% 0%, rgba(140, 30, 54, .5), transparent 75%); }
+.barre { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.barre a { font-size: 15px; }
+.btn { padding: 9px 18px; border: 1px solid var(--or); border-radius: 4px; background: transparent; color: var(--or-clair); font: 700 14px var(--ui); cursor: pointer; text-decoration: none; }
+.btn:hover { background: rgba(233, 185, 73, .12); }
+h1 { font: 600 clamp(28px, 4.5vw, 46px)/1.15 var(--title); padding-top: 28px; text-wrap: balance; }
+.intro { max-width: 62ch; margin-top: 12px; color: var(--sable); }
+h2 { font: 600 clamp(22px, 3vw, 28px)/1.2 var(--title); margin: 44px 0 14px; padding-top: 28px; border-top: 1px solid var(--filet); }
+p, li, dd { color: var(--sable); }
+b, dt { color: var(--ivoire); }
+
+/* Les 10 mains */
+.mains { list-style: none; padding: 0; counter-reset: m; }
+.main { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 4px 16px; padding: 14px 0; border-bottom: 1px solid var(--filet); break-inside: avoid; }
+.num { grid-row: 1 / 3; align-self: center; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font: 700 16px var(--title); color: #2a0a10; background: linear-gradient(175deg, #ffe7a0, #eec056 40%, #c98f2a); }
+.main h3 { font-size: 17px; color: var(--ivoire); }
+.main h3 small { font-weight: 500; color: var(--sable); font-size: 14px; margin-left: 8px; }
+.cartes { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.carte { width: 54px; height: auto; display: block; filter: drop-shadow(0 3px 6px rgba(0, 0, 0, .55)); }
+.carte.hors { opacity: .42; }
+.main p { font-size: 14.5px; margin-top: 6px; max-width: 60ch; }
+.mains.col2 { grid-template-rows: repeat(5, auto); grid-auto-flow: column; }
+.col2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 32px; }
+.sens { display: flex; justify-content: space-between; font-size: 13px; color: var(--sable); margin: 8px 0 0; letter-spacing: .04em; text-transform: uppercase; }
+
+.regles { margin-top: 18px; padding: 14px 18px; border-left: 3px solid var(--or); border-radius: 0 8px 8px 0; background: #1c0b10; font-size: 15px; }
+.regles li { margin: 4px 0 4px 18px; }
+
+.abc { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.abc a { min-width: 34px; padding: 4px 8px; border: 1px solid var(--filet); border-radius: 6px; text-align: center; font: 700 14px var(--title); text-decoration: none; background: rgba(28, 11, 16, .8); }
+.abc a:hover { border-color: var(--or); }
+.lettre { padding-top: 18px; scroll-margin-top: 10px; }
+.lettre h3 { font: 600 24px var(--title); color: var(--or-clair); padding-bottom: 6px; border-bottom: 1px solid var(--filet); }
+.lettre dl { columns: 2; column-gap: 40px; }
+.lettre dl div { break-inside: avoid; padding: 8px 0; }
+dt { font-weight: 800; }
+dd { font-size: 15px; }
+html { scroll-behavior: smooth; }
+footer { padding: 36px 0 52px; font-size: 14px; color: var(--sable); }
+
+@media screen and (max-width: 760px) { .col2 { grid-template-columns: minmax(0, 1fr); } .mains.col2 { grid-template-rows: none; grid-auto-flow: row; } .lettre dl { columns: 1; } }
+
+</style>
+</head>
+<body>
+<header>
+  <div class="page">
+    <div class="barre"><a href="index.html">Revenir à l'aide d'ITM</a><a href="mains.html">Les mains de poker</a></div>
+    <h1>Le vocabulaire du poker et d'ITM</h1>
+    <p class="intro">Les termes que vous entendrez à la table et dans l'appli, rangés par ordre alphabétique.</p>
+  </div>
+</header>
+<main class="page">
+  <nav class="abc" id="abc" aria-label="Lettres du glossaire"></nav>
+  <div id="gl"></div>
+</main>
+<footer class="page">ITM, le gestionnaire de tournois de poker</footer>
+<script>
+const GLOSSAIRE = [
+ ['3-bet', 'Avant le flop, la relance faite après une première relance (les blindes comptent pour la première mise, la relance d\u2019ouverture est donc un 2-bet). Le 4-bet est la relance suivante.'],
+ ['6-max', 'Table de 6 joueurs au lieu de 9 ou 10 : on joue plus de mains, plus vite.'],
+ ['Abattage (showdown)', 'La fin d\u2019une main où les joueurs encore en lice montrent leurs cartes, après le dernier tour de mises.'],
+ ['Action', 'Le tour de parole : « c\u2019est à vous » veut dire que vous devez décider (suivre, relancer, vous coucher ou checker).'],
+ ['Addon', 'Un supplément de jetons payant, proposé à tous, à un moment choisi par l\u2019organisateur.'],
+ ['All-in, à tapis', 'Miser tous ses jetons. On ne peut gagner de chaque adversaire que l\u2019équivalent de ce qu\u2019on a misé soi-même (voir « Pot annexe »).'],
+ ['Ante', 'Mise obligatoire en plus des blindes. Dans ITM, une seule ante par table, égale à la grosse blinde et payée par le joueur qui est à la grosse blinde. Elle pousse tout le monde à jouer des mains.'],
+ ['Blindes', 'Deux mises obligatoires, posées avant la distribution par les deux joueurs à gauche du bouton : la petite et la grosse blinde. Elles montent à intervalles réguliers, ce sont les niveaux de l\u2019horloge. En duel final, le bouton paie la petite blinde.'],
+ ['Bluff', 'Miser ou relancer avec une main faible pour faire coucher un adversaire.'],
+ ['Board', 'Les cartes communes posées au centre de la table (flop, turn, river).'],
+ ['Bouton (dealer)', 'Le pion qui marque le donneur. Il avance d\u2019un joueur à chaque main, les blindes suivent.'],
+ ['Brûler', 'Écarter la carte du dessus du paquet avant le flop, le turn et la river, par précaution contre la triche.'],
+ ['Bulle', 'Le moment où il reste un joueur de plus que de places payées (ou de lots) : celui qui sort maintenant repart sans rien. Quand elle éclate, tous les joueurs restants gagnent quelque chose.'],
+ ['Buy-in', 'Le prix d\u2019entrée du tournoi. Il alimente le prizepool, la somme à se partager.'],
+ ['Chip leader', 'Le joueur qui a le plus gros tapis.'],
+ ['Checker (check)', 'Passer son tour de parole sans miser, quand personne n\u2019a misé avant soi.'],
+ ['Color-up', 'À la pause, retirer les plus petits jetons pour les changer contre des plus gros, quand les blindes ne les utilisent plus.'],
+ ['Deal', 'Les derniers joueurs se partagent les gains sans aller au bout, souvent au prorata des jetons ou selon le calcul ICM, qui avantage un peu les petits tapis.'],
+ ['Flop, turn, river', 'Les cartes communes : 3 cartes (flop), puis une 4e (turn), puis une 5e (river).'],
+ ['Freeroll', 'Un tournoi gratuit, avec des lots offerts (bar, association).'],
+ ['Freezeout', 'Un seul tapis par joueur, sans recave : éliminé, on a fini. C\u2019est le format de base.'],
+ ['Frais par entrée', 'La somme que l\u2019organisateur garde sur chaque entrée pour ses frais, hors prizepool.'],
+ ['Heads-up', 'Le duel final, à deux joueurs.'],
+ ['ICM', 'Un calcul qui transforme les jetons restants en valeur d\u2019argent selon les gains encore à distribuer. Il sert surtout aux deals.'],
+ ['ITM', '« In The Money » : être dans l\u2019argent, ou dans les lots. C\u2019est aussi le nom de l\u2019appli.'],
+ ['Kicker', 'La carte qui ne fait pas partie de la combinaison et sert à départager deux mains égales.'],
+ ['KO et bounty', 'Éliminer un joueur est un KO. Avec un bounty, chaque joueur porte une prime, empochée par celui qui l\u2019élimine (prime fixe). En PKO (progressif), l\u2019éliminateur n\u2019empoche que la moitié de la prime, l\u2019autre moitié s\u2019ajoute à la sienne.'],
+ ['Main par main', 'À l\u2019approche de la bulle, l\u2019horloge s\u2019arrête : chaque table joue une seule main et on attend que toutes aient fini avant de relancer. Aucune table ne peut traîner.'],
+ ['Manche', 'Un tournoi d\u2019une saison. Les points de toutes les manches s\u2019additionnent.'],
+ ['Niveau', 'Une durée pendant laquelle les blindes restent fixes. À la fin, elles montent.'],
+ ['Pause', 'Un arrêt de l\u2019horloge entre deux niveaux, pour souffler, manger ou changer les petits jetons.'],
+ ['Payout', 'La répartition des gains entre les places payées.'],
+ ['Places payées', 'Les rangs qui gagnent quelque chose (ou un lot).'],
+ ['Pot annexe', 'Quand un joueur est à tapis et que les autres continuent de miser, un second pot se forme. Le joueur à tapis ne peut gagner que le pot principal.'],
+ ['Prizepool', 'La somme totale à distribuer aux places payées, formée par les buy-ins (moins les frais).'],
+ ['Recave (rebuy)', 'Racheter des jetons en payant, sans avoir quitté sa place, souvent quand on est court. À ne pas confondre avec la re-entry, qui suit une élimination.'],
+ ['Re-entry', 'Un joueur éliminé se réinscrit en repayant un buy-in et repart avec un nouveau tapis, à une autre place. Possible tant que les inscriptions sont ouvertes (et pas une fois la bulle atteinte dans ITM).'],
+ ['Relancer (raise)', 'Augmenter la mise de l\u2019adversaire.'],
+ ['Saison', 'Un championnat de plusieurs manches, avec un classement par points.'],
+ ['Short stack', 'Un très petit tapis : moins de 10 à 15 grosses blindes.'],
+ ['Se coucher (fold)', 'Abandonner la main en jetant ses cartes : on perd ce qu\u2019on a déjà misé.'],
+ ['Suivre (call)', 'Payer la mise de l\u2019adversaire, sans relancer.'],
+ ['Table cassée', 'Quand il y a moins de joueurs, on ferme une table et ses joueurs rejoignent les autres. ITM vous le signale.'],
+ ['Tapis', 'Les jetons d\u2019un joueur. « Tapis de départ » : ce que chacun reçoit au début.'],
+ ['American Airlines', 'Surnom d\u2019une paire d\u2019As (AA), du sigle de la compagnie aérienne, ou « Rockets » (les fusées). La meilleure main de départ.'],
+ ['Coin-flip', 'Une situation à pile ou face : deux mains qui ont à peu près une chance sur deux de gagner, par exemple une paire contre deux cartes plus hautes (Dames contre As-Roi).'],
+ ['Cote du pot', 'Le rapport entre ce qu\u2019il faut payer pour suivre et ce qu\u2019on peut gagner. Payer 20 pour gagner un pot de 60 (mise adverse comprise) n\u2019est rentable que si on gagne au moins une fois sur quatre.'],
+ ['Donkbet', 'Miser le premier, au flop, contre le joueur qui avait relancé avant le flop. Terme un peu moqueur, de « donkey », l\u2019âne.'],
+ ['Double up', 'Doubler son tapis en gagnant un all-in contre un adversaire qui a au moins autant de jetons que nous (qui nous « couvre »). Le triple up : tripler son tapis en battant deux adversaires à la fois.'],
+ ['EV (espérance de gain)', 'Le gain moyen d\u2019une décision si on la jouait un grand nombre de fois. +EV : rentable à long terme. -EV : perdant à long terme, même si on peut gagner ce soir.'],
+ ['Nuts', 'La meilleure main possible avec les cartes communes du moment : personne ne peut vous battre, sauf si une carte à venir change la donne.'],
+ ['Top pair', 'Une paire formée avec une de vos cartes et la plus haute carte du board.'],
+ ['TPTK', 'Top pair, top kicker : la paire du dessus avec le meilleur kicker possible. Exemple : As-Roi sur un board As-7-2.'],
+ ['Big Slick', 'Surnom d\u2019As-Roi (A-K). Très belle main de départ, mais sans paire tant que le flop n\u2019a pas aidé.'],
+ ['Cowboys', 'Surnom d\u2019une paire de Rois (KK), la deuxième meilleure main de départ après les As.'],
+ ['Ladies', 'Surnom d\u2019une paire de Dames (QQ). Belle main, mais piégeuse si un As ou un Roi tombe au flop.'],
+ ['Pot', 'L\u2019ensemble des jetons misés sur la main. Le vainqueur le ramasse.'],
+ ['Miser (bet)', 'Être le premier à mettre des jetons dans le pot sur un tour. Les autres peuvent alors suivre, relancer ou se coucher.'],
+ ['Position', 'Votre place par rapport au bouton. Parler en dernier est un avantage : on a vu ce que les autres ont fait. Être « en position » sur un adversaire, c\u2019est parler après lui.'],
+ ['Cartes de départ', 'Les deux cartes que vous recevez, cachées aux autres (« hole cards »). Les mains de départ ne se valent pas du tout.'],
+ ['Paire servie', 'Une paire formée par vos deux cartes de départ, avant le flop (« pocket pair »).'],
+ ['Assortie, dépareillée', 'Deux cartes de départ de même couleur (« suited ») ou de couleurs différentes (« offsuit »). Assorties, elles ont un peu plus de chances de former une couleur.'],
+ ['Couleur (flush)', 'Deux sens : l\u2019une des quatre familles (cœur, carreau, pique, trèfle), ou la combinaison de cinq cartes de la même famille.'],
+ ['Tirage (draw)', 'Une main incomplète qui devient forte si la bonne carte tombe. Exemple : quatre cartes de même couleur, il en manque une.'],
+ ['Outs', 'Les cartes restantes dans le paquet qui complètent votre tirage. Avec 4 cœurs visibles (2 en main, 2 sur le board), il reste 9 cœurs : 9 outs.'],
+ ['Bad beat', 'Perdre une main alors qu\u2019on était très largement favori, souvent à la dernière carte. Sujet favori des fins de soirée.'],
+ ['Table finale', 'La dernière table du tournoi, quand tous les joueurs restants tiennent à une seule table (« final table »).'],
+ ['Couvrir', 'Avoir plus de jetons qu\u2019un adversaire : si on perd contre lui, on n\u2019est pas forcément éliminé, mais s\u2019il perd, il est éliminé. « Je te couvre » : j\u2019ai plus de jetons que toi.'],
+ ['BB (grosse blinde)', 'Sert aussi d\u2019unité de mesure : « 15 BB » veut dire un tapis de quinze grosses blindes.'],
+ ['Limper', 'Se contenter de payer la grosse blinde avant le flop, sans relancer.'],
+ ['C-bet', 'Mise de continuation : miser au flop quand on avait relancé avant le flop, qu\u2019on ait touché ou non.'],
+ ['Check-raise', 'Checker, puis relancer quand un adversaire mise. Piège ou bluff.'],
+ ['Value bet', 'Miser avec une bonne main pour être payé par des mains plus faibles.'],
+ ['Semi-bluff', 'Miser avec un tirage : on gagne si l\u2019adversaire se couche, ou en touchant sa carte.'],
+ ['Slow play', 'Jouer très discrètement une main très forte (checker, suivre) pour attirer des mises.'],
+ ['Set', 'Un brelan formé d\u2019une paire en main et d\u2019une carte du board. Très discret pour les adversaires, contrairement aux « trips » (une carte en main, deux sur le board : la paire est visible).'],
+ ['Overpair', 'Une paire en main plus haute que toutes les cartes du board. Exemple : Rois en main sur un board 9-5-2.'],
+ ['Gutshot', 'Un tirage à quinte auquel il manque une carte au milieu (4 outs). Exemple : 5-6-8-9, il manque un 7.'],
+ ['Open-ended', 'Un tirage à quinte ouvert aux deux bouts (8 outs). Exemple : 5-6-7-8, un 4 ou un 9 complète.'],
+ ['Cooler', 'Un coup où deux très belles mains s\u2019affrontent : personne n\u2019a mal joué. Exemple : full contre full plus haut.'],
+ ['Muck', 'Jeter ses cartes sans les montrer ; le tas des cartes jetées.'],
+ ['Tight, loose', 'Tight : joue peu de mains, que des bonnes. Loose : en joue beaucoup.'],
+ ['Fish, requin', 'Fish : joueur faible ou novice, « le poisson ». Requin : joueur redoutable.'],
+ ['Broadway', 'La quinte du 10 à l\u2019As ; au sens large, les cartes de 10 à As.'],
+ ['Turbo, deepstack', 'Turbo : niveaux courts, tournoi rapide. Deepstack : gros tapis de départ en nombre de blindes, tournoi long où l\u2019on peut vraiment jouer ses cartes.'],
+ ['Inscriptions tardives', 'Période, après le début du tournoi, où l\u2019on peut encore s\u2019inscrire (« late registration »). Dans ITM, c\u2019est la « Fin des inscriptions » réglée dans la Structure.'],
+ ['Équilibrer les tables', 'Déplacer des joueurs d\u2019une table à l\u2019autre pour garder des tables à peu près égales. ITM vous indique qui déplacer.'],
+ ['Floor', 'L\u2019arbitre : le directeur de tournoi, qu\u2019on appelle (« Floor ! ») en cas de litige.'],
+ ['Bubble boy', 'Le joueur éliminé sur la bulle, juste avant les places payées.'],
+ ['Tilt', 'Perdre son sang-froid après une mauvaise main et mal jouer ensuite.']
+];
+(function () {
+  const lettre = t => { const c = t[0].normalize('NFD')[0].toUpperCase(); return /[0-9]/.test(c) ? '0-9' : c; };
+  const trie = [...GLOSSAIRE].sort((a, b) => a[0].localeCompare(b[0], 'fr', { sensitivity: 'base', numeric: true }));
+  const groupes = {}; trie.forEach(e => (groupes[lettre(e[0])] ||= []).push(e));
+  const cles = Object.keys(groupes);
+  document.getElementById('abc').innerHTML = cles.map(k => `<a href="#l-${k}">${k}</a>`).join('');
+  document.getElementById('gl').innerHTML = cles.map(k => `<div class="lettre" id="l-${k}"><h3>${k}</h3><dl>${groupes[k].map(([t, d]) => `<div><dt>${t}</dt><dd>${d}</dd></div>`).join('')}</dl></div>`).join('');
+})();
+</script>
+</body>
+</html>

@@ -6,9 +6,9 @@
      (utile à la toute première visite, où ils sont chargés avant que ce service worker soit actif) et on efface
      les anciennes versions restées en cache.
    Les tournois ne passent jamais par ici : ils restent dans le stockage du navigateur (localStorage). */
-const CACHE = 'itm-v2';
+const CACHE = 'itm-v3';
 const CORE = ['./', 'index.html', 'manifest.webmanifest', 'logo.svg', 'logo-emerald.svg', 'itm.svg?v=3', 'fonts/fonts.css', 'mentions.html', 'fonts/OFL.txt', 'icons/icon-192.png', 'icons/apple-touch-icon.png',
-  'aide/index.html', 'aide/structure.webp?v=2', 'aide/joueurs.webp?v=2', 'aide/horloge.webp?v=3'];
+  'aide/index.html', 'aide/mains.html', 'aide/glossaire.html', 'aide/structure.webp?v=2', 'aide/joueurs.webp?v=2', 'aide/horloge.webp?v=3'];
 
 /* Garde une réponse et efface les autres versions du même fichier (même adresse, « ?v= » différent) */
 function keep(req, res) {
@@ -33,7 +33,7 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
   if (req.mode === 'navigate') {
     // Chaque page a sa copie : les mentions et la vitrine ne doivent pas remplacer celle de l'appli
-    const page = /(mentions\.html|OFL\.txt|vitrine\/|aide\/)(index\.html)?$/.exec(new URL(req.url).pathname),
+    const page = /(mentions\.html|OFL\.txt|vitrine\/|aide\/mains\.html|aide\/glossaire\.html|aide\/)(index\.html)?$/.exec(new URL(req.url).pathname),
       name = page ? ({ 'OFL.txt': 'fonts/OFL.txt', 'vitrine/': 'vitrine/index.html', 'aide/': 'aide/index.html' }[page[1]] || page[1]) : 'index.html';
     // « no-cache » : sans lui, le navigateur pouvait resservir une vieille page (la fenêtre TV, ?tv=1, restait sur l'ancienne version)
     e.respondWith(fetch(req, { cache: 'no-cache' }).then(res => { if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(name, copy)); } return res; })
