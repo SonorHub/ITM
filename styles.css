@@ -572,6 +572,7 @@ body.no-reentry .reentry-only, body:not(.rebuy-reentry) .rebuy-reentry-only { di
 .une h3 { margin: 0; font-size: 44px; line-height: 1.1; font-weight: 700; letter-spacing: -.025em; overflow-wrap: anywhere; }
 .une h3 button { all: unset; cursor: pointer; }
 .une h3 button:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.une-etat { display: block; margin: 0 0 10px; color: var(--accent); font-size: 12px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; }
 .une p { margin: 8px 0 0; color: var(--muted); font-size: 15px; }
 .une .go { display: flex; align-items: center; gap: 20px; }
 .une .btn.primary { padding: 12px 22px; font-size: 15px; }
@@ -683,7 +684,7 @@ td .s-rail { width: 150px; margin-bottom: 6px; }
 .pick-more summary { cursor: pointer; padding: 6px 0; font-weight: 600; color: var(--muted); }
 .bb-player { min-width: 0; }
 .bb-n { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pick-grid ~ .modal-actions { flex-wrap: wrap; }   /* téléphone : trois boutons ne tiennent pas sur une ligne */
+.pick-grid ~ .modal-actions, .tpl-create .modal-actions { flex-wrap: wrap; }   /* téléphone : trois boutons ne tiennent pas sur une ligne */
 .pick-grid + .pick-sep { margin-top: 12px; }
 .seat-tabs { margin-top: 10px; flex-wrap: wrap; }
 .bb-player:disabled { opacity: .45; cursor: default; }
@@ -1576,6 +1577,8 @@ h3.tpl-head { margin-top: 24px; padding: 0 16px 8px; }
 .tpl-detail h2 { font-size: 24px; margin-bottom: 6px; overflow-wrap: anywhere; }
 .tpl-detail > p { margin: 0 0 20px; color: var(--muted); }
 .tpl-go { padding: 12px; font-size: 16px; }
+.tpl-go + .tpl-go { margin-top: 8px; }
+.tpl-hint { margin: 6px 0 12px; font-size: 13px; }
 .tpl-links { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 14px 0 20px; }
 .tpl-links button, .tpl-back { background: none; border: 0; padding: 4px 0; color: var(--muted); font-weight: 600; cursor: pointer; }
 .tpl-links button { text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 4px; }
@@ -1904,6 +1907,11 @@ body:has(#tab-joueurs.active) #balanceBar { display: none; }   /* le conseil est
 .s-sub { margin: 36px 0 14px; font-size: 17px; font-weight: 700; }
 #seasonRank > .s-sub:first-child { margin-top: 0; }
 .s-info { margin: 0 0 32px; font-size: 15px; color: var(--text-2); }
+.s-format { margin: 0 0 32px; }
+.s-fhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.s-fhead .s-sub { margin: 0; }
+.s-format p { margin: 2px 0; font-size: 15px; color: var(--text-2); }
+.s-format p b { color: var(--text); }
 .s-alerte { margin: 0 0 32px; padding: 2px 0 2px 14px; border-left: 2px solid var(--bad); color: var(--text-2); line-height: 1.6; }
 /* Le tableau complet : l'en-tête reste en vue, toutes les colonnes de manche ont la même largeur */
 .club-list.s-board.full { margin-top: 0; }

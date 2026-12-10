@@ -3103,6 +3103,7 @@ function builtinTemplate(id) {
 function tplDefaults(t) {
   const d = t.data, st = d.settings, py = d.payout;
   return { name: `${t.name} · ${dayLabel()}`, players: (t.spec && t.spec.players) || (st.assist && st.assist.players) || 8, hours: (t.spec && t.spec.hours) || 4,
+    stack: st.startStack, pace: (t.spec && t.spec.pace) || 'normal',
     buyin: py.buyin || 0, ko: py.bountyMode && py.bountyMode !== 'none', bounty: py.bounty || 5, reentry: !!st.reentryOn, reentryMax: st.reentryMax == null ? 1 : st.reentryMax, rebuy: !!st.rebuysOn, rebuyChips: st.rebuyChips || st.startStack,
     rebuyUntil: st.rebuyUntil || 0, addon: !!st.addonsOn, addonChips: st.addonChips || st.startStack, antes: !!st.antes, anteFrom: st.anteFrom || 5,
     regUntil: st.regUntil || 0, fee: py.fee || 0 };
@@ -3111,7 +3112,7 @@ function tplDefaults(t) {
 function tplDataWith(t, o) {
   let d;
   if (t.spec && !t.spec.levels) {
-    d = builtinData({ ...t.spec, players: Math.max(2, Math.round(o.players) || t.spec.players), hours: Math.max(1, Math.min(24, o.hours || t.spec.hours)), buyin: o.buyin, bounty: o.ko ? o.bounty : 0,
+    d = builtinData({ ...t.spec, stack: o.stack || t.spec.stack, pace: o.pace || t.spec.pace, players: Math.max(2, Math.round(o.players) || t.spec.players), hours: Math.max(1, Math.min(24, o.hours || t.spec.hours)), buyin: o.buyin, bounty: o.ko ? o.bounty : 0,
       rebuy: o.rebuy ? o.rebuyChips : 0, rebuyUntil: o.rebuyUntil, addon: o.addon ? o.addonChips : 0, anteFrom: o.antes ? Math.max(1, o.anteFrom) : 0,
       regUntil: o.regUntil, places: suggestedPlaces(Math.max(2, Math.round(o.players) || t.spec.players)) });
   } else {
@@ -3171,26 +3172,30 @@ function qqModal(cls, html) {
   return { ov, close };
 }
 /* « Voir la structure » depuis la fenêtre de création : le modèle avec les réglages en cours */
-function showTemplatePreview(t, d, create) {
+function showTemplatePreview(t, d, create, okLabel = T('Créer', 'Create', 'Crear')) {
   const b = t.spec;
   const { ov, close } = qqModal('tpl-view', `<div class="tv-head"><h3>${esc(t.name)}</h3>${t.builtin ? '<span class="qq-badge">ITM</span>' : ''}<button class="ibtn" data-close title="${esc(T('Fermer', 'Close', 'Cerrar'))}">✕</button></div>
     ${b ? `<p class="tpl-desc">${esc(b.desc)}</p>` : ''}
     ${tplFacts(t, d)}
     <p class="muted tv-sum">${esc((b && !b.levels ? plannedParts(d).join(' · ') : tplSummary(d)).replace(/^[^·]*€ · /, ''))}</p>
     ${structureTable(d)}
-    <div class="modal-actions"><button class="btn ghost" data-close>← ${T('Retour aux réglages', 'Back to settings', 'Volver a los ajustes')}</button><button class="btn primary" data-tvcreate>✓ ${T('Créer', 'Create', 'Crear')}</button></div>`);
+    <div class="modal-actions"><button class="btn ghost" data-close>← ${T('Retour aux réglages', 'Back to settings', 'Volver a los ajustes')}</button><button class="btn primary" data-tvcreate>✓ ${esc(okLabel)}</button></div>`);
   ov.querySelector('[data-tvcreate]').addEventListener('click', () => { close(); create(); });
 }
-function openCreateDialog(t, extra = creating ? creating.extra : {}) {
-  const o = tplDefaults(t), b = t.spec, adaptive = b && !b.levels;
+/* forSeason(d, t) : au lieu de créer un tournoi, rend le format choisi (réglage du format des manches d'une saison) */
+function openCreateDialog(t, extra = creating ? creating.extra : {}, forSeason = null) {
+  const okLabel = forSeason ? T('Enregistrer', 'Save', 'Guardar') : T('Créer', 'Create', 'Crear');
+  const o = tplDefaults(t), b = t.spec, adaptive = b && !b.levels, scratch = b && b.scratch;
   const money = !freeClub() && !t.data.payout.freeroll;
   const num0 = v => Math.max(0, Math.round(num(v)));
-  const { ov, close } = qqModal('tpl-create', `<div class="tv-head"><h3>＋ ${T('Nouveau tournoi', 'New tournament', 'Nuevo torneo')}</h3><button class="ibtn" data-close title="${esc(T('Fermer', 'Close', 'Cerrar'))}">✕</button></div>
-    <p class="muted">${T('À partir du modèle', 'From the template', 'A partir de la plantilla')} <b>${esc(t.name)}</b></p>
+  const { ov, close } = qqModal('tpl-create', `<div class="tv-head"><h3>${scratch ? T('Partir de zéro', 'Start from scratch', 'Empezar de cero') : forSeason ? T('Format des manches', 'Round format', 'Formato de las jornadas') : '＋ ' + T('Nouveau tournoi', 'New tournament', 'Nuevo torneo')}</h3><button class="ibtn" data-close title="${esc(T('Fermer', 'Close', 'Cerrar'))}">✕</button></div>
+    <p class="muted">${scratch ? T('ITM calcule les blindes et les pauses pour vous.', 'ITM works out the blinds and breaks for you.', 'ITM calcula las ciegas y las pausas por ti.') : `${T('À partir du modèle', 'From the template', 'A partir de la plantilla')} <b>${esc(t.name)}</b>`}${forSeason ? esc(T(' Aucun tournoi n’est créé : chaque manche de la saison reprendra ce format.', ' No tournament is created: each round of the season will use this format.', ' No se crea ningún torneo: cada jornada usará este formato.')) : ''}</p>
     <div class="form tc-form">
-      <label class="tc-wide">${T('Nom du tournoi', 'Tournament name', 'Nombre del torneo')}<input type="text" data-c="name" maxlength="80" value="${esc(o.name)}"></label>
-      ${adaptive ? `<label>${T('Joueurs attendus', 'Expected players', 'Jugadores previstos')}<input type="number" min="2" max="1000" data-c="players" value="${o.players}"></label>
+      <label class="tc-wide" ${forSeason ? 'hidden' : ''}>${T('Nom du tournoi', 'Tournament name', 'Nombre del torneo')}<input type="text" data-c="name" maxlength="80" value="${esc(o.name)}"></label>
+      ${adaptive ? `<label>${forSeason ? T('Joueurs attendus par manche', 'Expected players per round', 'Jugadores previstos por jornada') : T('Joueurs attendus', 'Expected players', 'Jugadores previstos')}<input type="number" min="2" max="1000" data-c="players" value="${o.players}"></label>
       <label>${T('Durée de jeu (h)', 'Playing time (h)', 'Duración (h)')}<input type="number" min="1" max="24" step="0.5" data-c="hours" value="${o.hours}"></label>` : ''}
+      ${scratch ? `<label>${T('Tapis de départ', 'Starting stack', 'Stack inicial')}<input type="number" min="100" step="500" data-c="stack" value="${o.stack}"></label>
+      <label>${T('Rythme', 'Pace', 'Ritmo')}<select data-c="pace">${PACE_ORDER.map(k => `<option value="${k}" ${k === o.pace ? 'selected' : ''}>${PACES[k].label}</option>`).join('')}</select></label>` : ''}
       ${money ? `<label>${T('Buy-in (€)', 'Buy-in (€)', 'Buy-in (€)')}<input type="number" min="0" step="any" data-c="buyin" value="${o.buyin}"></label>` : ''}
     </div>
     <details class="tc-more"><summary>${T('Changer les règles', 'Change the rules', 'Cambiar las reglas')}</summary>
@@ -3207,14 +3212,17 @@ function openCreateDialog(t, extra = creating ? creating.extra : {}) {
     </div>
     </details>
     <div class="tc-sum" data-sum></div>
+    ${scratch && forSeason ? `<p><button type="button" class="link-btn" data-manual>${T('Régler les blindes à la main', 'Set the blinds by hand', 'Ajustar las ciegas a mano')}</button></p>` : ''}
     <div class="modal-actions"><button class="btn ghost" data-close>${T('Annuler', 'Cancel', 'Cancelar')}</button><span class="spacer"></span>
       <button class="btn" data-tcview>${T('Voir la structure', 'View structure', 'Ver estructura')}</button>
-      <button class="btn primary" data-tccreate>✓ ${T('Créer', 'Create', 'Crear')}</button></div>`);
+      <button class="btn primary" data-tccreate>✓ ${esc(okLabel)}</button></div>`);
   const read = () => {
     const v = k => { const el = ov.querySelector(`[data-c="${k}"]`); return el ? (el.type === 'checkbox' ? el.checked : el.value) : undefined; };
     const r = { ...o };
     if (v('players') !== undefined) r.players = Math.min(1000, num0(v('players')));
     ['regUntil', 'reentryMax', 'rebuyChips', 'rebuyUntil', 'addonChips', 'anteFrom'].forEach(k => { if (v(k) !== undefined) r[k] = num0(v(k)); });
+    if (v('stack') !== undefined) r.stack = Math.min(1e9, Math.max(100, num0(v('stack')) || o.stack));
+    if (v('pace') !== undefined) r.pace = v('pace');
     ['buyin', 'bounty', 'fee', 'hours'].forEach(k => { if (v(k) !== undefined) r[k] = Math.max(0, num(v(k))); });
     ['ko', 'reentry', 'rebuy', 'addon', 'antes'].forEach(k => { if (v(k) !== undefined) r[k] = v(k); });
     r.name = (v('name') || '').trim() || o.name;
@@ -3241,16 +3249,65 @@ function openCreateDialog(t, extra = creating ? creating.extra : {}) {
   };
   ov.addEventListener('input', refresh); ov.addEventListener('change', refresh);
   ov.addEventListener('click', e => { const f = e.target.closest('[data-fixh]'); if (!f) return; ov.querySelector('[data-c="hours"]').value = f.dataset.fixh; refresh(); });
-  ov.querySelector('[data-tcview]').addEventListener('click', () => { const r = read(); showTemplatePreview({ ...t, name: r.name }, tplDataWith(t, r), create); });
+  ov.querySelector('[data-tcview]').addEventListener('click', () => { const r = read(); showTemplatePreview({ ...t, name: r.name }, tplDataWith(t, r), create, okLabel); });
+  const manual = ov.querySelector('[data-manual]');
+  if (manual) manual.addEventListener('click', () => { close(); scratchFormat(forSeason); });
   const create = () => {
     const r = read(), d = tplDataWith(t, r);
     close();
+    if (adaptive && forSeason) d.dur =fmtHours(planStructure(d.settings.assist, d.settings).end / 60);   // fin estimée (sans les niveaux de réserve)
+    if (forSeason) return forSeason(d, tplNameFor({ ...o, name: t.name }, r));
     newTournament({ ...d, templateId: t.builtin ? '' : t.id }, r.name, extra, true,
       () => toast(T(`« ${r.name} » créé : inscrivez les joueurs`, `“${r.name}” created: register the players`, `«${r.name}» creado: inscribe a los jugadores`)));
   };
   ov.querySelector('[data-tccreate]').addEventListener('click', create);
   refresh();
   setTimeout(() => { const f = ov.querySelector('[data-c="players"]') || ov.querySelector('[data-c="name"]'); if (f) { f.focus(); f.select && f.select(); } }, 30);
+}
+/* ---------- Format des manches d'une saison, choisi sans créer de tournoi ---------- */
+/* « Régler les blindes à la main » (depuis « Partir de zéro ») : le générateur manuel, puis la fenêtre des règles. save(d, nom) reçoit le format. */
+function scratchFormat(save) {
+  const g0 = defaultState().settings.gen, field = (k, label, val, ph = '') => `<label>${label}<input type="number" min="0" step="any" data-g="${k}" value="${val}" placeholder="${ph}"></label>`;
+  const { ov, close } = qqModal('tpl-create', `<div class="tv-head"><h3>${T('Partir de zéro', 'Start from scratch', 'Empezar de cero')}</h3><button class="ibtn" data-close title="${esc(T('Fermer', 'Close', 'Cerrar'))}">✕</button></div>
+    <p class="muted">${T('Choisissez vous-même les blindes, la durée des niveaux et les pauses. Les recaves, l’ante et le buy-in se règlent à l’étape suivante.', 'Pick the blinds, level length and breaks yourself. Rebuys, ante and buy-in come next.', 'Elige tú las ciegas, la duración de los niveles y las pausas. Recompras, ante y buy-in vienen después.')}</p>
+    <div class="form tc-form">
+      ${field('stack', T('Tapis de départ', 'Starting stack', 'Stack inicial'), 10000)}
+      ${field('sbStart', T('Petite blinde initiale', 'First small blind', 'Primera ciega pequeña'), g0.sbStart)}
+      ${field('rise', T('Montée par niveau (%)', 'Rise per level (%)', 'Subida por nivel (%)'), '', T('standard', 'standard', 'estándar'))}
+      ${field('minutes', T('Durée d’un niveau (min)', 'Level length (min)', 'Duración de un nivel (min)'), g0.minutes)}
+      ${field('levels', T('Nombre de niveaux', 'Number of levels', 'Número de niveles'), g0.levels)}
+      ${field('breakEvery', T('Pause tous les … niveaux (0 = aucune)', 'Break every … levels (0 = none)', 'Pausa cada … niveles (0 = ninguna)'), g0.breakEvery)}
+      ${field('breakMin', T('Durée d’une pause (min)', 'Break length (min)', 'Duración de una pausa (min)'), g0.breakMin)}
+    </div>
+    <div data-sum></div>
+    <div class="modal-actions"><button class="btn ghost" data-close>${T('Annuler', 'Cancel', 'Cancelar')}</button><span class="spacer"></span><button class="btn primary" data-next>${T('Suivant : les règles', 'Next: the rules', 'Siguiente: las reglas')}</button></div>`);
+  const build = () => {
+    const n = (k, lo, hi, dflt) => Math.min(hi, Math.max(lo, Math.round(num(ov.querySelector(`[data-g="${k}"]`).value)) || dflt));
+    const g = { sbStart: n('sbStart', 1, 1e7, g0.sbStart), rise: n('rise', 0, 100, 0), minutes: n('minutes', 1, 600, g0.minutes), levels: n('levels', 1, 60, g0.levels), breakEvery: n('breakEvery', 0, 60, 0), breakMin: n('breakMin', 1, 120, g0.breakMin) };
+    const stack = n('stack', 100, 1e9, 10000), def = defaultState();
+    return { settings: { ...def.settings, startStack: stack, rebuyChips: stack, addonChips: stack, structDone: true, gen: g },
+      structure: fitStructureToChips(generateStructure(g, false), minChip()), table: { ...def.table }, payout: { ...def.payout, lots: [] }, sound: true };
+  };
+  const refresh = () => { ov.querySelector('[data-sum]').innerHTML = structureTable(build()); };
+  ov.addEventListener('input', refresh);
+  ov.querySelector('[data-next]').addEventListener('click', () => { const data = build(); close(); openCreateDialog({ id: '', name: T('Structure libre', 'Custom structure', 'Estructura libre'), data }, {}, save); });
+  refresh();
+}
+/* Fenêtre « Format des manches » : modèles ITM, mes modèles, ou partir de zéro ; rien n'est créé, le format est gardé dans la saison */
+function pickSeasonFormat() {
+  const save = (d, name) => { updateSeason(s => { s.template = clone(d); s.templateName = name; delete s.templateId; }); toast(T('Format enregistré : chaque manche de la saison le reprendra', 'Format saved: each round of the season will use it', 'Formato guardado: cada jornada de la temporada lo usará')); };
+  const mine = readTemplates().sort((x, y) => x.name.localeCompare(y.name, LOCALE));
+  const options = [{ id: 'scratch', label: T('Partir de zéro', 'Start from scratch', 'Empezar de cero'), desc: T('Joueurs, durée, tapis et rythme : ITM calcule la structure.', 'Players, length, stack and pace: ITM works out the structure.', 'Jugadores, duración, stack y ritmo: ITM calcula la estructura.') },
+    ...builtinList().map(b => ({ id: 'b:' + b.key, label: b.name, desc: `${b.range} ${T('joueurs', 'players', 'jugadores')}, ${b.dur}. ${b.desc}` })),
+    ...(mine.length ? [{ id: 'mine', label: T('Mes modèles', 'My templates', 'Mis plantillas'), desc: String(mine.length), sub: mine.map(t => ({ id: 't:' + t.id, label: t.name, desc: tplLine(t).desc })) }] : [])];
+  chooseModal(T('Format des manches', 'Round format', 'Formato de las jornadas'), T('Chaque manche de la saison démarrera avec cette structure. Aucun tournoi n’est créé maintenant.', 'Each round of the season will start with this structure. No tournament is created now.', 'Cada jornada de la temporada empezará con esta estructura. No se crea ningún torneo ahora.'), options, id => {
+    if (id === 'scratch') {   // modèle ITM « vide » : joueurs, durée, tapis et rythme au choix, structure calculée
+      const spec = { key: 'scratch', scratch: true, players: 10, hours: 4.5, pace: 'normal', stack: 10000, buyin: freeClub() ? 0 : 20, freeroll: freeClub(), regUntil: 4 };
+      return openCreateDialog({ id: '', name: T('Sur mesure', 'Custom', 'A medida'), builtin: true, spec, data: builtinData(spec) }, {}, save);
+    }
+    const t = id.startsWith('b:') ? builtinTemplate('qq-' + id.slice(2)) : readTemplates().find(x => 't:' + x.id === id);
+    if (t) openCreateDialog(t, {}, save);
+  });
 }
 /* ---------- Liste des modèles et modèle choisi ---------- */
 let tplSel = '';
@@ -3280,7 +3337,9 @@ function renderTplDetail() {
   const link = (act, label) => `<button type="button" data-tpl="${act}">${esc(label)}</button>`;
   $('#tplDetail').innerHTML = `<button type="button" class="tpl-back" data-tpl="back">← ${T('Modèles', 'Templates', 'Plantillas')}</button>
     <h2>${esc(t.name)}</h2><p>${esc(text)}</p>
-    <button type="button" class="btn primary tpl-go" data-tpl="start">${T('Créer le tournoi', 'Create the tournament', 'Crear el torneo')}</button>
+    <button type="button" class="btn primary tpl-go" data-tpl="quick">${T('Créer le tournoi', 'Create the tournament', 'Crear el torneo')}</button>
+    ${t.spec && !t.spec.levels ? `<p class="muted tpl-hint">${esc(T(`Structure calculée pour ${t.spec.players} joueurs et ${fmtHours(t.spec.hours)}.`, `Structure planned for ${t.spec.players} players and ${fmtHours(t.spec.hours)}.`, `Estructura calculada para ${t.spec.players} jugadores y ${fmtHours(t.spec.hours)}.`))}</p>` : ''}
+    <button type="button" class="btn ghost tpl-go" data-tpl="start">${T('Modifier avant de créer', 'Edit before creating', 'Editar antes de crear')}</button>
     <div class="tpl-links">${t.builtin ? link('copy', T('Copier dans mes modèles', 'Copy to my templates', 'Copiar a mis plantillas'))
       : link('rename', T('Renommer', 'Rename', 'Renombrar')) + link('del', T('Supprimer', 'Delete', 'Eliminar'))}${link('apply', T('Appliquer au tournoi ouvert', 'Apply to the open tournament', 'Aplicar al torneo abierto'))}</div>
     ${structureTable(d)}`;
@@ -3341,12 +3400,18 @@ function bindTemplateEvents() {
     if (b.dataset.tpl === 'back') { tab.classList.remove('open'); return $('.tpl-row[aria-pressed="true"]').focus(); }
     const id = tplSel;
     const list = readTemplates(), t = list.find(x => x.id === id) || builtinTemplate(id); if (!t) return;
-    if (t.builtin && !['start', 'apply', 'copy', 'view'].includes(b.dataset.tpl)) return;   // un modèle ITM ne se renomme ni ne se supprime
+    if (t.builtin && !['quick', 'start', 'apply', 'copy', 'view'].includes(b.dataset.tpl)) return;   // un modèle ITM ne se renomme ni ne se supprime
     switch (b.dataset.tpl) {
       case 'copy': {
         const now = Date.now(), c = { id: uid(), name: `${t.name} (${T('ma version', 'my version', 'mi versión')})`, createdAt: now, updatedAt: now, data: t.builtin ? { ...t.data, dur: t.spec.dur } : t.data };
         writeTemplates([...list, c]); tplSel = c.id; renderTemplates();
         toast(T(`« ${t.name} » copié dans vos modèles : vous pouvez le modifier`, `“${t.name}” copied to your templates`, `«${t.name}» copiada a tus plantillas`));
+        break;
+      }
+      case 'quick': {   // sans fenêtre de réglage : le modèle tel quel, puis Joueurs
+        const o = tplDefaults(t), d = tplDataWith(t, o);
+        newTournament({ ...d, templateId: t.builtin ? '' : t.id }, o.name, creating ? creating.extra : {}, true,
+          () => toast(T(`« ${o.name} » créé : inscrivez les joueurs`, `“${o.name}” created: register the players`, `«${o.name}» creado: inscribe a los jugadores`)));
         break;
       }
       case 'start': openCreateDialog(t); break;
@@ -4326,6 +4391,17 @@ function launchNight(season, entry) {
   if (season.template) newTournament(clone(season.template), name, extra, true, ready);
   else newTournament(roundSource(season), name, extra, false, ready);
 }
+/* Résumé court du format de la saison, en 2 ou 3 lignes (HTML échappé) : nom et buy-in, tapis et rythme, options */
+function formatLines(season) {
+  const d = season.template, lv = d.structure.filter(x => x.type === 'level'), py = d.payout;
+  const tpl = season.templateId && readTemplates().find(t => t.id === season.templateId);
+  const name = season.templateName || (tpl && tpl.name) || T('Format enregistré', 'Saved format', 'Formato guardado');
+  const dur = d.dur || fmtHours(sum(d.structure.map(x => x.min)) / 60), opts = tplParts(d)[2];
+  const st = d.settings, kind = py.freeroll ? '' : tplFormat(false, st.rebuysOn, st.addonsOn, py.bountyMode && py.bountyMode !== 'none', st.reentryOn);
+  return [`<b>${esc(name)}</b>${kind && !name.toLowerCase().includes(kind.toLowerCase()) ? ` · ${esc(kind)}` : ''} · ${py.freeroll ? T('freeroll (lots)', 'freeroll (prizes)', 'freeroll (premios)') : `buy-in ${esc(fmtMoney(Math.round(py.buyin * 100)))}`}`,
+    esc(`${fmtChips(st.startStack)} ${T('jetons', 'chips', 'fichas')}${lv.length ? ` · ${T('niveaux de', 'levels of', 'niveles de')} ${lv[0].min} min` : ''} · ${T('environ', 'about', 'unas')} ${dur.replace(/ /g, ' ')}`),
+    ...(opts === 'freezeout' ? [] : [esc(cap(opts))])];
+}
 /* Numéro de la manche en trop qu'on s'apprête à créer, 0 s'il reste de la place (les tournois jamais commencés ne comptent pas) */
 function extraRound(season, idx = readIndex()) {
   const planned = seasonPrizes(season).planned, used = idx.filter(m => m.seasonId === season.id && m.status !== 'new').length;
@@ -4673,7 +4749,7 @@ function renderSeasonList() {
   const hero = x => {
     const { s, done, day, n, live } = x, planned = seasonPrizes(s).planned, k = done.length;
     const count = playedCount(k, planned);
-    return `<div class="une"><div><h3><button type="button" data-sopen="${s.id}">${esc(s.name)}</button></h3><p>${esc([capFirst(when(s) || grp(s).slice(0, -2)), count].filter(Boolean).join('. '))}</p></div>
+    return `<div class="une"><div><small class="une-etat">En cours</small><h3><button type="button" data-sopen="${s.id}">${esc(s.name)}</button></h3><p>${esc([capFirst(when(s) || grp(s).slice(0, -2)), count].filter(Boolean).join('. '))}</p></div>
       <div class="go">${day ? `<span><b>${live ? 'Manche en cours' : inDays(day)}</b>${esc(fmtDay(day))}</span>` : ''}<button type="button" class="btn primary" data-snight="${s.id}">${x.verb} la manche ${n}</button></div>${rail(x, 'tel')}</div>${seasonBoard(s, x, live)}`;
   };
   const section = (title, rows, head = '') => (rows ? `<h3 class="club-sub">${title}</h3><table class="club-list">${head}<tbody>${rows}</tbody></table>` : '');
@@ -5154,7 +5230,13 @@ function seasonPageHtml(s, data, narrow) {
     sub = 'La dernière manche est jouée.'; champ = ''; go = gold('data-sp="reveal"', 'Découvrir le champion');
     body = '<p class="s-info">Le champion et le classement s’affichent quand vous le décidez.</p>';
   } else if (body === undefined) {
-    if (!done.length) body = clashHtml(clash) + seasonPlanHtml(s, clash);
+    if (!done.length) {
+      // Avant la 1re manche : dire sur quel format elle va démarrer (sinon c'est une surprise)
+      const src = s.template ? null : roundSource(s);
+      const lines = s.template ? formatLines(s) : [`<span>Pas encore choisi. Sans choix, la manche 1 ${src ? `reprendra « ${esc(src.name)} », votre dernier tournoi` : 'démarrera avec les réglages par défaut de l’appli'}.</span>`];
+      const fmt = !s.closed && !s.upcoming && !s.virtual ? `<section class="s-format"><div class="s-fhead"><h3 class="s-sub">Format des manches</h3><button type="button" class="btn small-btn" data-sp="format">${s.template ? 'Modifier' : 'Choisir le format'}</button></div>${lines.map(l => `<p>${l}</p>`).join('')}</section>` : '';
+      body = fmt + clashHtml(clash) + seasonPlanHtml(s, clash);
+    }
     else {
       const live = readIndex().find(m => m.seasonId === s.id && m.status === 'live');
       const v = seasonTab === (narrow ? 'places' : 'rounds') ? 'rank' : seasonTab;   // Places : ordinateur ; Manches : téléphone
@@ -5177,6 +5259,7 @@ async function seasonAction(b) {
     return openRowMenu(b, s.closed ? [config, ['data-sp="reopen"', 'Rouvrir la saison']] : s.upcoming ? [['data-sp="startnow"', 'Démarrer la saison maintenant']] : [config, ['data-sp="tournaments"', 'Ajouter ou retirer des tournois']]);
   }
   if (act === 'startnow') return startSeasonNow(currentSeasonId);
+  if (act === 'format') return pickSeasonFormat();
   if (act === 'reopen') return $('#btnSeasonClose').click();
   if (act === 'reveal') { S.endChamp = true; showTab('tournoi'); return setEndHidden(false); }   // l'écran du champion, que la TV suit
   if (act.startsWith('tab-')) { seasonTab = act.slice(4); return renderSeason(); }
@@ -5237,7 +5320,7 @@ function renderSeason() {
     + (tpls.length ? `<optgroup label="${esc(T('Vos modèles', 'Your templates', 'Tus plantillas'))}">${tpls.map(t => `<option value="tpl:${t.id}">${esc(t.name)}</option>`).join('')}</optgroup>` : '')
     + (ghost ? '' : `<option value="open">${esc(T(`Le format du tournoi ouvert (« ${S.name} »)`, `The open tournament’s format (“${S.name}”)`, `El formato del torneo abierto («${S.name}»)`))}</option>`);
   $('#spFormat').value = fmtVal;
-  $('#spFormatSum').textContent = season.template ? tplSummary(season.template) : '';
+  $('#spFormatSum').innerHTML = season.template ? formatLines(season).join('<br>') : '';
   $('#spFormatSum').hidden = !season.template;
   $('#spFormatHelp').innerHTML = tpls.length ? T('Les modèles se créent et se modifient dans l’onglet <b>Modèles</b>.', 'Templates are created and edited in the <b>Templates</b> tab.', 'Las plantillas se crean y editan en la pestaña <b>Plantillas</b>.')
     : T('Pour choisir un format précis (tapis, structure, recaves…), enregistrez un tournoi comme modèle : bouton « Enregistrer comme modèle » de la Structure, puis retrouvez-le dans l’onglet <b>Modèles</b>.', 'To pick a precise format (stack, structure, rebuys…), save a tournament as a template (Structure → “Save as template”), then find it in the <b>Templates</b> tab.', 'Para elegir un formato preciso (stack, estructura, recompras…), guarda un torneo como plantilla (Estructura → «Guardar como plantilla»).');
@@ -5405,7 +5488,7 @@ function seasonWizard() {
       s.upcoming = true; s.follows = prev.id;   // elle remplacera cette saison-là, et seulement elle
       if (!s.schedule) s.schedule = { weekday: null, time: w.time || '', start: w.start, skipped: [] };
       // même format et mêmes lots de manche que la saison en cours (modifiables dans la configuration)
-      if (prev.template) { s.template = clone(prev.template); if (prev.templateId) s.templateId = prev.templateId; }
+      if (prev.template) { s.template = clone(prev.template); if (prev.templateId) s.templateId = prev.templateId; if (prev.templateName) s.templateName = prev.templateName; }
       if (prev.nightLots) s.nightLots = clone(prev.nightLots);
     }
     list.push(s); writeSeasons(list);
@@ -5644,12 +5727,13 @@ function bindSeasonEvents() {
   $('#spFormat').addEventListener('change', e => {
     const v = e.target.value;
     if (v === 'cur') return;
-    if (v === '') return updateSeason(s => { delete s.template; delete s.templateId; });
-    if (v === 'open') { if (ghost) return; updateSeason(s => { s.template = templateDataFrom(S); delete s.templateId; }); return toast(T(`Chaque manche reprendra le format de « ${S.name} »`, `Each round will use the format of “${S.name}”`, `Cada jornada usará el formato de «${S.name}»`)); }
+    if (v === '') return updateSeason(s => { delete s.template; delete s.templateId; delete s.templateName; });
+    if (v === 'open') { if (ghost) return; updateSeason(s => { s.template = templateDataFrom(S); s.templateName = S.name; delete s.templateId; }); return toast(T(`Chaque manche reprendra le format de « ${S.name} »`, `Each round will use the format of “${S.name}”`, `Cada jornada usará el formato de «${S.name}»`)); }
     const t = readTemplates().find(x => 'tpl:' + x.id === v); if (!t) return;
-    updateSeason(s => { s.template = clone(t.data); s.templateId = t.id; });
+    updateSeason(s => { s.template = clone(t.data); s.templateId = t.id; s.templateName = t.name; });
     toast(T(`Chaque manche reprendra le modèle « ${t.name} »`, `Each round will use the template “${t.name}”`, `Cada jornada usará la plantilla «${t.name}»`));
   });
+  $('#spFormatPick').addEventListener('click', pickSeasonFormat);
   $('#spFormatHelp').addEventListener('click', e => { if (e.target.closest('b')) showTab('templates'); });
   $('#spPlanned').addEventListener('change', e => {
     const planned = Math.max(0, Math.min(100, Math.round(num(e.target.value))));

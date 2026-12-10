@@ -27,7 +27,7 @@ try {
 try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.documentElement.dataset.theme = 'emerald'; } catch (e) {}</script>
 <link rel="stylesheet" href="fonts/fonts.css">
 <!-- ?v= : numéro de version, à augmenter à chaque modification pour que les navigateurs rechargent les fichiers -->
-<link rel="stylesheet" href="styles.css?v=227">
+<link rel="stylesheet" href="styles.css?v=231">
 <meta http-equiv="Cache-Control" content="no-cache">
 </head>
 <body>
@@ -524,7 +524,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
             </section>
             <section class="rang">
               <div><h3>Format des manches</h3><p class="dit" id="spFormatHelp"></p></div>
-              <div><label class="seul">Chaque manche reprend<select id="spFormat"></select></label><p class="apres" id="spFormatSum"></p></div>
+              <div><label class="seul">Chaque manche reprend<select id="spFormat"></select></label><p class="apres" id="spFormatSum"></p><button type="button" class="btn small-btn" id="spFormatPick">Modèles ITM, ou partir de zéro…</button></div>
             </section>
           </div>
 
@@ -733,7 +733,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
 <div id="playerVeil" hidden></div>
 <div id="playerMenu" class="m-menu" role="dialog" aria-label="Actions" hidden></div>
 <div id="toast" class="toast"></div>
-<script src="app.js?v=223"></script>
+<script src="app.js?v=230"></script>
 <script src="sync.js?v=17"></script>
 </body>
 </html>
