@@ -1,7 +1,7 @@
 /* Non-régression des bugs du 05/12/2026 : deal sur l'écran de fin, manche reprise, ordre des manches.
    Lancer :  node test/bugs.test.js */
 const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert');
-let src = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+let src = fs.readFileSync(path.join(__dirname, '..', 'app', 'app.js'), 'utf8');
 src = src.slice(0, src.lastIndexOf('(function init() {'));
 const stub = () => new Proxy(function () { }, { get: (t, k) => k === Symbol.toPrimitive ? () => '' : stub(), apply: () => stub() });
 const mem = {};

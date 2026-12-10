@@ -1,6 +1,6 @@
 /* Lecture d'une liste de joueurs (collée ou CSV) et doublons. Lancer : node test/players.test.js */
 const assert = require('assert'), fs = require('fs'), vm = require('vm');
-const src = fs.readFileSync(__dirname + '/../app.js', 'utf8');
+const src = fs.readFileSync(__dirname + '/../app/app.js', 'utf8');
 const part = src.slice(src.indexOf('const cleanName'), src.indexOf('function addPlayers'));
 const code = part + src.slice(src.indexOf('function decodeText'), src.indexOf('function exportPlayers'));
 const t = vm.runInNewContext(code + '\n({ parseNames, planImport, decodeText, csvName })', { DB: [], TextDecoder });

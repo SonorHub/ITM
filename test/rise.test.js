@@ -1,6 +1,6 @@
 /* Générateur manuel : montée des blindes au choix. Lancer : node test/rise.test.js */
 const assert = require('assert'), fs = require('fs'), vm = require('vm');
-const src = fs.readFileSync(__dirname + '/../app.js', 'utf8').split('\r').join('');
+const src = fs.readFileSync(__dirname + '/../app/app.js', 'utf8').split('\r').join('');
 const pick = re => src.match(re)[0];
 const code = [pick(/const BASE_LEVELS = [\s\S]*?\];/), pick(/const NICE = [\s\S]*?\];/), pick(/const LADDER = [\s\S]*?\];/),
   src.slice(src.indexOf('function niceRound'), src.indexOf('function generateStructure')),

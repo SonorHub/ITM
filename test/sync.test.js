@@ -1,5 +1,5 @@
 // Règle de reprise/envoi par case, et comparaison indépendante de l'ordre des clés (jsonb)
-const assert = require('assert'), { canon, hash, decide, clockSum, decideClock, sideLines, otherDiffs } = require('../sync.js');
+const assert = require('assert'), { canon, hash, decide, clockSum, decideClock, sideLines, otherDiffs } = require('../app/sync.js');
 assert.strictEqual(hash(canon({ a: 1, b: [1, { y: 2, x: 3 }] })), hash(canon({ b: [1, { x: 3, y: 2 }], a: 1 })));
 assert.notStrictEqual(hash(canon({ a: 1 })), hash(canon({ a: 2 })));
 const A = 'ø';

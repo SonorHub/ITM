@@ -1,6 +1,6 @@
 /* Case « Inscription tardive » : fermée dès le début si décochée, anciens tournois inchangés. Lancer : node test/latereg.test.js */
 const assert = require('assert'), fs = require('fs'), vm = require('vm');
-const src = fs.readFileSync(__dirname + '/../app.js', 'utf8').split('\r').join('');
+const src = fs.readFileSync(__dirname + '/../app/app.js', 'utf8').split('\r').join('');
 const pick = re => src.match(re)[0];
 const ctx = { S: null };
 vm.runInNewContext([pick(/function levelReachedAt.*/), pick(/function regStatus[\s\S]*?\n}/)].join('\n'), ctx);

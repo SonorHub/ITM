@@ -4,7 +4,7 @@
 const fs = require('fs'), path = require('path'), vm = require('vm');
 
 // On charge app.js sans l'interface : tout sauf le démarrage, avec un faux navigateur minimal
-let src = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+let src = fs.readFileSync(path.join(__dirname, '..', 'app', 'app.js'), 'utf8');
 src = src.slice(0, src.lastIndexOf('(function init() {'));
 const stub = () => new Proxy(function () { }, { get: (t, k) => k === Symbol.toPrimitive ? () => '' : stub(), apply: () => stub() });
 const mem = {};

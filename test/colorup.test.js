@@ -1,6 +1,6 @@
 /* Color-up notés dans les pauses. Lancer : node test/colorup.test.js */
 const assert = require('assert'), fs = require('fs'), vm = require('vm');
-const src = fs.readFileSync(__dirname + '/../app.js', 'utf8');
+const src = fs.readFileSync(__dirname + '/../app/app.js', 'utf8');
 const code = src.slice(src.indexOf('function colorUpNotes'), src.indexOf('function writeColorUps'));
 const colorUpNotes = vm.runInNewContext(code + ' colorUpNotes', { T: fr => fr, fmtChips: String, Map });
 

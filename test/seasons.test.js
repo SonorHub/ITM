@@ -2,7 +2,7 @@
    Lancer :  node test/seasons.test.js   (rien à installer) */
 const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert');
 
-let src = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+let src = fs.readFileSync(path.join(__dirname, '..', 'app', 'app.js'), 'utf8');
 src = src.slice(0, src.lastIndexOf('(function init() {'));
 src = src.replace('const askConfirm = ', 'let askConfirm = ');   // pour répondre « oui » à la place de l'organisateur
 const stub = () => new Proxy(function () { }, { get: (t, k) => k === Symbol.toPrimitive ? () => '' : stub(), apply: () => stub() });

@@ -22,7 +22,7 @@ const assert = require('assert'), vm = require('vm'), fs = require('fs');
     document: doc, window: win, navigator: { onLine: true }, location: { hash: '', search: '', pathname: '/', origin: 'http://x', reload() { throw new Error('rechargement interdit'); } },
     history: { replaceState() {} }, setInterval: f => { intervalFn = f; }, setTimeout, JSON, Date, performance: { now: () => performance.now() - jump }, Object, Map, Set, Promise, Math, console, module: undefined };
   ls.setItem('sb-x-auth-token', '{}');   // jeton présent : sync.js démarre tout de suite
-  vm.runInNewContext(fs.readFileSync(__dirname + '/../sync.js', 'utf8'), ctx);
+  vm.runInNewContext(fs.readFileSync(__dirname + '/../app/sync.js', 'utf8'), ctx);
   const wait = () => new Promise(r => setTimeout(r, 20)), flush = async () => { for (let i = 0; i < 6; i++) await wait(); };
   const K = 'chipclock.t.a', cloud = () => rows.find(r => r.cle === K), mine = () => JSON.parse(ls.getItem(K));
   const clk = (o = {}) => ({ index: 0, running: false, remaining: 600000, savedAt: 1, elapsed: 0, ...o });

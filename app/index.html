@@ -1,0 +1,731 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ITM — Instant Tournament Manager</title>
+<link rel="icon" href="logo.svg" type="image/svg+xml" id="favicon">
+<!-- Appli installable sur téléphone (PWA) -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#40101d">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ITM">
+<script>/* Applique le thème choisi avant l'affichage (évite un flash de couleur) */
+try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.documentElement.dataset.theme = 'emerald'; } catch (e) {}</script>
+<link rel="stylesheet" href="fonts/fonts.css">
+<!-- ?v= : numéro de version, à augmenter à chaque modification pour que les navigateurs rechargent les fichiers -->
+<link rel="stylesheet" href="styles.css?v=237">
+<meta http-equiv="Cache-Control" content="no-cache">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="top-left">
+    <a class="brand" href="#" id="brandLink" title="Accueil" aria-label="ITM, Instant Tournament Manager : accueil">
+      <svg class="brand-logo" viewBox="8 4 84 89" aria-hidden="true"><path fill="#cda862" d="M18 6L82 6L90 14L90 22.4L56 22.4L56 24L54.4 24L54.4 89L56 89L56 90.6L44 90.6L44 89L45.6 89L45.6 24L44 24L44 22.4L10 22.4L10 14ZM10 25.6L23.4 25.6L23.4 72.06L10 60ZM90 25.6L76.6 25.6L76.6 72.06L90 60ZM27.47 25.6L40.8 25.6L40.8 27.2L42.4 27.2L42.4 45.25ZM72.53 25.6L59.2 25.6L59.2 27.2L57.6 27.2L57.6 45.25ZM26.6 29.75L42.4 50.54L42.4 85.8L40.8 85.8L40.8 87.72L26.6 74.94ZM73.4 29.75L57.6 50.54L57.6 85.8L59.2 85.8L59.2 87.72L73.4 74.94Z"/></svg>
+      <span class="brand-name" aria-hidden="true"><span><b>I</b>nstant</span><span><b>T</b>ournament</span><span><b>M</b>anager</span></span>
+    </a>
+    <button class="btn ghost back-club" id="btnBackClub" title="Retour au club (l'horloge continue de tourner)">←<span class="lbl"> Club</span></button>
+  </div>
+  <!-- Niveau « Club » (hors tournoi) -->
+  <nav class="tabs club-tabs">
+    <button data-tab="home"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></svg>Accueil</button>
+    <button data-tab="lobby"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg>Tournois</button>
+    <button data-tab="club-players"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/></svg>Joueurs</button>
+    <button data-tab="saison"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H3.5c0 3 1.500 4.500 4 5M17 6h3.500c0 3-1.500 4.500-4 5M12 14v4M8 20h8"/></svg>Saisons</button>
+    <button data-tab="templates"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Modèles</button>
+  </nav>
+  <!-- Niveau « Tournoi » -->
+  <nav class="tabs t-tabs">
+    <button data-tab="tournoi" class="active"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg>Horloge</button>
+    <button data-tab="structure"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Structure</button>
+    <button data-tab="joueurs"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/></svg>Joueurs<span class="wide"> &amp; tables</span></button>
+    <button data-tab="payouts"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H3.5c0 3 1.500 4.500 4 5M17 6h3.500c0 3-1.500 4.500-4 5M12 14v4M8 20h8"/></svg><span>Payout</span></button>
+  </nav>
+  <div class="top-actions">
+    <button class="btn ghost icon-btn t-only" id="btnUndo" title="Annuler (Ctrl+Z)" aria-label="Annuler" disabled><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7 4 12l5 5M4 12h10a6 6 0 0 1 6 6"/></svg></button>
+    <button class="btn ghost icon-btn t-only" id="btnRedo" title="Rétablir (Ctrl+Y)" aria-label="Rétablir" disabled><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 7 5 5-5 5M20 12H10a6 6 0 0 0-6 6"/></svg></button>
+    <button class="btn ghost icon-btn" id="btnSettings" title="Réglages : type de club et thème" aria-label="Réglages"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
+    <a class="btn ghost icon-btn" id="btnHelp" href="aide/index.html" target="_blank" rel="opener" title="Aide" aria-label="Aide"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.7.3-1 .8-1 1.700M12 16.800v.1"/></svg></a>
+    <button class="btn club-only" id="btnNew" title="Créer un nouveau tournoi">＋<span class="lbl"> Nouveau tournoi</span></button>
+    <!-- Téléphone tenu droit : compte, réglages et aide sont regroupés ici (le point vert de connexion y est recopié par sync.js) -->
+    <button class="btn ghost icon-btn acc-btn more-only" id="btnMore" type="button" title="Compte, réglages, aide" aria-label="Menu" aria-haspopup="true" aria-expanded="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span id="moreDot"></span></button>
+  </div>
+  <div class="more-menu" id="moreMenu" hidden>
+    <button type="button" data-go="accBtn">Compte et données</button>
+    <button type="button" data-go="btnSettings">Réglages</button>
+    <a href="aide/index.html" target="_blank" rel="opener">Aide</a>
+  </div>
+</header>
+<!-- Conseil de rééquilibrage des tables : bandeau doré qui scintille, sur tous les onglets du tournoi -->
+<div id="balanceBar" class="balance-bar" role="status" aria-live="polite" hidden></div>
+<div class="subbar">
+  <!-- Mini-horloge : reste visible sur Structure, Joueurs & tables et Payout -->
+  <span class="subbar-side mini-wrap" id="miniWrap">
+    <button class="mini-clock" id="miniClock" type="button" title="Revenir à l'horloge">
+      <span class="mc-level" id="mcLevel">Niveau 1</span><b class="mc-time" id="mcTime">--:--</b><span class="mc-blinds" id="mcBlinds"></span>
+    </button>
+    <button class="mini-play" id="mcPlay" type="button" title="Lecture / pause">▶</button>
+  </span>
+  <input id="tournamentName" class="tname" data-bind="name" data-type="text" spellcheck="false" title="Cliquez pour renommer le tournoi">
+  <span class="subbar-side right">
+    <button class="btn small-btn tpl-save" id="btnTplSave" title="Enregistre tout le tournoi sauf les joueurs : format, niveaux, tables et répartition des gains">Enregistrer<span class="lbl"> comme modèle</span></button>
+  </span>
+</div>
+
+<main>
+  <!-- ============ CLUB : ACCUEIL ============ -->
+  <section id="tab-home" class="tab">
+    <div id="homeHero" class="home-page"></div>
+  </section>
+
+  <!-- ============ CLUB : JOUEURS ============ -->
+  <section id="tab-club-players" class="tab">
+    <div class="lobby">
+      <div class="page-head">
+        <div class="lobby-head">
+          <div>
+            <h2 data-en="Players" data-es="Jugadores">Joueurs</h2>
+            <p class="muted" id="cpCount"></p>
+          </div>
+          <div class="lobby-actions">
+            <form id="cpAdd" class="cp-add"></form>
+            <button type="button" class="btn ghost" id="cpMore" data-cp="more" aria-label="Plus d'actions">⋯</button>
+          </div>
+        </div>
+        <div id="cpGroups" class="group-chips" hidden></div>
+      </div>
+      <div id="clubPlayers"></div>
+      <div id="rowMenu" class="row-menu" popover></div>
+    </div>
+  </section>
+
+  <!-- ============ CLUB : MODÈLES ============ -->
+  <section id="tab-templates" class="tab">
+    <div class="tpl-main">
+      <div class="page-head">
+      <div id="tplPick" class="tpl-pick" role="status" hidden></div>
+      <h2 data-en="Templates" data-es="Plantillas">Modèles</h2>
+      <p class="muted" data-en="Choose a format, then just register the players." data-es="Elija un formato, solo queda inscribir a los jugadores.">Choisissez un format, il ne reste qu'à inscrire les joueurs.</p>
+      </div>
+      <div class="tpl-line tpl-head"><span data-en="Ready to play" data-es="Listas para jugar">Prêts à jouer</span><span class="f" data-en="Format" data-es="Formato">Format</span><span class="n" data-en="Stack" data-es="Stack">Tapis</span><span class="n" data-en="Players" data-es="Jugadores">Joueurs</span><span class="n" data-en="Length" data-es="Duración">Durée</span><span class="n" data-en="Levels" data-es="Niveles">Niveaux</span></div>
+      <div id="tplBuiltin"></div>
+      <h3 class="tpl-head" data-en="My templates" data-es="Mis plantillas">Mes modèles</h3>
+      <div id="tplList"></div>
+    </div>
+    <aside id="tplDetail" class="tpl-detail"></aside>
+  </section>
+
+  <!-- ============ CLUB : TOURNOIS ============ -->
+  <section id="tab-lobby" class="tab">
+    <div class="lobby">
+      <div class="lobby-head page-head">
+        <div>
+          <h2 data-en="Tournaments" data-es="Torneos">Tournois</h2>
+          <p class="muted">Chaque tournoi s’enregistre tout seul.</p>
+        </div>
+        <div class="lobby-actions">
+          <input id="lobbySearch" class="search" placeholder="Tournoi, saison ou vainqueur" aria-label="Rechercher un tournoi, une saison ou un vainqueur">
+          <button class="btn primary" id="btnLobbyNew" hidden>＋ Nouveau tournoi</button>
+        </div>
+      </div>
+      <div id="lobbyList"></div>
+    </div>
+  </section>
+
+  <!-- ============ TOURNOI ============ -->
+  <section id="tab-tournoi" class="tab active">
+    <div class="end-screen" id="endScreen" hidden></div>
+    <!-- Horloge de l'organisateur : joueurs à gauche, table au centre, niveaux et lots à droite -->
+    <div class="board" id="board">
+      <div class="b-left">
+        <div class="chif">
+          <div><span>Joueurs</span><b id="infoPlayers">0</b> <small id="infoEntries"></small></div>
+          <div title="Tapis moyen des joueurs encore en jeu"><span>Tapis moyen</span><b id="infoAvg">—</b> <small id="infoAvgBB"></small></div>
+        </div>
+        <p class="b-more" id="infoMore"></p>
+        <div class="rank-tabs" id="rankTabs"></div>
+        <div id="boardRank" class="scroll"></div>
+      </div>
+
+      <div class="b-center">
+        <!-- Messages à l'organisateur, à la place du titre ; sinon le nom du tournoi, à tour de rôle avec les annonces -->
+        <div class="b-msgs">
+          <div class="mess" id="h4h" role="status" hidden></div>
+          <div class="mess" id="boardAdvice" role="status" hidden></div>
+          <div class="mess" id="moveNotice" role="status" aria-live="polite" hidden></div>
+          <div class="b-title" id="infoTitle"></div>
+          <div class="b-title b-ticker" id="ticker" hidden></div>
+        </div>
+        <div class="table-zone">
+          <div class="rail" id="clockPanel">
+            <svg viewBox="0 0 1200 780" aria-hidden="true">
+              <defs>
+                <linearGradient id="gWood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7a4e31"/><stop offset=".45" stop-color="#573520"/><stop offset="1" stop-color="#361f12"/></linearGradient>
+                <radialGradient id="gFelt" cx=".5" cy=".42" r=".72"><stop offset="0" style="stop-color:var(--felt-hi)"/><stop offset=".6" style="stop-color:var(--felt)"/><stop offset="1" style="stop-color:var(--felt-2)"/></radialGradient>
+              </defs>
+              <rect width="1200" height="780" rx="390" fill="url(#gWood)"/><rect x="1.5" y="1.5" width="1197" height="777" rx="388" fill="none" stroke="#9a6a48" stroke-opacity=".55" stroke-width="2"/>
+              <rect x="36" y="36" width="1128" height="708" rx="354" fill="#000" fill-opacity=".6"/><rect x="40" y="40" width="1120" height="700" rx="350" fill="url(#gFelt)" stroke="#c79f5c" stroke-width="3"/>
+              <g id="ringTicks"></g>
+              <path id="ring" fill="none" d="M600 66H810A324 324 0 0 1 810 714H390A324 324 0 0 1 390 66Z"><title>Cliquez sur l'anneau pour avancer ou reculer dans le niveau</title></path>
+            </svg>
+            <div class="felt-content">
+              <div class="level-label" id="levelLabel">Niveau 1</div>
+              <div class="clock" id="clock" role="timer">15:00</div>
+              <div class="blinds" id="blinds"></div>
+              <div class="bb-ante" id="curAnte" hidden></div>
+              <div class="next" id="nextLevel"></div>
+              <svg class="d-ecu" id="dEcu" viewBox="8 4 84 88" aria-hidden="true"><path d="M18 6L82 6L90 14L90 22.4L56 22.4L56 24L54.4 24L54.4 89L56 89L56 90.6L44 90.6L44 89L45.6 89L45.6 24L44 24L44 22.4L10 22.4L10 14ZM10 25.6L23.4 25.6L23.4 72.06L10 60ZM90 25.6L76.6 25.6L76.6 72.06L90 60ZM27.47 25.6L40.8 25.6L40.8 27.2L42.4 27.2L42.4 45.25ZM72.53 25.6L59.2 25.6L59.2 27.2L57.6 27.2L57.6 45.25ZM26.6 29.75L42.4 50.54L42.4 85.8L40.8 85.8L40.8 87.72L26.6 74.94ZM73.4 29.75L57.6 50.54L57.6 85.8L59.2 85.8L59.2 87.72L73.4 74.94Z"/></svg>
+              <div class="d-phrase" id="dPhrase"></div>
+            </div>
+            <div id="boardSeats"></div>
+            <div class="d-voile" id="oVoile"></div>
+            <div class="reflet" id="oReflet"><i></i></div>
+          </div>
+        </div>
+        <div class="controls">
+          <div class="ctl-side">
+            <button class="ctl" id="btnSound" title="Sons on/off"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4zM15.500 8.500a5 5 0 0 1 0 7M18.500 5.500a9 9 0 0 1 0 13"/></svg></button>
+            <button class="ctl" id="btnVoice" title="Annonce vocale"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.600 7.100L4 20l1.200-4.600A8 8 0 1 1 21 12z"/></svg></button>
+            <button class="ctl" id="btnAnn" title="Annonces affichées sur l'horloge et la télé"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 15-6v14L3 13zM7 14.500V19a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-3M21 10v4"/></svg></button>
+          </div>
+          <div class="ctl-group">
+            <button class="ctl" id="btnPrev" title="Niveau précédent (←)" aria-label="Niveau précédent"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M19 5 9 12l10 7z"/></svg></button>
+            <button class="ctl" id="btnMinus" title="Retirer 1 minute" aria-label="Retirer 1 minute">−1</button>
+            <button class="ctl play" id="btnPlay" title="Lecture / pause (Espace)"></button>
+            <button class="ctl" id="btnPlus" title="Ajouter 1 minute" aria-label="Ajouter 1 minute">+1</button>
+            <button class="ctl" id="btnNext" title="Niveau suivant (→)" aria-label="Niveau suivant"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M5 5l10 7-10 7z"/></svg></button>
+          </div>
+          <div class="ctl-side">
+            <button class="ctl" id="btnH4h" title="Main par main (bulle) : horloge en pause, temps retiré à chaque tour"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 13V6.500a1.500 1.500 0 0 1 3 0V12M11 11V4.500a1.500 1.500 0 0 1 3 0V11M14 11V6a1.500 1.500 0 0 1 3 0v8a6 6 0 0 1-6 6h-.6a5 5 0 0 1-4.200-2.300L3.900 14a1.500 1.500 0 0 1 2.500-1.700L8 14.500"/></svg></button>
+            <button class="ctl" id="btnTv" title="Ouvrir l'écran TV (fenêtre séparée pour les joueurs)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.500" y="4" width="19" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></button>
+            <button class="ctl" id="btnFull" title="Plein écran (F)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+          </div>
+        </div>
+      </div>
+
+      <div class="b-right">
+        <div class="chif">
+          <div title="Temps avant la prochaine pause"><span>Pause dans</span><b id="nextBreak">—</b></div>
+          <div title="Temps de jeu écoulé, pauses comprises"><span>Temps de jeu</span><b id="elapsed">0 min</b></div>
+          <div title="Heure actuelle"><span>Heure</span><b id="nowClock">--:--</b></div>
+        </div>
+        <h3 class="b-h levels">Niveaux</h3>
+        <div id="boardStruct" class="scroll"></div>
+        <h3 class="b-h pays" id="boardPayoutsH">Payout</h3>
+        <div id="boardPayouts" class="scroll"></div>
+      </div>
+    </div>
+    <!-- Écran TV (?tv) : dessiné en 1920 x 1080 puis mis à l'échelle de la fenêtre ; la table ci-dessus y est déplacée au démarrage -->
+    <div class="tv-stage" id="tvStage" hidden>
+      <div class="tension"></div>
+      <div class="tv-head"><img src="itm.svg?v=3" alt="ITM"><div class="tv-name" id="tvName"></div><div class="tv-time" id="tvTime"></div></div>
+      <div class="tv-col" id="tvLeft"></div>
+      <div class="tv-col right" id="tvRight"></div>
+      <div class="tv-out" id="tvOut"></div>
+      <div class="tv-note" id="tvNote" hidden></div>
+      <div class="tv-plan" id="tvPlan"></div>
+      <div class="tv-start" id="tvStart"></div>
+      <div class="d-voile" id="dVoile"></div>
+      <div class="reflet" id="reflet"><i></i></div>
+      <svg class="fx-b" id="fxB" viewBox="0 0 1920 1080" aria-hidden="true"><rect x="16" y="16" width="1888" height="1048" rx="30" pathLength="1"/></svg>
+    </div>
+    <svg class="fx-b" id="fxWin" aria-hidden="true"><rect rx="30" pathLength="1"/></svg>
+  </section>
+
+  <!-- ============ STRUCTURE (format + niveaux) ============ -->
+  <section id="tab-structure" class="tab">
+    <div class="struct-page">
+
+      <div class="sp-grid">
+        <div class="sp-left">
+          <h3 class="sp-h">Format</h3>
+        <div class="fmt-cards">
+          <div class="fmt-card rank-card">
+              <div class="rank-line" id="tGroupWrap" hidden>
+                <label for="tGroupSel"><b>Groupe</b></label>
+                <select id="tGroupSel"></select>
+              </div>
+              <div class="rank-line">
+                <label for="tSeasonSel"><b>Saison</b></label>
+                <select id="tSeasonSel"></select>
+              </div>
+            </div>
+          <div class="fmt-card">
+            <h4>Entrée</h4>
+            <div class="fmt-row freeroll-row">
+              <label class="fmt-switch"><input type="checkbox" data-bind="payout.freeroll"><span></span></label>
+              <div class="fmt-name"><b>Freeroll</b><small class="keep"><span class="not-freeroll" data-en="Free tournament with prizes" data-es="Torneo gratuito con premios">Tournoi gratuit, avec des lots</span><span class="freeroll-only" data-en="Enter the prizes in the Payout tab" data-es="Los premios se indican en la pestaña Payout">Les lots se saisissent dans l'onglet Payout</span></small></div>
+            </div>
+            <div class="fmt-row money-f">
+              <div class="fmt-name"><b>Buy-in</b></div>
+              <div class="fmt-fields"><span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.buyin" aria-label="Buy-in"><i>€</i></span></div>
+            </div>
+            <div class="fmt-row">
+              <div class="fmt-name"><b>Tapis de départ</b></div>
+              <div class="fmt-fields"><input type="number" min="0" step="500" data-bind="settings.startStack" aria-label="Tapis de départ"></div>
+            </div>
+            <div class="fmt-row latereg-row" title="Dernier niveau où l'on peut s'inscrire (la pause qui suit est comprise). L'horloge affiche le compte à rebours.">
+              <label class="fmt-switch"><input type="checkbox" data-bind="settings.lateReg"><span></span></label>
+              <div class="fmt-name"><b><span data-en="Late registration" data-es="Inscripción tardía">Inscription tardive</span></b><small data-en="players can still register after the start, until the chosen level" data-es="aún se puede inscribir tras el inicio, hasta el nivel elegido">on peut encore s'inscrire après le début, jusqu'au niveau choisi</small></div>
+              <div class="fmt-fields latereg-only"><span class="pre" data-en="until lvl" data-es="hasta niv.">jusqu’au niv.</span><input type="number" min="0" step="1" placeholder="sans limite" data-bind="settings.regUntil" aria-label="Fin des inscriptions : jusqu'au niveau"></div>
+            </div>
+            <div class="fmt-row">
+              <div class="fmt-name"><b><span data-en="Expected players" data-es="Jugadores previstos">Joueurs attendus</span></b><small data-en="Used for the blinds and chips. Follows registrations until you change it." data-es="Para las ciegas y las fichas. Sigue las inscripciones hasta que lo cambie.">Sert aux blindes et aux jetons. Suit les inscrits tant que vous ne le changez pas.</small></div>
+              <div class="fmt-fields"><input type="number" min="2" max="500" id="fmtExpected" aria-label="Joueurs attendus"></div>
+            </div>
+            <div class="fmt-row" title="Vide = sans limite, pour ce tournoi seulement">
+              <div class="fmt-name"><b><span data-en="Maximum players" data-es="Máximo de jugadores">Maximum de joueurs</span></b></div>
+              <div class="fmt-fields"><input type="number" min="0" placeholder="sans limite" data-bind="table.maxPlayers" aria-label="Maximum de joueurs"></div>
+            </div>
+          </div>
+
+          <div class="fmt-card chip-card">
+            <h4 data-en="Chips" data-es="Fichas">Jetons</h4>
+            <div class="chip-line"><select class="chip-set" aria-label="Jetons"></select><button type="button" class="btn small-btn" id="btnChips" data-en="Breakdown" data-es="Reparto">Répartition</button></div>
+            <input type="text" class="chip-denoms chip-custom" aria-label="Valeurs de vos jetons" hidden>
+          </div>
+
+          <div class="fmt-card">
+            <h4>Recaves, re-entry et addon</h4>
+            <div class="fmt-row reentry-row">
+              <label class="fmt-switch"><input type="checkbox" data-bind="settings.reentryOn"><span></span></label>
+              <div class="fmt-name"><b>Re-entry</b><small>un joueur éliminé peut se réinscrire (nouveau buy-in) jusqu'à la fin des inscriptions</small></div>
+              <div class="fmt-fields reentry-only"><span class="unit-in"><input type="number" min="0" step="1" placeholder="∞" data-bind="settings.reentryMax" aria-label="Re-entry : maximum par joueur"><i>max</i></span></div>
+            </div>
+            <div class="fmt-row rebuy-row">
+              <label class="fmt-switch"><input type="checkbox" data-bind="settings.rebuysOn"><span></span></label>
+              <div class="fmt-name"><b>Recaves</b></div>
+              <div class="fmt-fields rebuy-only"><span class="unit-in money-f"><input type="number" min="0" step="any" data-bind="payout.rebuyCost" aria-label="Prix de la recave"><i>€</i></span><span class="unit-in"><input type="number" min="0" step="500" data-bind="settings.rebuyChips" aria-label="Jetons de la recave"><i data-en="chips" data-es="fichas">jetons</i></span></div>
+            </div>
+            <div class="fmt-row rebuy-only fmt-sub" title="Dernier niveau où l'on peut recaver (la pause qui suit est comprise)">
+              <div class="fmt-name"><b>Fin des recaves</b></div>
+              <div class="fmt-fields"><span class="pre" data-en="lvl" data-es="niv.">niv.</span><input type="number" min="0" step="1" placeholder="sans limite" data-bind="settings.rebuyUntil" aria-label="Fin des recaves : jusqu'au niveau"></div>
+            </div>
+            <p class="help nolate-reentry-only">⚠ Re-entry sans inscription tardive : personne ne pourra se réinscrire après le début.</p>
+            <p class="help rebuy-reentry-only">Recaves et re-entry sont rarement combinées : vérifiez que c'est voulu.</p>
+            <div class="fmt-row addon-row">
+              <label class="fmt-switch"><input type="checkbox" data-bind="settings.addonsOn"><span></span></label>
+              <div class="fmt-name"><b>Addon</b></div>
+              <div class="fmt-fields addon-only"><span class="unit-in money-f"><input type="number" min="0" step="any" data-bind="payout.addonCost" aria-label="Prix de l'addon"><i>€</i></span><span class="unit-in"><input type="number" min="0" step="500" data-bind="settings.addonChips" aria-label="Jetons de l'addon"><i data-en="chips" data-es="fichas">jetons</i></span><span class="unit-in"><input type="number" min="0" step="1" placeholder="∞" data-bind="settings.addonMax" aria-label="Addon : maximum par joueur"><i>max</i></span></div>
+            </div>
+          </div>
+
+          <div class="fmt-card">
+            <h4>Options</h4>
+            <div class="fmt-row bounty-row money-f">
+              <label class="fmt-switch"><input type="checkbox" id="bountyToggle"><span></span></label>
+              <div class="fmt-name"><b>Bounty</b></div>
+              <div class="fmt-fields bounty-only"><select data-bind="payout.bountyMode" data-type="text" aria-label="Type de bounty"><option value="ko">KO</option><option value="pko">PKO</option></select><span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.bounty" aria-label="Prime"><i>€</i></span></div>
+            </div>
+            <p class="help money-f" id="bountyHelp">Inclus dans le buy-in et chaque recave (retiré du prizepool). <b>KO</b> : l'éliminateur empoche la prime. <b>PKO</b> : la moitié, l'autre moitié s'ajoute à sa tête. ITM demande qui a éliminé qui.</p>
+            <div class="fmt-row">
+              <label class="fmt-switch"><input type="checkbox" data-bind="settings.antes"><span></span></label>
+              <div class="fmt-name"><b>BB Ante</b><small>une ante par table, payée par la grosse blinde</small></div>
+              <div class="fmt-fields antes-only"><span class="pre" data-en="from lvl" data-es="desde niv.">dès niv.</span><input type="number" min="1" step="1" data-bind="settings.anteFrom" aria-label="BB Ante à partir du niveau"></div>
+            </div>
+            <div class="fmt-row money-f">
+              <div class="fmt-name"><b>Frais par entrée</b><small>Montant gardé par l'organisateur sur chaque entrée, hors prizepool.</small></div>
+              <div class="fmt-fields"><span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.fee" aria-label="Frais par entrée"><i>€</i></span></div>
+            </div>
+            <div class="fmt-row money-f" title="Somme offerte par l'organisateur et ajoutée au prizepool">
+              <div class="fmt-name"><b>Bonus prizepool</b></div>
+              <div class="fmt-fields"><span class="unit-in"><input type="number" min="0" step="any" data-bind="payout.added" aria-label="Bonus prizepool"><i>€</i></span></div>
+            </div>
+          </div>
+        </div>
+        </div>
+        <div class="sp-right">
+      <div class="toolbar struct-head">
+        <h3 class="sp-h">Blindes</h3>
+        <span class="muted" id="structSummary"></span>
+        <small class="muted" data-en="Click a box to change it" data-es="Haga clic en una casilla para cambiarla">Cliquez dans une case pour la modifier</small>
+        <div class="spacer"></div>
+        <button type="button" class="btn primary" id="btnGen" data-en="Recalculate the blinds" data-es="Recalcular las ciegas">Recalculer les blindes</button>
+        <button class="btn" id="btnAddLevel">＋ Niveau</button>
+        <button class="btn" id="btnAddPause">＋ Pause</button>
+      </div>
+      <div class="fmt-pills" id="fmtSummary"></div>
+      <div id="chipWarn"></div>
+      <div class="table-wrap">
+        <table class="grid struct-table" id="structTable">
+          <thead><tr>
+            <th>Niv.</th><th>Durée (min)</th><th>Petite blinde</th><th>Grosse blinde</th>
+            <th class="col-ante">BB Ante</th><th>Début</th><th class="right">Actions</th>
+          </tr></thead>
+          <tbody id="structBody"></tbody>
+        </table>
+      </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ JOUEURS ============ -->
+  <section id="tab-joueurs" class="tab">
+    <div id="playersAdvice" class="t-avis" role="status" hidden></div>
+    <div id="players"></div>
+  </section>
+
+  <!-- ============ PAYOUTS ============ -->
+  <section id="tab-payouts" class="tab">
+    <div class="split">
+      <aside class="side">
+        <h2 class="freeroll-only" id="payTitle"></h2>
+        <div class="form">
+          <label><span id="placesLbl">Places payées</span><input type="number" id="placesInput" min="1" max="50"></label>
+        </div>
+        <div id="placesHint" class="places-hint money-f"></div>
+        <p class="help money-f">Buy-in, recaves, addon, bounty et frais se règlent dans l'onglet <b>Structure</b>.</p>
+        <p class="help freeroll-only">Écrivez le lot de chaque place : ils s'affichent sur l'horloge et l'écran TV. Sans lot, pas de bulle ni de main par main.</p>
+        <div id="lotSeason" class="lot-season freeroll-only"></div>
+
+        <details class="money-f force-box" id="forceBox">
+        <summary>Forcer le prizepool</summary>
+        <div class="form">
+          <label>Prizepool forcé (€)<input type="text" inputmode="decimal" placeholder="auto" data-bind="payout.override" data-type="text"></label>
+        </div>
+        <p class="help">Ce montant remplace le calcul automatique (utile pour simuler, ex. 200). Laissez vide pour revenir au calcul normal.</p>
+        </details>
+      </aside>
+
+      <div class="main-col">
+        <div class="stats" id="payoutStats"></div>
+        <div class="toolbar money-f">
+          <button class="btn" id="btnPreset" title="Remet les pourcentages standards pour ce nombre de places">Répartition standard</button>
+          <div class="spacer"></div>
+          <label class="inline-label">Arrondir au multiple de
+            <select id="roundStep"><option>1</option><option>5</option><option>10</option><option>20</option><option>50</option></select> €
+          </label>
+          <button class="btn primary" id="btnRound">Arrondir</button>
+        </div>
+        <div id="payoutWarn"></div>
+        <div class="table-wrap">
+          <table class="grid payout-table" id="payoutTable">
+            <thead><tr><th>Place</th><th>Pourcentage</th><th class="right">Gain exact</th><th class="right col-round">Gain arrondi</th></tr></thead>
+            <tbody id="payoutBody"></tbody>
+            <tfoot id="payoutFoot"></tfoot>
+          </table>
+        </div>
+
+        <div id="bountyWrap" class="bounty-only money-f"></div>
+
+        <div class="money-f">
+        <div class="toolbar section-gap" id="icmCard">
+          <h3 class="inline">Deal ICM</h3>
+          <span class="muted" id="icmInfo"></span>
+          <div class="spacer"></div>
+          <button class="btn small-btn" id="btnIcmReset" title="Remet le tapis moyen pour tout le monde">Réinitialiser les tapis</button>
+        </div>
+        <p class="help" style="margin:-4px 0 12px">L'ICM répartit les gains restants selon la valeur réelle des tapis (un gros tapis ne vaut pas proportionnellement plus d'argent). Le « chip chop » partage au prorata des jetons. La colonne <b>Deal</b> reprend l'ICM : modifiez les montants si les joueurs négocient autre chose.</p>
+        <div class="table-wrap">
+          <table class="grid payout-table icm-table">
+            <thead><tr><th>Joueur</th><th>Tapis</th><th class="right">Part ICM</th><th class="right">Chip chop</th><th class="right">Deal</th></tr></thead>
+            <tbody id="icmBody"></tbody>
+            <tfoot id="icmFoot"></tfoot>
+          </table>
+        </div>
+        <div id="dealWrap"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ SAISON ============ -->
+  <section id="tab-saison" class="tab">
+    <div class="lobby season-page">
+      <!-- Liste des saisons -->
+      <div id="seasonList">
+        <div class="page-head">
+          <div class="lobby-head">
+            <div>
+              <h2 data-en="Seasons" data-es="Temporadas">Saisons</h2>
+              <p class="muted">Le classement se calcule tout seul, manche après manche.</p>
+            </div>
+            <div class="lobby-actions"><button class="btn ghost" id="btnSeasonNew">＋ Préparer une saison</button><button type="button" class="btn ghost" data-smenu aria-label="Plus d'actions">⋯</button></div>
+          </div>
+          <div id="groupChips" class="group-chips" hidden></div>
+        </div>
+        <div id="seasonSections"></div>
+        <div id="seasonOther" class="season-other"></div>
+      </div>
+
+      <!-- Une saison -->
+      <div id="seasonMain" hidden>
+        <div class="page-head" id="seasonHead"></div>
+
+        <!-- Classement -->
+        <div class="sv-pane" data-pane="rank" id="seasonRank"></div>
+
+        <!-- Configuration -->
+        <div class="sv-pane" data-pane="settings" id="seasonSettings">
+          <div class="cfg-tabs" id="cfgTabs" role="tablist">
+            <button type="button" data-cfg="season"><span>1. La </span><b>saison</b></button>
+            <button type="button" data-cfg="nights"><span>2. Les </span><b>manches</b></button>
+            <button type="button" data-cfg="points"><span>3. Les </span><b>points</b></button>
+            <button type="button" data-cfg="lots"><span>4. Les </span><b>lots</b></button>
+          </div>
+
+          <!-- 1. La saison -->
+          <div class="cfg-pane" data-cfgp="season">
+            <section class="rang">
+              <h3>Nom</h3>
+              <div>
+                <label class="seul">Nom de la saison<input type="text" id="cfgName" maxlength="60"></label>
+                <p class="apres" id="cfgGroupRow">Groupe de joueurs : <b id="cfgGroup"></b></p>
+              </div>
+            </section>
+            <section class="rang">
+              <h3>État</h3>
+              <div class="ligne"><p id="seasonState"></p><button type="button" class="btn" id="btnSeasonClose">Terminer la saison</button></div>
+            </section>
+            <section class="rang">
+              <h3>Supprimer</h3>
+              <div class="ligne"><p class="muted">Les tournois ne sont pas supprimés : ils sont seulement retirés de la saison.</p><button type="button" class="btn cfg-danger" id="btnSeasonDel">Supprimer la saison</button></div>
+            </section>
+          </div>
+
+          <!-- 2. Les manches -->
+          <div class="cfg-pane" data-cfgp="nights">
+            <section class="rang">
+              <div><h3>Quand jouez-vous ?</h3><p class="dit">Une manche par semaine, le même jour.</p></div>
+              <div class="champs">
+                <label>Jour des manches
+                  <select id="spDay">
+                    <option value="">Variable</option>
+                    <option value="1">Lundi</option><option value="2">Mardi</option><option value="3">Mercredi</option><option value="4">Jeudi</option>
+                    <option value="5">Vendredi</option><option value="6">Samedi</option><option value="0">Dimanche</option>
+                  </select>
+                </label>
+                <label>Heure<input type="time" id="spTime"></label>
+                <label>Première manche<input type="date" id="spStart" min="2000-01-01" max="2100-12-31"></label>
+                <label>Nombre de manches<input type="number" id="spPlanned" min="0" max="100" placeholder="ex. 16"></label>
+              </div>
+            </section>
+            <section class="rang">
+              <div><h3>Les dates</h3><p class="dit" id="spDatesHelp"></p><button type="button" class="btn" id="spCalOpen">Choisir sur le calendrier</button></div>
+              <div>
+                <div id="spBilan"></div>
+                <ol id="spDates" class="s-dates cfg-dates"></ol>
+                <div id="spDraft" class="cfg-draft" hidden></div>
+                <div id="spOthers"></div>
+              </div>
+            </section>
+            <section class="rang">
+              <div><h3>Format des manches</h3><p class="dit" id="spFormatHelp"></p></div>
+              <div><label class="seul">Chaque manche reprend<select id="spFormat"></select></label><p class="apres" id="spFormatSum"></p><button type="button" class="btn small-btn" id="spFormatPick">Modèles ITM, ou partir de zéro…</button></div>
+            </section>
+          </div>
+
+          <!-- 3. Les points -->
+          <div class="cfg-pane" data-cfgp="points">
+            <section class="rang">
+              <div><h3>Barème</h3><p class="dit">Comment gagne-t-on des points ?</p></div>
+              <div>
+                <div class="choix" id="scChoices" role="radiogroup" aria-label="Barème"></div>
+                <label class="seul" id="scCustomRow">Points (1er, 2e…)<input type="text" id="scCustom" placeholder="30, 20, 15, 10"></label>
+              </div>
+            </section>
+            <section class="rang">
+              <div><h3>Bonus</h3><p class="dit">Les KO sont comptés dans tous les tournois (ITM demande toujours qui a éliminé qui).</p></div>
+              <div class="champs">
+                <label>Points par KO<input type="number" id="scKo" min="0"></label>
+                <label>Bonus de participation<input type="number" id="scPart" min="0"></label>
+                <label><span id="scItmLbl">Bonus places payées</span><input type="number" id="scItm" min="0"></label>
+              </div>
+            </section>
+            <section class="rang">
+              <div><h3>Meilleurs résultats</h3><p class="dit">Avec 8, seuls les 8 meilleurs tournois de chaque joueur comptent (ses plus mauvaises manches et ses absences ne le pénalisent pas). Laissez vide pour tout compter.</p></div>
+              <div class="champs"><label>Résultats comptés<input type="number" id="scBest" min="0" placeholder="tous"></label></div>
+            </section>
+          </div>
+
+          <!-- 4. Les lots -->
+          <div class="cfg-pane" data-cfgp="lots">
+            <section class="rang">
+              <div><h3>Lots de fin de saison</h3><p class="dit">Pour les premiers du classement de la saison. Le classement les affiche dès maintenant, sous le nom des joueurs.</p></div>
+              <div>
+                <div class="champs"><label>Places récompensées<input type="number" id="spPlaces" min="0" max="50" placeholder="aucune"></label></div>
+                <div id="spLots" class="sp-lots"></div>
+              </div>
+            </section>
+            <section class="rang">
+              <div><h3>Lots de chaque manche</h3><p class="dit" id="spNightHelp"></p></div>
+              <div id="spNight"></div>
+            </section>
+          </div>
+        </div>
+
+        <!-- Tournois -->
+        <div class="sv-pane" data-pane="tournaments">
+          <p class="help">Les nouveaux tournois rejoignent tout seuls la saison en cours. Cochez un tournoi plus ancien pour l'ajouter, ou décochez-le pour le retirer. On peut aussi choisir la saison d'un tournoi dans sa Structure.</p>
+          <p class="help" id="stLocked" hidden>Saison terminée : rouvrez-la pour modifier ses tournois.</p>
+          <div id="seasonTournaments" class="st-list"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- ============ RÉGLAGES (de l'appli, pas du tournoi) ============ -->
+<div class="settings-ov" id="settingsOv" hidden>
+  <div class="settings-panel" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="settings-head"><h3 id="settingsTitle">Réglages</h3><button class="ibtn" id="btnSettingsClose" title="Fermer">✕</button></div>
+
+    <div class="set-group">
+    <section class="set-block">
+      <h4>Type de club</h4>
+      <select id="clubModeSel">
+        <option value="money">Club avec argent (buy-in, prizepool, payout)</option>
+        <option value="free">Club à lots : freerolls gratuits (bars, associations)</option>
+      </select>
+      <p class="help">En club à lots, tous les tournois sont des freerolls et l'argent disparaît de toute l'appli (structure, lots, fiches joueurs, saisons). Rien n'est effacé si vous changez.</p>
+    </section>
+    <section class="set-block">
+      <h4>Éliminations</h4>
+      <label class="tc-ck"><input type="checkbox" id="askKillerCk"> Demander « Qui l'a éliminé ? »</label>
+      <p class="help">Décoché : un joueur s'élimine d'un clic. La question reste posée avec les bounties ou des points par KO. Sans elle, les KO ne comptent ni dans les fiches des joueurs ni pour départager les saisons.</p>
+    </section>
+    <section class="set-block">
+      <h4>Écran TV</h4>
+      <label class="tc-ck"><input type="checkbox" id="bubbleFxCk"> Mise en scène de la bulle</label>
+      <p class="help">La tension monte sur la TV à l'approche de la bulle, puis un effet de quelques secondes quand elle éclate, aussi sur l'écran de l'organisateur quand l'horloge y est affichée.</p>
+    </section>
+    <section class="set-block">
+      <h4>Thème</h4>
+      <div class="theme-pick">
+        <button class="theme-opt" data-theme-set="purple"><span class="sw sw-purple"></span>Bordeaux &amp; or</button>
+        <button class="theme-opt" data-theme-set="emerald"><span class="sw sw-emerald"></span>Émeraude &amp; or</button>
+      </div>
+    </section>
+    </div>
+
+    <div class="set-group" id="setData">
+    <section class="set-block" id="syncBox"></section>
+    <section class="set-block">
+      <h4>Importer / exporter</h4>
+      <div class="set-btns">
+        <button class="btn" id="btnImport" title="Charger un fichier .json exporté depuis ITM">Importer</button>
+        <button class="btn" id="btnExportAll" title="Sauvegarder tous les tournois dans un fichier">Tout exporter</button>
+        <input type="file" id="importFile" accept=".json,application/json" hidden>
+      </div>
+      <p class="help">Pour copier vos tournois sur un autre appareil ou les garder de côté. Un tournoi seul s'exporte depuis la liste des tournois.</p>
+      <p class="help"><a href="mentions.html" target="_blank" rel="noopener" style="color:inherit">Mentions légales et données</a></p>
+    </section>
+    </div>
+
+  </div>
+</div>
+
+<!-- Fenêtres ouvertes depuis l'horloge -->
+<div class="modal-ov st-box" id="voiceDlg" hidden>
+  <div class="modal" role="dialog" aria-modal="true">
+    <h3 data-en="Voice announcements" data-es="Anuncios de voz">Annonce vocale</h3>
+      <label class="set-line voice-mode">Annoncer les niveaux et les pauses à voix haute :
+        <select id="voiceMode">
+          <option value="auto">Auto : à partir de 2 tables</option>
+          <option value="on">Toujours</option>
+          <option value="off">Jamais</option>
+        </select></label>
+      <p class="help">À une seule table, tout le monde voit l'écran : la voix se tait et seuls les sons restent.</p>
+      <div class="voice-row">
+        <select id="voiceSelect"></select>
+        <button class="btn small-btn" id="btnVoiceTest">▶ Tester</button>
+      </div>
+      <p class="help" id="voiceHint"></p>
+    <div class="modal-actions"><button type="button" class="btn ghost" data-close data-en="Close" data-es="Cerrar">Fermer</button></div>
+  </div>
+</div>
+<div class="modal-ov st-box" id="annDlg" hidden>
+  <div class="modal" role="dialog" aria-modal="true">
+    <h3 data-en="Messages on the clock" data-es="Mensajes en el reloj">Annonces sur l'horloge</h3>
+      <textarea id="annText" rows="4" maxlength="2000" placeholder="Une annonce par ligne, par exemple :&#10;Pas de téléphone à la table&#10;Happy hour jusqu'à 21 h&#10;Merci à notre partenaire : Bar du Port"></textarea>
+      <label class="set-line">Changer d'annonce toutes les
+        <select id="annEvery"><option value="8">8 s</option><option value="12">12 s</option><option value="20">20 s</option><option value="30">30 s</option></select>
+      </label>
+      <p class="help">Elles passent une par une au-dessus de l'horloge et en bas de l'écran TV : règles de la maison, message du jour, sponsor du bar… Laissez vide pour ne rien afficher.</p>
+    <div class="modal-actions"><button type="button" class="btn ghost" data-close data-en="Close" data-es="Cerrar">Fermer</button></div>
+  </div>
+</div>
+<div class="modal-ov st-box" id="h4hDlg" hidden>
+  <div class="modal" role="dialog" aria-modal="true">
+    <h3 data-en="Hand for hand" data-es="Mano por mano">Main par main</h3>
+    <p class="help">L'horloge se met en pause. Quand toutes les tables ont fini leur main, on retire une seule fois ce temps, sans jamais toucher au niveau suivant.</p>
+    <div class="set-btns"><button type="button" class="btn" data-h4m="1">1 min par tour</button><button type="button" class="btn" data-h4m="2">2 min par tour</button><button type="button" class="btn" data-h4m="3">3 min par tour</button></div>
+    <div class="modal-actions"><button type="button" class="btn ghost" data-close data-en="Close" data-es="Cerrar">Fermer</button></div>
+  </div>
+</div>
+<!-- Fenêtres de l'onglet Structure -->
+<div class="modal-ov st-box" id="genDlg" hidden>
+  <div class="modal" role="dialog" aria-modal="true">
+    <h3 data-en="Recalculate the blinds" data-es="Recalcular las ciegas">Recalculer les blindes</h3>
+        <div class="gen-mode" id="genMode" role="radiogroup">
+          <button type="button" data-gmode="auto">Automatique <small>conseillé</small></button>
+          <button type="button" data-gmode="manual">Manuel</button>
+        </div>
+        <div class="tool-panels">
+        <details class="gen-box assist-box" id="assistBox">
+          <summary>Assistant de structure <span class="muted">— combien de joueurs, combien de temps ?</span></summary>
+          <p class="help" data-en="Enter the players, duration and pace: ITM creates every level." data-es="Indique jugadores, duración y ritmo: ITM crea todos los niveles.">Indiquez les joueurs, la durée et le rythme : ITM crée tous les niveaux.</p>
+          <div class="form assist-form">
+            <label><span data-en="Expected players" data-es="Jugadores previstos">Joueurs attendus</span><input type="number" min="2" max="500" id="asPlayers"></label>
+            <label>Durée max (h)<input type="number" min="0.5" max="24" step="0.5" id="asHours"></label>
+            <label>Rythme
+              <select id="asPace">
+                <option value="turbo">Turbo (niveaux de 12 min)</option>
+                <option value="normal">Normal (niveaux de 20 min)</option>
+                <option value="deep">Profond (niveaux de 30 min)</option>
+              </select>
+            </label>
+          </div>
+          <div id="assistPreview" class="assist-preview"></div>
+          <button class="btn primary wide" id="btnAssist" data-en="Replace the structure" data-es="Reemplazar la estructura">Remplacer la structure</button>
+          <p class="help">Le tapis de départ, les recaves, l'addon et la BB Ante réglés dans le Format sont pris en compte. Vous pouvez ensuite tout retoucher dans le tableau.</p>
+        </details>
+
+        <details class="gen-box" id="genBox">
+          <summary>Générateur manuel <span class="muted">— vous choisissez blindes et durées</span></summary>
+          <p class="help" data-en="Choose the first small blind, the duration, the number of levels and how fast blinds rise." data-es="Elija la primera ciega pequeña, la duración, el número de niveles y la subida de las ciegas.">Choisissez la première petite blinde, la durée, le nombre de niveaux et la montée des blindes.</p>
+          <div class="form">
+            <label>Petite blinde initiale<input type="number" min="1" data-bind="settings.gen.sbStart"></label>
+            <label><span data-en="Rise per level (%)" data-es="Subida por nivel (%)">Montée par niveau (%)</span><input type="number" min="0" max="100" step="5" placeholder="standard" data-bind="settings.gen.rise"></label>
+            <label>Durée d'un niveau (min)<input type="number" min="1" data-bind="settings.gen.minutes"></label>
+            <label>Nombre de niveaux<input type="number" min="1" max="60" data-bind="settings.gen.levels"></label>
+            <label>Pause tous les … niveaux<input type="number" min="0" data-bind="settings.gen.breakEvery"></label>
+            <label>Durée d'une pause (min)<input type="number" min="1" data-bind="settings.gen.breakMin"></label>
+          </div>
+          <button class="btn primary wide" id="btnGenerate" data-en="Replace the structure" data-es="Reemplazar la estructura">Remplacer la structure</button>
+          <p class="help">Le générateur remplace le tableau. Vous pouvez ensuite modifier, supprimer ou insérer chaque ligne à la main.</p>
+        </details>
+        </div>
+    <div class="modal-actions"><button type="button" class="btn ghost" data-close data-en="Close" data-es="Cerrar">Fermer</button></div>
+  </div>
+</div>
+<div class="modal-ov st-box" id="chipDlg" hidden>
+  <div class="modal" role="dialog" aria-modal="true">
+    <h3 data-en="My chips" data-es="Mis fichas">Mes jetons</h3>
+    <div class="form">
+      <label><span data-en="Chips" data-es="Fichas">Jetons</span><select class="chip-set"></select></label>
+      <label class="chip-custom" hidden><span data-en="Your chip values" data-es="Valores de sus fichas">Valeurs de vos jetons</span><input type="text" class="chip-denoms"></label>
+      <label class="rebuy-only">Recaves prévues<input type="number" min="0" max="1000" id="cpRebuys"></label>
+      <label class="addon-only">Addons prévus<input type="number" min="0" max="1000" id="cpAddons"></label>
+      <label class="cp-check"><span data-en="More small change" data-es="Más cambio pequeño">Plus de petite monnaie</span><input type="checkbox" id="cpChange"></label>
+    </div>
+    <p class="help">Une fois vos jetons choisis, le générateur ne propose que des blindes payables avec eux.</p>
+    <div id="chipPlan" class="chip-plan"></div>
+    <div class="modal-actions"><button type="button" class="btn ghost" data-close data-en="Close" data-es="Cerrar">Fermer</button></div>
+  </div>
+</div>
+
+<button class="tv-full" id="tvFull" title="Plein écran">⛶ Plein écran</button>
+<div class="fs-hint">Bougez la souris pour afficher le menu · Échap pour quitter le plein écran</div>
+<div id="playerVeil" hidden></div>
+<div id="playerMenu" class="m-menu" role="dialog" aria-label="Actions" hidden></div>
+<div id="toast" class="toast"></div>
+<script src="app.js?v=242"></script>
+<script src="sync.js?v=17"></script>
+</body>
+</html>
