@@ -664,14 +664,15 @@ function chosenVoice() {
   let saved = ''; try { saved = localStorage.getItem('chipclock.voiceName') || ''; } catch (e) { }
   return list.find(v => v.name === saved) || list[0] || null;
 }
-function speak(text, force = false) {
+function speak(text, force = false, tone = null) {   // tone { rate, pitch } : voix plus posée et plus haute pour les grands moments (selon la voix du système, l'effet est plus ou moins marqué)
   if ((!voiceOn() && !force) || DISPLAY || !('speechSynthesis' in window)) return;
   try {
     const u = new SpeechSynthesisUtterance(text);
     u.lang = 'fr-FR';
     const v = chosenVoice();
     if (v) { u.voice = v; u.lang = v.lang; }
-    u.rate = 1;
+    u.rate = tone ? tone.rate : 1;
+    if (tone) u.pitch = tone.pitch;
     speechSynthesis.speak(u);
   } catch (e) { }
 }
@@ -2223,7 +2224,7 @@ function eliminate(e, by = null) {
   const pm = placesMap(), act = active();
   save(); refreshData();
   const killer = by && S.entrants.find(x => x.id === by);
-  if (act.length === 1 && S.entrants.length > 1) { S.clock.running = false; save(); renderClock(); updateWakeLock(); toast(`${act[0].name} remporte le tournoi !`); speak(`${act[0].name} remporte le tournoi !`); setTimeout(seasonTick, 3500); }
+  if (act.length === 1 && S.entrants.length > 1) { S.clock.running = false; save(); renderClock(); updateWakeLock(); toast(`${act[0].name} remporte le tournoi !`); const win = act[0].name; setTimeout(() => { if (isFinished()) speak(`${win} remporte le tournoi !`); }, 3100); setTimeout(seasonTick, 3500); }   // la voix suit l'apparition du nom à l'écran (2,8 s) : sans ce délai elle le dit avant qu'on le voie
   else toast(T(`${e.name} éliminé — ${pm[e.id]}e place${killer ? ` · KO par ${killer.name}` : ''}`, `${e.name} eliminated — place ${pm[e.id]}${killer ? ` · KO by ${killer.name}` : ''}`, `${e.name} eliminado — puesto ${pm[e.id]}${killer ? ` · KO de ${killer.name}` : ''}`));
   // La bulle vient d'éclater pendant le main par main : l'horloge reste arrêtée le temps de régler la main
   // (un autre joueur a pu sauter sur la même main) ; l'organisateur relance avec « Reprendre l'horloge »
@@ -2410,7 +2411,13 @@ function renderEndScreen() {
     el.innerHTML = endHtml = html;
     // Onglet, nom corrigé, classement ou retour du classement au champion : pas de nouvelle arrivée
     if (view === endView || view === 'rank' || endView === 'rank') el.firstElementChild.classList.add('fixe');
-    else if (view === 'champ') SFX.champ(); else SFX.win();   // l'animation d'arrivée se joue : le son est calé dessus
+    else if (view === 'champ') {
+      SFX.champ();   // l'animation d'arrivée se joue : le son est calé dessus
+      // Voix 1,3 s après l'impact du nom (6,2 s, impact à 6,5 s ; réglé à l'oreille) ; plus posée et plus haute que les annonces ordinaires
+      const names = k.rows.filter(p => p.pos === 1).map(p => shortName(p.name)), many = names.length > 1;
+      const who = many ? names.slice(0, -1).join(', ') + T(' et ', ' and ', ' y ') + names[names.length - 1] : names[0];
+      setTimeout(() => { if (isFinished() && endView === 'champ' && !S.endHidden) speak(many ? T(`${who} remportent la saison !`, `${who} win the season!`, `¡${who} ganan la temporada!`) : T(`${who} remporte la saison !`, `${who} wins the season!`, `¡${who} gana la temporada!`), false, { rate: 0.9, pitch: 1.15 }); }, 7800);
+    } else SFX.win();
     if (had) { const b = el.querySelector('[aria-pressed=true], .btn'); if (b) b.focus(); }
     endView = view;
     if (document.fonts) document.fonts.ready.then(fitEndScreen);
