@@ -507,7 +507,10 @@ function payoutCalc(s = S) {
   const P = Math.round(st.pool * 100);
   const pct = s.payout.percents;
   const sumPct = Math.round(sum(pct) * 1000) / 1000;
-  const raw = pct.map(x => (P * x) / 100);
+  /* Moins d'inscrits que de places payées : on ne paie que les places qui ont un joueur, la part des autres est répartie (sinon l'argent disparaît) */
+  const n = s.entrants.length, head = pct.slice(0, n), hs = sum(head);
+  const eff = sumPct === 100 && n >= 1 && n < pct.length && hs > 0 ? [...head.map(x => (x * 100) / hs), ...pct.slice(n).map(() => 0)] : pct;
+  const raw = eff.map(x => (P * x) / 100);
   let exact = raw.map(x => Math.round(x));
   if (sumPct === 100 && exact.length) exact[0] += P - sum(exact);
   let rounded = null, remainder = 0;
@@ -969,7 +972,7 @@ function moreTxt(fin) {
   if (fin) return '';
   const st = stats(), left = regMsLeft(), rs = rebuyStatus(), it = cur(), out = [];
   if (regStatus() === 'closed') out.push(T('Inscriptions terminées', 'Registration closed', 'Inscripciones cerradas'));
-  else if (left != null) out.push(T(`Inscriptions encore ${fmtMin(Math.ceil(left / 60000))}`, `Registration ${fmtMin(Math.ceil(left / 60000))} left`, `Inscripciones ${fmtMin(Math.ceil(left / 60000))} más`));
+  else if (left) out.push(T(`Inscriptions encore ${fmtMin(Math.ceil(left / 60000))}`, `Registration ${fmtMin(Math.ceil(left / 60000))} left`, `Inscripciones ${fmtMin(Math.ceil(left / 60000))} más`));
   if (rs === 'open') out.push(T(`Recaves jusqu’au niveau ${S.settings.rebuyUntil}`, `Rebuys until level ${S.settings.rebuyUntil}`, `Recompras hasta el nivel ${S.settings.rebuyUntil}`));
   else if (rs === 'last') out.push(`<b>${it && it.type === 'pause' ? T('Dernières recaves pendant la pause', 'Last rebuys during the break', 'Últimas recompras en la pausa') : T('Dernier niveau de recave', 'Last rebuy level', 'Último nivel de recompra')}</b>`);
   else if (rs === 'closed') out.push(T('Recaves terminées', 'Rebuys closed', 'Recompras cerradas'));
@@ -2243,7 +2246,8 @@ function endResult() {
     const climb = before.length ? all.filter(x => x.tonight != null && x.move !== 'new' && x.move >= 2).sort((a, b) => b.move - a.move)[0] : null;
     const fall = before.length ? all.filter(x => x.tonight != null && x.move !== 'new' && x.move <= -2).sort((a, b) => a.move - b.move)[0] : null;
     // final : dernière manche prévue. La soirée ne montre alors ni classement, ni rang, ni remontée ou chute : le champion se découvre au clic
-    rank = { final: !!(pz.planned && done.length >= pz.planned && list.length), name: season.name, round: done.length, first: !before.length, rows: all, winner: all.find(x => x.key === wk) || null, climb, fall };
+    const dts = seasonDates(season), en = dts.find(x => x.t && x.t.id === S.id);   // même numéro que le nom du tournoi et le calendrier
+    rank = { final: !!(pz.planned && done.length >= pz.planned && list.length), name: season.name, round: en && en.n ? en.n : dts.length ? done.length : roundNo(season, S.id), first: !before.length, rows: all, winner: all.find(x => x.key === wk) || null, climb, fall };
   }
   // Pas de lots de soirée : ce qu'on gagne, ce sont les points
   const secs = fr && !(nightLots() && prizePlaces());
@@ -3196,7 +3200,7 @@ function openCreateDialog(t, extra = creating ? creating.extra : {}, forSeason =
   const money = !freeClub() && !t.data.payout.freeroll;
   const num0 = v => Math.max(0, Math.round(num(v)));
   const { ov, close } = qqModal('tpl-create', `<div class="tv-head"><h3>${scratch ? T('Partir de zéro', 'Start from scratch', 'Empezar de cero') : forSeason ? T('Format des manches', 'Round format', 'Formato de las jornadas') : '＋ ' + T('Nouveau tournoi', 'New tournament', 'Nuevo torneo')}</h3><button class="ibtn" data-close title="${esc(T('Fermer', 'Close', 'Cerrar'))}">✕</button></div>
-    <p class="muted">${scratch ? T('ITM calcule les blindes et les pauses pour vous.', 'ITM works out the blinds and breaks for you.', 'ITM calcula las ciegas y las pausas por ti.') : `${T('À partir du modèle', 'From the template', 'A partir de la plantilla')} <b>${esc(t.name)}</b>`}${forSeason ? esc(T(' Aucun tournoi n’est créé : chaque manche de la saison reprendra ce format.', ' No tournament is created: each round of the season will use this format.', ' No se crea ningún torneo: cada jornada usará este formato.')) : ''}</p>
+    <p class="muted">${scratch ? T('ITM calcule les blindes et les pauses pour vous.', 'ITM works out the blinds and breaks for you.', 'ITM calcula las ciegas y las pausas por ti.') : `${T('À partir du modèle', 'From the template', 'A partir de la plantilla')} <b>${esc(t.name)}</b>`}${forSeason ? (scratch ? '' : '.') + esc(T(' Aucun tournoi n’est créé : chaque manche de la saison reprendra ce format.', ' No tournament is created: each round of the season will use this format.', ' No se crea ningún torneo: cada jornada usará este formato.')) : ''}</p>
     <div class="form tc-form">
       <label class="tc-wide" ${forSeason ? 'hidden' : ''}>${T('Nom du tournoi', 'Tournament name', 'Nombre del torneo')}<input type="text" data-c="name" maxlength="80" value="${esc(o.name)}"></label>
       ${adaptive ? `<label>${forSeason ? T('Joueurs attendus par manche', 'Expected players per round', 'Jugadores previstos por jornada') : T('Joueurs attendus', 'Expected players', 'Jugadores previstos')}<input type="number" min="2" max="1000" data-c="players" value="${o.players}"></label>
@@ -3292,7 +3296,7 @@ function scratchFormat(save, back) {
     const g = { sbStart: n('sbStart', 1, 1e7, g0.sbStart), rise: n('rise', 0, 100, 0), minutes: n('minutes', 1, 600, g0.minutes), levels: n('levels', 1, 60, g0.levels), breakEvery: n('breakEvery', 0, 60, 0), breakMin: n('breakMin', 1, 120, g0.breakMin) };
     const stack = n('stack', 100, 1e9, 10000), def = defaultState();
     return { settings: { ...def.settings, startStack: stack, rebuyChips: stack, addonChips: stack, structDone: true, gen: g },
-      structure: fitStructureToChips(generateStructure(g, false), minChip()), table: { ...def.table }, payout: { ...def.payout, lots: [] }, sound: true };
+      structure: fitStructureToChips(generateStructure(g, false), minChip()), table: { ...def.table }, payout: { ...def.payout, lots: [], ...(freeClub() ? {} : { buyin: 20, rebuyCost: 20, addonCost: 20 }) }, sound: true };   // même buy-in que « Partir de zéro » automatique
   };
   const refresh = () => { ov.querySelector('[data-sum]').innerHTML = structureTable(build()); };
   ov.addEventListener('input', refresh);
@@ -4103,7 +4107,9 @@ function updateIcm() {
       dealIn = { ...rec }; dealIds = ids.join(); dealTouched = true; writeDealInputs(); updateDealTotals();
     } else fillDeal('icm');
   } else { writeDealInputs(); updateDealTotals(); }
-  $('#icmInfo').textContent = `Partage des ${act.length} gains restants (${fmtMoney(total)}). Saisissez les tapis réels de chaque joueur.`;
+  const gains = prizes.filter(x => x > 0).length, expected = stats().chips;
+  $('#icmInfo').textContent = `Partage des ${gains} gain${gains > 1 ? 's' : ''} restant${gains > 1 ? 's' : ''} (${fmtMoney(total)}). Saisissez les tapis réels de chaque joueur.`
+    + (expected && chipsTot !== expected ? ` ⚠ Les tapis saisis font ${fmtChips(chipsTot)} jetons, il y en a ${fmtChips(expected)} en jeu.` : '');
 }
 
 /* Colonne « Deal » : montants négociés (en centimes) */
@@ -5230,7 +5236,7 @@ function seasonPageHtml(s, data, narrow) {
     }
   } else {
     const now = seasonNow(s);
-    sub = `${when ? when + '. ' : ''}${done.length ? playedCount(done.length, pz.planned) : 'Aucune manche jouée.'}`;
+    sub = `${when ? when + '. ' : ''}${done.length ? playedCount(done.length, pz.planned) : 'Aucune manche jouée.'}${pz.planned && done.length >= pz.planned ? ' Toutes les manches prévues sont jouées : celle-ci s’ajoute.' : ''}`;
     go = (now.day ? date(now.day, now.live && 'Manche en cours') : '') + gold(`data-snight="${s.id}"`, `${now.verb} la manche ${now.n}`);
   }
   if (secret) {
@@ -5996,7 +6002,7 @@ function setPath(path, v) { const ks = path.split('.'), last = ks.pop(); ks.redu
 function populateBinds() {
   $$('[data-bind]').forEach(el => {
     const v = getPath(el.dataset.bind);
-    if (el.type === 'checkbox') el.checked = !!v; else el.value = el.placeholder === 'sans limite' && !v ? '' : v;
+    if (el.type === 'checkbox') el.checked = !!v; else el.value = v == null || (el.placeholder === 'sans limite' && !v) ? '' : v;   // champ facultatif absent (ex. montée par niveau) : vide, pas « undefined »
   });
   $('#placesInput').value = S.payout.places;
   $('#forceBox').open = !!S.payout.override;   // un montant forcé ne doit pas rester caché

@@ -27,7 +27,7 @@ try {
 try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.documentElement.dataset.theme = 'emerald'; } catch (e) {}</script>
 <link rel="stylesheet" href="fonts/fonts.css">
 <!-- ?v= : numéro de version, à augmenter à chaque modification pour que les navigateurs rechargent les fichiers -->
-<link rel="stylesheet" href="styles.css?v=232">
+<link rel="stylesheet" href="styles.css?v=235">
 <meta http-equiv="Cache-Control" content="no-cache">
 </head>
 <body>
@@ -281,7 +281,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
             <div class="fmt-row latereg-row" title="Dernier niveau où l'on peut s'inscrire (la pause qui suit est comprise). L'horloge affiche le compte à rebours.">
               <label class="fmt-switch"><input type="checkbox" data-bind="settings.lateReg"><span></span></label>
               <div class="fmt-name"><b><span data-en="Late registration" data-es="Inscripción tardía">Inscription tardive</span></b><small data-en="players can still register after the start, until the chosen level" data-es="aún se puede inscribir tras el inicio, hasta el nivel elegido">on peut encore s'inscrire après le début, jusqu'au niveau choisi</small></div>
-              <div class="fmt-fields latereg-only"><span class="pre" data-en="lvl" data-es="niv.">niv.</span><input type="number" min="0" step="1" placeholder="sans limite" data-bind="settings.regUntil" aria-label="Fin des inscriptions : jusqu'au niveau"></div>
+              <div class="fmt-fields latereg-only"><span class="pre" data-en="until lvl" data-es="hasta niv.">jusqu’au niv.</span><input type="number" min="0" step="1" placeholder="sans limite" data-bind="settings.regUntil" aria-label="Fin des inscriptions : jusqu'au niveau"></div>
             </div>
             <div class="fmt-row">
               <div class="fmt-name"><b><span data-en="Expected players" data-es="Jugadores previstos">Joueurs attendus</span></b><small data-en="Used for the blinds and chips. Follows registrations until you change it." data-es="Para las ciegas y las fichas. Sigue las inscripciones hasta que lo cambie.">Sert aux blindes et aux jetons. Suit les inscrits tant que vous ne le changez pas.</small></div>
@@ -315,6 +315,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
               <div class="fmt-name"><b>Fin des recaves</b></div>
               <div class="fmt-fields"><span class="pre" data-en="lvl" data-es="niv.">niv.</span><input type="number" min="0" step="1" placeholder="sans limite" data-bind="settings.rebuyUntil" aria-label="Fin des recaves : jusqu'au niveau"></div>
             </div>
+            <p class="help nolate-reentry-only">⚠ Re-entry sans inscription tardive : personne ne pourra se réinscrire après le début.</p>
             <p class="help rebuy-reentry-only">Recaves et re-entry sont rarement combinées : vérifiez que c'est voulu.</p>
             <div class="fmt-row addon-row">
               <label class="fmt-switch"><input type="checkbox" data-bind="settings.addonsOn"><span></span></label>
@@ -734,7 +735,7 @@ try { if (localStorage.getItem('chipclock.theme') === 'emerald') document.docume
 <div id="playerVeil" hidden></div>
 <div id="playerMenu" class="m-menu" role="dialog" aria-label="Actions" hidden></div>
 <div id="toast" class="toast"></div>
-<script src="app.js?v=232"></script>
+<script src="app.js?v=235"></script>
 <script src="sync.js?v=17"></script>
 </body>
 </html>

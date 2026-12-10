@@ -23,7 +23,7 @@ let checks = 0, fails = 0;
 const fail = msg => { fails++; if (fails <= 15) console.log('ÉCHEC : ' + msg); };
 for (const players of [2, 3, 7, 9, 10, 13, 25, 37, 54, 81, 100]) {
   for (const places of [1, 2, 3, 4, 5, 7, 9, 12]) {
-    if (places > players) continue;
+    // plus de places payées que de joueurs : la part des places vides est répartie, la somme tombe quand même juste
     for (const buyin of [5, 10, 12.5, 20, 33]) {
       for (const rounded of [false, true]) {
         for (const roundStep of [1, 5, 10]) {

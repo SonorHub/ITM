@@ -339,6 +339,7 @@ body.no-rebuy .rebuy-row .fmt-name, body.no-reentry .reentry-row .fmt-name, body
 .pf-stat .v small { font-size: 12px; color: var(--muted); font-weight: 500; }
 .pf-stat .k { font-size: 12px; color: var(--muted); font-weight: 700; margin-top: 2px; }
 .pf-stat.big .v { font-size: 22px; }
+.pf-stat.big { grid-column: span 2; }   /* le Bilan (gros chiffre) ne doit pas être coupé dans une case étroite */
 .pf-stat.gold .v { color: var(--accent-2); }
 .pf-stat.lots .v { white-space: normal; font-size: 16px; line-height: 1.4; }
 .pf-stat.pos .v { color: var(--good); }
@@ -464,7 +465,7 @@ body.no-rebuy .rebuy-row .fmt-name, body.no-reentry .reentry-row .fmt-name, body
 
 /* ---------- Tournoi sans recave / sans addon ---------- */
 body.no-rebuy .rebuy-only, body.no-addon .addon-only, body.no-antes .antes-only { display: none !important; }
-body.no-reentry .reentry-only, body.no-latereg .latereg-only, body:not(.rebuy-reentry) .rebuy-reentry-only { display: none !important; }
+body.no-reentry .reentry-only, body.no-latereg .latereg-only, body:not(.rebuy-reentry) .rebuy-reentry-only, body.no-reentry .nolate-reentry-only, body:not(.no-latereg) .nolate-reentry-only { display: none !important; }
 
 /* ---------- Bounty ---------- */
 .bty { color: var(--accent-2); font-weight: 700; }
@@ -558,6 +559,9 @@ body.no-reentry .reentry-only, body.no-latereg .latereg-only, body:not(.rebuy-re
   .club-list small.tel { display: block; }
   .club-list small.tel i { width: auto; margin-right: 9px; }
   .club-list th, .club-list td { padding-inline: 6px; }
+  #clubPlayers .club-list th, #clubPlayers .club-list td { padding-inline: 3px; }   /* gros chiffres + long nom : le tableau ne doit pas dépasser */
+  #clubPlayers .club-list tr > :first-child { padding-left: 0; }
+  #clubPlayers .club-list tr > :last-child { padding-right: 0; }
   .club-list td { height: 54px; }
   .row-dots { width: 40px; height: 44px; }
   .row-menu button { padding: 12px; }
@@ -965,6 +969,7 @@ h1 .ico-chips { width: 1em; height: 1em; }
 .tv-facts b { font-family: var(--num); font-size: 15px; }
 .tv-sum { font-size: 12px; margin: 4px 0 10px; }
 .tv-table { max-height: 46vh; overflow-y: auto; }
+.tv-table :is(th, td) { white-space: nowrap; }
 .tv-table tr.tv-pause td { background: var(--accent-soft); color: var(--accent-2); font-weight: 600; }
 .tc-form { margin: 10px 0 6px; }
 .tc-more { margin: 10px 0; }
@@ -975,6 +980,8 @@ h1 .ico-chips { width: 1em; height: 1em; }
 .tc-opt { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 .tc-ck { display: flex; align-items: center; gap: 8px; flex: 1 1 220px; cursor: pointer; }
 .tc-ck small { color: var(--muted); font-size: 11px; }
+.tc-ck b { white-space: nowrap; }   /* « Re-entry », « BB Ante » ne se coupent pas en deux sur téléphone */
+.tc-ck input { flex: none; }
 .tc-f { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--muted); font-weight: 700; }
 .tc-f input { width: 110px; margin: 0; padding: 5px 8px; }
 .tc-f[hidden] { display: none; }
@@ -2050,3 +2057,10 @@ body:has(#tab-joueurs.active) #balanceBar { display: none; }   /* le conseil est
 #fxWin { position: fixed; z-index: 90; width: 100%; height: 100%; filter: none; }
 #clockPanel.remplit .tick { stroke: var(--accent-2); transition: stroke .12s calc(var(--i) * 7ms); }
 .tv-col.moves .fact { margin-bottom: 36px; }
+/* Deal ICM sur téléphone : la colonne Deal (celle qu'on modifie) doit rester à l'écran ; le chip chop reste dans le bouton « Remplir avec le chip chop » */
+@media (max-width: 560px) {
+  .icm-table :is(th, td):nth-child(4) { display: none; }
+  .icm-table :is(th, td) { padding-left: 6px; padding-right: 6px; }
+  .icm-table input[data-icm] { width: 82px; }
+  .icm-table .deal-in { width: 100px; }
+}
