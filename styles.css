@@ -289,7 +289,7 @@ table.grid { width: 100%; border-collapse: collapse; }
 .fmt-switch input:checked + span { background: var(--accent); }
 .fmt-switch input:checked + span::after { transform: translateX(18px); background: var(--on-accent); }
 .fmt-switch input:focus-visible + span { outline: 2px solid var(--accent-2); outline-offset: 2px; }
-body.no-rebuy .rebuy-row .fmt-name, body.no-reentry .reentry-row .fmt-name, body.no-addon .addon-row .fmt-name, body.no-bounty .bounty-row .fmt-name { opacity: .5; }
+body.no-rebuy .rebuy-row .fmt-name, body.no-reentry .reentry-row .fmt-name, body.no-latereg .latereg-row .fmt-name, body.no-addon .addon-row .fmt-name, body.no-bounty .bounty-row .fmt-name { opacity: .5; }
 .tpl-badge { font-size: 12px; font-weight: 800; color: var(--on-accent); background: var(--accent); border-radius: 99px; padding: 2px 8px; }
 /* ---------- Fiche joueur ---------- */
 [data-profile] { cursor: pointer; }
@@ -464,7 +464,7 @@ body.no-rebuy .rebuy-row .fmt-name, body.no-reentry .reentry-row .fmt-name, body
 
 /* ---------- Tournoi sans recave / sans addon ---------- */
 body.no-rebuy .rebuy-only, body.no-addon .addon-only, body.no-antes .antes-only { display: none !important; }
-body.no-reentry .reentry-only, body:not(.rebuy-reentry) .rebuy-reentry-only { display: none !important; }
+body.no-reentry .reentry-only, body.no-latereg .latereg-only, body:not(.rebuy-reentry) .rebuy-reentry-only { display: none !important; }
 
 /* ---------- Bounty ---------- */
 .bty { color: var(--accent-2); font-weight: 700; }

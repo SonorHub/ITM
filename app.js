@@ -245,7 +245,7 @@ function baseStructure(settings) {
   return { plan: baseCache.plan, structure: baseCache.plan.structure.map(it => ({ ...it, id: uid() })) };
 }
 function defaultState() {
-  const settings = { startStack: 10000, rebuyChips: 10000, addonChips: 10000, antes: false, anteFrom: 5, rebuysOn: false, addonsOn: false, rebuyUntil: 0, regUntil: 0, reentryOn: false, reentryMax: 1, addonMax: 1, assist: { ...BASE_ASSIST } };
+  const settings = { startStack: 10000, rebuyChips: 10000, addonChips: 10000, antes: false, anteFrom: 5, rebuysOn: false, addonsOn: false, rebuyUntil: 0, lateReg: false, regUntil: 0, reentryOn: false, reentryMax: 1, addonMax: 1, assist: { ...BASE_ASSIST } };
   const { plan, structure } = baseStructure(settings);
   settings.gen = { sbStart: plan.sb0, minutes: plan.minutes, levels: plan.levels + plan.reserve, breakEvery: plan.breakEvery, breakMin: plan.breakMin };
   return {
@@ -278,6 +278,7 @@ function normalize(s) {
   };
   // Anciens tournois : les antes commençaient au niveau 1
   if (!s.settings || s.settings.anteFrom == null) r.settings.anteFrom = 1;
+  if (!s.settings || s.settings.lateReg == null) r.settings.lateReg = true;   // avant la case « Inscription tardive » : toujours permise
   if (!Array.isArray(r.structure)) r.structure = d.structure;
   if (!Array.isArray(r.entrants)) r.entrants = [];
   if (!Array.isArray(r.kos)) r.kos = [];
@@ -390,8 +391,10 @@ function rebuyStatus(idx = S.clock.index) {
   const lv = levelReachedAt(idx);
   return lv < u ? 'open' : lv === u ? 'last' : 'closed';
 }
-/* Fin des inscriptions (late reg) : même logique que les recaves, sur le niveau settings.regUntil (0 = sans limite) */
+/* Fin des inscriptions (late reg) : même logique que les recaves, sur le niveau settings.regUntil (0 = sans limite).
+   Sans inscription tardive : fermées dès que l'horloge a démarré. */
 function regStatus(idx = S.clock.index) {
+  if (S.settings.lateReg === false) return S.clock.elapsed > 0 || idx > 0 ? 'closed' : null;
   const u = Math.round(+S.settings.regUntil || 0);
   if (!u) return null;
   const lv = levelReachedAt(idx);
@@ -1464,7 +1467,7 @@ function playersSide(phase) {
   const field = `<input id="pSearch" placeholder="${label}" aria-label="${label}" autocomplete="off" maxlength="${NAME_MAX}" value="${esc(PV.q)}">`;
   if (phase !== 'jeu') return `<div class="t-reg"><h2 class="pc">${T('Joueurs du club', 'Club players', 'Jugadores del club')}</h2><h2 class="retard">${T('Un joueur en plus', 'One more player', 'Un jugador más')}</h2>${field}<div class="t-club" id="pClub">${clubList()}</div></div>`;
   const reg = regStatus(), rb = rebuyStatus(), closed = reg === 'closed' && !PV.late, until = n => T(`jusqu’au niveau ${n}`, `until level ${n}`, `hasta el nivel ${n}`);
-  const same = reg && rb && +S.settings.regUntil === +S.settings.rebuyUntil;
+  const same = reg && rb && S.settings.lateReg !== false && +S.settings.regUntil === +S.settings.rebuyUntil;
   const info = [reg === 'closed' ? (same ? T('Inscriptions et recaves terminées', 'Registration and rebuys closed', 'Inscripciones y recompras cerradas') : T('Inscriptions terminées', 'Registration closed', 'Inscripciones cerradas'))
       : reg ? `${same ? T('Inscriptions et recaves', 'Registration and rebuys', 'Inscripciones y recompras') : T('Inscriptions', 'Registration', 'Inscripciones')} ${until(S.settings.regUntil)}` : T('Inscriptions ouvertes', 'Registration open', 'Inscripciones abiertas'),
     same || !rb ? '' : rb === 'closed' ? T('recaves terminées', 'rebuys closed', 'recompras cerradas') : `${T('recaves', 'rebuys', 'recompras')} ${until(S.settings.rebuyUntil)}`].filter(Boolean).join(', ');
@@ -1976,7 +1979,7 @@ const reentryOpen = e => !!(S.settings.reentryOn && e.eliminated && !isFinished(
 function reentryBlock(e) {
   const max = S.settings.reentryMax == null ? 1 : S.settings.reentryMax;
   if (max && (e.reentries || 0) >= max) return T(`maximum atteint (${max} par joueur)`, `maximum reached (${max} per player)`, `máximo alcanzado (${max} por jugador)`);
-  if (regStatus() === 'closed') return T('inscriptions terminées (Structure → Fin des inscriptions)', 'registration closed (Structure → End of registration)', 'inscripciones cerradas (Estructura → Fin de inscripciones)');
+  if (regStatus() === 'closed') return T('inscriptions terminées (Structure → Inscription tardive)', 'registration closed (Structure → Late registration)', 'inscripciones cerradas (Estructura → Inscripción tardía)');
   const n = prizePlaces();
   if ((S.h4h && S.h4h.on) || (n > 0 && active().length <= n + 1)) return T('la bulle est atteinte', 'the bubble is reached', 'se ha llegado a la burbuja');   // bulle atteinte : plus d'entrée
   return '';
@@ -2014,7 +2017,8 @@ function registerByName(name) {
 }
 async function register(p) {
   if (S.entrants.some(e => e.pid === p.id)) return toast(`${p.name} est déjà inscrit`);
-  if (regStatus() === 'closed' && !await askConfirm(T(`Les inscriptions sont terminées (fin du niveau ${S.settings.regUntil}).\n\nInscrire ${p.name} quand même ?`, `Registration is closed (end of level ${S.settings.regUntil}).\n\nRegister ${p.name} anyway?`, `Las inscripciones están cerradas (fin del nivel ${S.settings.regUntil}).\n\n¿Inscribir a ${p.name} de todos modos?`))) return;
+  const why = S.settings.lateReg === false ? T('pas d’inscription tardive', 'no late registration', 'sin inscripción tardía') : T(`fin du niveau ${S.settings.regUntil}`, `end of level ${S.settings.regUntil}`, `fin del nivel ${S.settings.regUntil}`);
+  if (regStatus() === 'closed' && !await askConfirm(T(`Les inscriptions sont terminées (${why}).\n\nInscrire ${p.name} quand même ?`, `Registration is closed (${why}).\n\nRegister ${p.name} anyway?`, `Las inscripciones están cerradas (${why}).\n\n¿Inscribir a ${p.name} de todos modos?`))) return;
   // Limite de joueurs (0 = sans limite) : on ne demande qu'une fois, puis la limite est levée pour ce tournoi
   if (S.table.maxPlayers && S.entrants.length >= S.table.maxPlayers) {
     if (!await askConfirm(T(`Le maximum de ${S.table.maxPlayers} joueurs est atteint.
@@ -2790,6 +2794,7 @@ function newTournament(from, name, extra = {}, keepFormat = false, after = () =>
     const d = defaultState();
     n.settings = { ...d.settings, ...clone(from.settings), gen: { ...d.settings.gen, ...clone((from.settings || {}).gen || {}) } };
     if (!from.settings || from.settings.anteFrom == null) n.settings.anteFrom = 1;   // ancien modèle : antes dès le niveau 1
+    if (!from.settings || from.settings.lateReg == null) n.settings.lateReg = true;   // ancien modèle : inscription tardive permise
     n.structure = clone(from.structure).map(it => ({ ...it, id: uid() }));
     n.settings.structDone = true;   // structure reprise d'un tournoi ou d'un modèle : l'assistant reste replié
     n.table = { ...d.table, ...clone(from.table), maxPlayers: 0 };   // la limite de joueurs ne vaut que pour la soirée où on la règle : jamais recopiée
@@ -2935,7 +2940,8 @@ function tplParts(d) {
   const dur = sum(d.structure.map(x => x.min));
   const parts = [`${d.payout.freeroll ? T('Freeroll (lots)', 'Freeroll (prizes)', 'Freeroll (premios)') : fmtMoney(Math.round(d.payout.buyin * 100))} · ${fmtChips(d.settings.startStack)} jetons`, `${lv} niveaux, ${pz} pause${pz > 1 ? 's' : ''} (${d.dur ? T(`durée prévue ${d.dur}`, `planned ${d.dur}`, `duración prevista ${d.dur}`) : fmtHours(dur / 60)})`];
   const opts = [];
-  if (d.settings.regUntil) opts.push(T(`inscriptions jusqu'au niv. ${d.settings.regUntil}`, `registration until lvl ${d.settings.regUntil}`, `inscripciones hasta niv. ${d.settings.regUntil}`));
+  if (d.settings.lateReg === false) opts.push(T('pas d’inscription tardive', 'no late registration', 'sin inscripción tardía'));
+  else if (d.settings.regUntil) opts.push(T(`inscriptions jusqu'au niv. ${d.settings.regUntil}`, `registration until lvl ${d.settings.regUntil}`, `inscripciones hasta niv. ${d.settings.regUntil}`));
   if (d.settings.reentryOn) opts.push(d.settings.reentryMax ? `re-entry ×${d.settings.reentryMax}` : T('re-entry illimitée', 'unlimited re-entry', 're-entry ilimitada'));
   if (d.settings.rebuysOn) opts.push(d.settings.rebuyUntil ? `recaves jusqu'au niv. ${d.settings.rebuyUntil}` : 'recaves');
   if (d.settings.addonsOn) opts.push('addon');
@@ -2951,6 +2957,7 @@ async function applyTemplateHere(t) {
   const d = clone(t.data), def = defaultState();
   S.settings = { ...def.settings, ...d.settings, gen: { ...def.settings.gen, ...(d.settings.gen || {}) } };
   if (d.settings.anteFrom == null) S.settings.anteFrom = 1;
+  if (d.settings.lateReg == null) S.settings.lateReg = true;
   S.structure = d.structure.map(it => ({ ...it, id: uid() }));
   S.table = { ...def.table, ...d.table, maxPlayers: S.table.maxPlayers || 0 };   // un modèle ne change pas la limite de joueurs du tournoi
   S.payout = { ...def.payout, ...d.payout, override: S.payout.override };
@@ -3072,7 +3079,7 @@ function builtinData(b) {
   const def = defaultState();
   const settings = { ...def.settings, startStack: b.stack, antes: !!b.anteFrom, anteFrom: b.anteFrom || 5,
     rebuysOn: !!b.rebuy, rebuyChips: b.rebuy || b.stack, rebuyUntil: b.rebuyUntil || 0, addonsOn: !!b.addon, addonChips: b.addon || b.stack,
-    regUntil: b.regUntil || 0, structDone: true, assist: { players: b.players, hours: b.hours || 1, pace: b.pace || 'turbo' } };
+    lateReg: b.lateReg == null ? !!b.regUntil : !!b.lateReg, regUntil: b.regUntil || 0, structDone: true, assist: { players: b.players, hours: b.hours || 1, pace: b.pace || 'turbo' } };
   let structure;
   if (b.levels) {
     structure = fitStructureToChips(b.levels.map(([sb, bb], i) => ({ id: uid(), type: 'level', min: b.minutes, sb, bb, ante: b.anteFrom && i + 1 >= b.anteFrom ? bb : 0 })), minChip());
@@ -3106,7 +3113,7 @@ function tplDefaults(t) {
     stack: st.startStack, pace: (t.spec && t.spec.pace) || 'normal',
     buyin: py.buyin || 0, ko: py.bountyMode && py.bountyMode !== 'none', bounty: py.bounty || 5, reentry: !!st.reentryOn, reentryMax: st.reentryMax == null ? 1 : st.reentryMax, rebuy: !!st.rebuysOn, rebuyChips: st.rebuyChips || st.startStack,
     rebuyUntil: st.rebuyUntil || 0, addon: !!st.addonsOn, addonChips: st.addonChips || st.startStack, antes: !!st.antes, anteFrom: st.anteFrom || 5,
-    regUntil: st.regUntil || 0, fee: py.fee || 0 };
+    lateReg: st.lateReg !== false, regUntil: st.regUntil || 0, fee: py.fee || 0 };
 }
 /* Contenu du tournoi à créer, d'après le modèle et les réglages choisis */
 function tplDataWith(t, o) {
@@ -3114,11 +3121,11 @@ function tplDataWith(t, o) {
   if (t.spec && !t.spec.levels) {
     d = builtinData({ ...t.spec, stack: o.stack || t.spec.stack, pace: o.pace || t.spec.pace, players: Math.max(2, Math.round(o.players) || t.spec.players), hours: Math.max(1, Math.min(24, o.hours || t.spec.hours)), buyin: o.buyin, bounty: o.ko ? o.bounty : 0,
       rebuy: o.rebuy ? o.rebuyChips : 0, rebuyUntil: o.rebuyUntil, addon: o.addon ? o.addonChips : 0, anteFrom: o.antes ? Math.max(1, o.anteFrom) : 0,
-      regUntil: o.regUntil, places: suggestedPlaces(Math.max(2, Math.round(o.players) || t.spec.players)) });
+      lateReg: o.lateReg, regUntil: o.regUntil, places: suggestedPlaces(Math.max(2, Math.round(o.players) || t.spec.players)) });
   } else {
     d = clone(t.data);
     Object.assign(d.settings, { rebuysOn: o.rebuy, rebuyChips: o.rebuyChips, rebuyUntil: o.rebuyUntil, addonsOn: o.addon, addonChips: o.addonChips,
-      regUntil: o.regUntil, antes: o.antes, anteFrom: Math.max(1, o.anteFrom) });
+      lateReg: o.lateReg, regUntil: o.regUntil, antes: o.antes, anteFrom: Math.max(1, o.anteFrom) });
     let n = 0;
     d.structure.forEach(it => { if (it.type !== 'level') return; n++; it.ante = o.antes && n >= o.anteFrom ? (it.ante || it.bb) : 0; });
   }
@@ -3199,14 +3206,12 @@ function openCreateDialog(t, extra = creating ? creating.extra : {}, forSeason =
       ${money ? `<label>${T('Buy-in (€)', 'Buy-in (€)', 'Buy-in (€)')}<input type="number" min="0" step="any" data-c="buyin" value="${o.buyin}"></label>` : ''}
     </div>
     <details class="tc-more"><summary>${T('Changer les règles', 'Change the rules', 'Cambiar las reglas')}</summary>
-    <div class="form tc-form">
-      <label>${T('Fin des inscriptions (niveau, 0 = sans limite)', 'Late registration until level (0 = none)', 'Fin de inscripciones (nivel, 0 = sin límite)')}<input type="number" min="0" data-c="regUntil" value="${o.regUntil}"></label>
-    </div>
     <div class="tc-opts">
+      <div class="tc-opt"><label class="tc-ck"><input type="checkbox" data-c="lateReg" ${o.lateReg ? 'checked' : ''}> <b>${T('Inscription tardive', 'Late registration', 'Inscripción tardía')}</b> <small>${T('on peut encore s’inscrire après le début', 'players can still register after the start', 'aún se puede inscribir tras el inicio')}</small></label><label class="tc-f" data-for="lateReg">${T('Jusqu’au niveau (0 = sans limite)', 'Until level (0 = no limit)', 'Hasta el nivel (0 = sin límite)')}<input type="number" min="0" data-c="regUntil" value="${o.regUntil}"></label></div>
       ${money ? `<div class="tc-opt"><label class="tc-ck"><input type="checkbox" data-c="ko" ${o.ko ? 'checked' : ''}> <b>Knockout</b> <small>${T('une prime sur chaque tête', 'a bounty on every head', 'una recompensa por cada cabeza')}</small></label><label class="tc-f" data-for="ko">${T('Prime (€)', 'Bounty (€)', 'Recompensa (€)')}<input type="number" min="0" step="any" data-c="bounty" value="${o.bounty}"></label></div>` : ''}
       <div class="tc-opt"><label class="tc-ck"><input type="checkbox" data-c="reentry" ${o.reentry ? 'checked' : ''}> <b>Re-entry</b> <small>${T('un joueur éliminé peut se réinscrire', 'an eliminated player can register again', 'un jugador eliminado puede volver a inscribirse')}</small></label><label class="tc-f" data-for="reentry">${T('Maximum par joueur (0 = sans limite)', 'Max per player (0 = unlimited)', 'Máximo por jugador (0 = sin límite)')}<input type="number" min="0" data-c="reentryMax" value="${o.reentryMax}"></label></div>
-      <div class="tc-opt"><label class="tc-ck"><input type="checkbox" data-c="rebuy" ${o.rebuy ? 'checked' : ''}> <b>${T('Recaves', 'Rebuys', 'Recompras')}</b></label><label class="tc-f" data-for="rebuy">${T('Jetons', 'Chips', 'Fichas')}<input type="number" min="0" step="500" data-c="rebuyChips" value="${o.rebuyChips}"></label><label class="tc-f" data-for="rebuy">${T('Jusqu’au niveau', 'Until level', 'Hasta el nivel')}<input type="number" min="0" data-c="rebuyUntil" value="${o.rebuyUntil}"></label></div>
-      <div class="tc-opt"><label class="tc-ck"><input type="checkbox" data-c="addon" ${o.addon ? 'checked' : ''}> <b>Addon</b></label><label class="tc-f" data-for="addon">${T('Jetons', 'Chips', 'Fichas')}<input type="number" min="0" step="500" data-c="addonChips" value="${o.addonChips}"></label></div>
+      <div class="tc-opt"><label class="tc-ck"><input type="checkbox" data-c="rebuy" ${o.rebuy ? 'checked' : ''}> <b>${T('Recaves', 'Rebuys', 'Recompras')}</b> <small>${T('racheter des jetons pendant les premiers niveaux', 'buy more chips during the first levels', 'comprar más fichas en los primeros niveles')}</small></label><label class="tc-f" data-for="rebuy">${T('Jetons', 'Chips', 'Fichas')}<input type="number" min="0" step="500" data-c="rebuyChips" value="${o.rebuyChips}"></label><label class="tc-f" data-for="rebuy">${T('Jusqu’au niveau', 'Until level', 'Hasta el nivel')}<input type="number" min="0" data-c="rebuyUntil" value="${o.rebuyUntil}"></label></div>
+      <div class="tc-opt"><label class="tc-ck"><input type="checkbox" data-c="addon" ${o.addon ? 'checked' : ''}> <b>Addon</b> <small>${T('un dernier achat de jetons, à la pause', 'one last chip purchase, at the break', 'una última compra de fichas, en la pausa')}</small></label><label class="tc-f" data-for="addon">${T('Jetons', 'Chips', 'Fichas')}<input type="number" min="0" step="500" data-c="addonChips" value="${o.addonChips}"></label></div>
       <div class="tc-opt"><label class="tc-ck"><input type="checkbox" data-c="antes" ${o.antes ? 'checked' : ''}> <b>BB Ante</b> <small>${T('une ante par table, payée par la grosse blinde', 'one ante per table, paid by the big blind', 'una ante por mesa')}</small></label><label class="tc-f" data-for="antes">${T('À partir du niveau', 'From level', 'Desde el nivel')}<input type="number" min="1" data-c="anteFrom" value="${o.anteFrom}"></label></div>
       ${money ? `<div class="tc-opt"><label class="tc-f tc-fee">${T('Frais d’organisation, en € par entrée', 'Organiser fee, € per entry', 'Gastos de organización, € por entrada')}<input type="number" min="0" step="any" data-c="fee" value="${o.fee}"></label><small class="muted">${T('Gardés par l’organisateur, hors prizepool.', 'Kept by the organiser, outside the prize pool.', 'Para el organizador, fuera del bote.')}</small></div>` : ''}
     </div>
@@ -3224,7 +3229,7 @@ function openCreateDialog(t, extra = creating ? creating.extra : {}, forSeason =
     if (v('stack') !== undefined) r.stack = Math.min(1e9, Math.max(100, num0(v('stack')) || o.stack));
     if (v('pace') !== undefined) r.pace = v('pace');
     ['buyin', 'bounty', 'fee', 'hours'].forEach(k => { if (v(k) !== undefined) r[k] = Math.max(0, num(v(k))); });
-    ['ko', 'reentry', 'rebuy', 'addon', 'antes'].forEach(k => { if (v(k) !== undefined) r[k] = v(k); });
+    ['ko', 'reentry', 'rebuy', 'addon', 'antes', 'lateReg'].forEach(k => { if (v(k) !== undefined) r[k] = v(k); });
     r.name = (v('name') || '').trim() || o.name;
     return r;
   };
@@ -3244,6 +3249,7 @@ function openCreateDialog(t, extra = creating ? creating.extra : {}, forSeason =
       else if (p.tooLong) warn = T(`⚠ Avec ${r.players} joueurs, le tournoi finira sans doute avant ${fmtHours(r.hours)}.`, `⚠ With ${r.players} players, the tournament will probably end before ${fmtHours(r.hours)}.`, `⚠ Con ${r.players} jugadores, el torneo probablemente terminará antes de ${fmtHours(r.hours)}.`)
         + (p.fixHours && p.fixHours < r.hours ? ` <button type="button" class="btn small-btn" data-fixh="${p.fixHours}">⏱ ${T(`Réduire à ${fmtHours(p.fixHours)}`, `Reduce to ${fmtHours(p.fixHours)}`, `Reducir a ${fmtHours(p.fixHours)}`)}</button>` : '');
     }
+    if (r.reentry && !r.lateReg) warn += `<div>⚠ ${T('Re-entry sans inscription tardive : personne ne pourra se réinscrire après le début.', 'Re-entry without late registration: nobody can re-enter after the start.', 'Re-entry sin inscripción tardía: nadie podrá volver a entrar tras el inicio.')}</div>`;
     if (r.rebuy && r.reentry) warn += `<div>⚠ ${T('Recaves et re-entry sont rarement combinées : vérifiez que c’est voulu.', 'Rebuys and re-entry are rarely combined: check this is intended.', 'Recompras y re-entry rara vez se combinan: comprueba que es intencionado.')}</div>`;
     ov.querySelector('[data-sum]').innerHTML = `<b>${esc(adaptive ? plannedParts(d).join(' · ') : tplSummary(d))}</b><br><span class="muted">${T('Départ', 'Start', 'Inicio')} ${fmtChips(lv[0].sb)} / ${fmtChips(lv[0].bb)} · ${d.payout.places} ${T('places payées', 'paid places', 'puestos pagados')}${adaptive ? ' · ' + T('structure recalculée pour ce nombre de joueurs', 'structure recalculated for this number of players', 'estructura recalculada para este número de jugadores') : ''}</span>${warn ? `<div class="assist-warn">${warn}</div>` : ''}`;
   };
@@ -3251,7 +3257,7 @@ function openCreateDialog(t, extra = creating ? creating.extra : {}, forSeason =
   ov.addEventListener('click', e => { const f = e.target.closest('[data-fixh]'); if (!f) return; ov.querySelector('[data-c="hours"]').value = f.dataset.fixh; refresh(); });
   ov.querySelector('[data-tcview]').addEventListener('click', () => { const r = read(); showTemplatePreview({ ...t, name: r.name }, tplDataWith(t, r), create, okLabel); });
   const manual = ov.querySelector('[data-manual]');
-  if (manual) manual.addEventListener('click', () => { close(); scratchFormat(forSeason); });
+  if (manual) manual.addEventListener('click', () => { close(); scratchFormat(forSeason, () => openCreateDialog(t, extra, forSeason)); });
   const create = () => {
     const r = read(), d = tplDataWith(t, r);
     close();
@@ -3266,7 +3272,7 @@ function openCreateDialog(t, extra = creating ? creating.extra : {}, forSeason =
 }
 /* ---------- Format des manches d'une saison, choisi sans créer de tournoi ---------- */
 /* « Régler les blindes à la main » (depuis « Partir de zéro ») : le générateur manuel, puis la fenêtre des règles. save(d, nom) reçoit le format. */
-function scratchFormat(save) {
+function scratchFormat(save, back) {
   const g0 = defaultState().settings.gen, field = (k, label, val, ph = '') => `<label>${label}<input type="number" min="0" step="any" data-g="${k}" value="${val}" placeholder="${ph}"></label>`;
   const { ov, close } = qqModal('tpl-create', `<div class="tv-head"><h3>${T('Partir de zéro', 'Start from scratch', 'Empezar de cero')}</h3><button class="ibtn" data-close title="${esc(T('Fermer', 'Close', 'Cerrar'))}">✕</button></div>
     <p class="muted">${T('Choisissez vous-même les blindes, la durée des niveaux et les pauses. Les recaves, l’ante et le buy-in se règlent à l’étape suivante.', 'Pick the blinds, level length and breaks yourself. Rebuys, ante and buy-in come next.', 'Elige tú las ciegas, la duración de los niveles y las pausas. Recompras, ante y buy-in vienen después.')}</p>
@@ -3280,7 +3286,7 @@ function scratchFormat(save) {
       ${field('breakMin', T('Durée d’une pause (min)', 'Break length (min)', 'Duración de una pausa (min)'), g0.breakMin)}
     </div>
     <div data-sum></div>
-    <div class="modal-actions"><button class="btn ghost" data-close>${T('Annuler', 'Cancel', 'Cancelar')}</button><span class="spacer"></span><button class="btn primary" data-next>${T('Suivant : les règles', 'Next: the rules', 'Siguiente: las reglas')}</button></div>`);
+    <div class="modal-actions"><button class="btn ghost" data-close>${T('Annuler', 'Cancel', 'Cancelar')}</button><span class="spacer"></span>${back ? `<button class="btn" data-back>← ${T('Retour', 'Back', 'Volver')}</button>` : ''}<button class="btn primary" data-next>${T('Suivant : les règles', 'Next: the rules', 'Siguiente: las reglas')}</button></div>`);
   const build = () => {
     const n = (k, lo, hi, dflt) => Math.min(hi, Math.max(lo, Math.round(num(ov.querySelector(`[data-g="${k}"]`).value)) || dflt));
     const g = { sbStart: n('sbStart', 1, 1e7, g0.sbStart), rise: n('rise', 0, 100, 0), minutes: n('minutes', 1, 600, g0.minutes), levels: n('levels', 1, 60, g0.levels), breakEvery: n('breakEvery', 0, 60, 0), breakMin: n('breakMin', 1, 120, g0.breakMin) };
@@ -3290,6 +3296,7 @@ function scratchFormat(save) {
   };
   const refresh = () => { ov.querySelector('[data-sum]').innerHTML = structureTable(build()); };
   ov.addEventListener('input', refresh);
+  if (back) ov.querySelector('[data-back]').addEventListener('click', () => { close(); back(); });
   ov.querySelector('[data-next]').addEventListener('click', () => { const data = build(); close(); openCreateDialog({ id: '', name: T('Structure libre', 'Custom structure', 'Estructura libre'), data }, {}, save); });
   refresh();
 }
@@ -3302,7 +3309,7 @@ function pickSeasonFormat() {
     ...(mine.length ? [{ id: 'mine', label: T('Mes modèles', 'My templates', 'Mis plantillas'), desc: String(mine.length), sub: mine.map(t => ({ id: 't:' + t.id, label: t.name, desc: tplLine(t).desc })) }] : [])];
   chooseModal(T('Format des manches', 'Round format', 'Formato de las jornadas'), T('Chaque manche de la saison démarrera avec cette structure. Aucun tournoi n’est créé maintenant.', 'Each round of the season will start with this structure. No tournament is created now.', 'Cada jornada de la temporada empezará con esta estructura. No se crea ningún torneo ahora.'), options, id => {
     if (id === 'scratch') {   // modèle ITM « vide » : joueurs, durée, tapis et rythme au choix, structure calculée
-      const spec = { key: 'scratch', scratch: true, players: 10, hours: 4.5, pace: 'normal', stack: 10000, buyin: freeClub() ? 0 : 20, freeroll: freeClub(), regUntil: 4 };
+      const spec = { key: 'scratch', scratch: true, players: 10, hours: 4.5, pace: 'normal', stack: 10000, buyin: freeClub() ? 0 : 20, freeroll: freeClub(), lateReg: false, regUntil: 4 };
       return openCreateDialog({ id: '', name: T('Sur mesure', 'Custom', 'A medida'), builtin: true, spec, data: builtinData(spec) }, {}, save);
     }
     const t = id.startsWith('b:') ? builtinTemplate('qq-' + id.slice(2)) : readTemplates().find(x => 't:' + x.id === id);
@@ -5968,6 +5975,7 @@ let activeTab = 'tournoi';
 function applyFormat() {
   document.body.classList.toggle('no-rebuy', !S.settings.rebuysOn);
   document.body.classList.toggle('no-reentry', !S.settings.reentryOn);
+  document.body.classList.toggle('no-latereg', S.settings.lateReg === false);
   document.body.classList.toggle('rebuy-reentry', !!(S.settings.rebuysOn && S.settings.reentryOn));
   document.body.classList.toggle('no-addon', !S.settings.addonsOn);
   document.body.classList.toggle('no-antes', !S.settings.antes);
@@ -6052,7 +6060,8 @@ function bindEvents() {
     }
     if (path === 'name') S.autoName = false;   // renommé à la main : le nom ne suit plus le format
     setPath(path, v);
-    if (path === 'settings.rebuyUntil' || path === 'settings.regUntil') { renderPlayers(); renderClock(); regPrev = regMsLeft(); }
+    if (path === 'settings.lateReg') applyFormat();
+    if (path === 'settings.rebuyUntil' || path === 'settings.regUntil' || path === 'settings.lateReg') { renderPlayers(); renderClock(); regPrev = regMsLeft(); }
     if (path === 'settings.antes' || path === 'settings.anteFrom') {
       if (path === 'settings.anteFrom') S.settings.anteFrom = Math.max(1, Math.round(v) || 1);
       if (S.settings.antes) applyAnteFrom();
