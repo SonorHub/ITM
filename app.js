@@ -795,22 +795,140 @@ function playNotes(notes, delay = 0) {
 function beep(freq = 880, dur = 0.15, times = 1) {
   playNotes(Array.from({ length: times }, (_, i) => [freq, i * (dur + 0.12), dur]));
 }
-const SFX_NOTES = {
-  // Plus qu'1 minute : double « ding-dong » d'avertissement
-  oneMinute: [[784, 0, 0.35, 'triangle', 0.4], [587, 0.35, 0.5, 'triangle', 0.4], [784, 1.0, 0.35, 'triangle', 0.4], [587, 1.35, 0.6, 'triangle', 0.4]],
-  // Compte à rebours : tic sec, plus aigu sur le « 1 »
-  tick: [[880, 0, 0.12, 'square', 0.15]],
-  tickLast: [[1320, 0, 0.3, 'square', 0.18]],
-  // Nouveau niveau : arpège montant énergique
-  newLevel: [[523, 0, 0.18, 'sawtooth', 0.18], [659, 0.15, 0.18, 'sawtooth', 0.18], [784, 0.3, 0.18, 'sawtooth', 0.18], [1047, 0.45, 0.7, 'sawtooth', 0.2], [1047, 0.45, 0.7, 'sine', 0.3]],
-  // Pause : carillon doux et descendant
-  pause: [[1175, 0, 0.9, 'sine', 0.35], [988, 0.35, 0.9, 'sine', 0.35], [784, 0.7, 0.9, 'sine', 0.35], [587, 1.05, 1.6, 'sine', 0.35]],
+/* ----- Sons « cinéma » (choisis à l'écoute le 10/12, docs/maquette/sons.html et bulle.html) -----
+   Chaque son est une petite partition programmée à l'avance sur l'horloge de la carte son ; les sources sont rangées dans
+   `fxRec` pour pouvoir annuler les sons de l'horloge quand on la modifie. Aucun fichier : tout est fabriqué ici. */
+let fxBus = null, fxRec = null;
+function fxNodes() {
+  if (fxBus && fxBus.ctx === actx) return fxBus;
+  const comp = actx.createDynamicsCompressor(), out = actx.createGain(), room = actx.createConvolver(), wet = actx.createGain();
+  const n = Math.floor(actx.sampleRate * 2.8), buf = actx.createBuffer(2, n, actx.sampleRate);   // salle imitée par du bruit qui s'éteint
+  for (let c = 0; c < 2; c++) { const d = buf.getChannelData(c); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 3; }
+  room.buffer = buf; wet.gain.value = .4; out.gain.value = .8;
+  room.connect(wet); wet.connect(comp); out.connect(comp); comp.connect(actx.destination);
+  return fxBus = { ctx: actx, out, room };
+}
+function fxOut(src, node, t, dur, room = 1) {
+  const b = fxNodes(); node.connect(b.out);
+  if (room) { const r = actx.createGain(); r.gain.value = room; node.connect(r); r.connect(b.room); }
+  src.start(t); src.stop(t + dur + .1); if (fxRec) fxRec.push(src);
+}
+const fxEnv = (g, t, a, peak, dur) => { g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(.0001, t + dur); };
+function fxOsc(type, f, t, dur, peak, a = .01, f2) {
+  const o = actx.createOscillator(), g = actx.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + Math.max(a, dur * .5));
+  fxEnv(g, t, a, peak, dur); o.connect(g); fxOut(o, g, t, dur);
+}
+function fxNoise(t, dur, peak, type, f, f2, a = .005) {
+  const len = Math.ceil(actx.sampleRate * (dur + .1)), buf = actx.createBuffer(1, len, actx.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  const s = actx.createBufferSource(), fl = actx.createBiquadFilter(), g = actx.createGain();
+  s.buffer = buf; fl.type = type; fl.frequency.setValueAtTime(f, t); if (f2) fl.frequency.exponentialRampToValueAtTime(f2, t + a);
+  fxEnv(g, t, a, peak, dur); s.connect(fl).connect(g); fxOut(s, g, t, dur);
+}
+function fxSweep(t, dur, peak, f, f2, from, to, type = 'bandpass') {   // souffle qui traverse l'écran de gauche à droite
+  const len = Math.ceil(actx.sampleRate * (dur + .1)), buf = actx.createBuffer(1, len, actx.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  const s = actx.createBufferSource(), fl = actx.createBiquadFilter(), g = actx.createGain(), pn = actx.createStereoPanner();
+  s.buffer = buf; fl.type = type; fl.Q.value = 2; fl.frequency.setValueAtTime(f, t); fl.frequency.exponentialRampToValueAtTime(f2, t + dur);
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + dur * .45); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+  pn.pan.setValueAtTime(from, t); pn.pan.linearRampToValueAtTime(to, t + dur);
+  s.connect(fl).connect(g).connect(pn); fxOut(s, pn, t, dur);
+}
+/* Une note faite de plusieurs partiels : [rapport de fréquence, volume relatif, durée relative] */
+function fxTone(t, f, dur, { type = 'sine', vol = .3, a = .01, partials = [[1, 1, 1]], rev = .25, glide = 0 } = {}) {
+  partials.forEach(([r, g, d]) => {
+    const o = actx.createOscillator(), e = actx.createGain(), end = t + dur * d;
+    o.type = type; o.frequency.setValueAtTime(f * r, t); if (glide) o.frequency.exponentialRampToValueAtTime(Math.max(20, glide * r), end);
+    e.gain.setValueAtTime(.0001, t); e.gain.exponentialRampToValueAtTime(Math.max(.0002, vol * g), t + a); e.gain.exponentialRampToValueAtTime(.0001, end);
+    o.connect(e); fxOut(o, e, t, dur * d, rev * .8);
+  });
+}
+const FX_BELL = [[1, 1, 1], [2.76, .5, .6], [5.4, .25, .4], [8.93, .12, .25]];
+const fxBell = (t, f, dur = 1.6, vol = .3, rev = .35) => fxTone(t, f, dur, { vol, a: .003, partials: FX_BELL, rev });
+const fxMarimba = (t, f, vol = .35, dur = .5) => fxTone(t, f, dur, { vol, a: .002, partials: [[1, 1, 1], [4, .35, .25], [10, .1, .1]], rev: .15 });
+const fxGong = (t, f, dur = 4, vol = .3) => fxTone(t, f, dur, { vol, a: .01, partials: [[1, 1, 1], [1.504, .6, .9], [2, .5, .8], [2.74, .4, .6], [4.1, .2, .4]], rev: .4 });
+const fxHarpe = (t, f, vol = .3) => fxTone(t, f, 1.4, { vol, a: .004, partials: [[1, 1, 1], [2, .4, .5], [3, .2, .3]], rev: .4 });
+function fxBrass(t, notes, dur, peak) {   // accord de cuivres : deux scies légèrement désaccordées par note, filtre qui s'ouvre
+  notes.forEach(f => [-8, 8].forEach(c => {
+    const o = actx.createOscillator(), fl = actx.createBiquadFilter(), g = actx.createGain();
+    o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = c;
+    fl.type = 'lowpass'; fl.frequency.setValueAtTime(220, t); fl.frequency.exponentialRampToValueAtTime(2800, t + .12); fl.frequency.exponentialRampToValueAtTime(700, t + dur);
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + .05); g.gain.setValueAtTime(peak, t + dur * .55); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    o.connect(fl).connect(g); fxOut(o, g, t, dur);
+  }));
+}
+const fxPad = (t, notes, dur, peak, type = 'triangle', a = 1) => notes.forEach(f => fxOsc(type, f, t, dur, peak, a));   // accord tenu
+const fxHit = (t, f, v) => { fxOsc('sawtooth', f, t, .3, .07, .004); fxOsc('sine', 60, t, .25, v, .002, 40); };   // coup sec : un son aigu et un coup grave
+const fxBoom = (t, notes) => {   // l'impact : coup très grave, souffle, cuivres graves
+  fxOsc('sine', 48, t, 4.2, .9, .004, 28); fxOsc('sine', 96, t, 1.4, .5, .004, 40); fxNoise(t, .6, .5, 'lowpass', 900);
+  fxBrass(t, notes, 3.4, .05); fxNoise(t, 2.8, .14, 'highpass', 6000);
 };
+/* Lance une partition `build(t)` dans `delay` secondes ; renvoie le groupe de sources (annulable). Rien si le son est coupé, sur la TV,
+   ou si le navigateur n'a pas encore autorisé le son (un son qui partirait en retard ne serait plus calé sur l'image). */
+function fxPlay(build, delay = 0) {
+  if (!S.sound || DISPLAY) return null;
+  ensureAudio();
+  if (!actx || actx.state !== 'running') return null;
+  const group = { start: actx.currentTime + .02 + Math.max(0, delay), oscs: [] };
+  fxRec = group.oscs; try { build(group.start); } finally { fxRec = null; }
+  return group;
+}
 const SFX = {
-  oneMinute: (d) => playNotes(SFX_NOTES.oneMinute, d),
-  countdown: (n, d) => playNotes(n === 1 ? SFX_NOTES.tickLast : SFX_NOTES.tick, d),
-  newLevel: (d) => playNotes(SFX_NOTES.newLevel, d),
-  pause: (d) => playNotes(SFX_NOTES.pause, d),
+  // Plus qu'une minute : « sonar », un ping avec un long écho, deux fois
+  oneMinute: d => fxPlay(t => [0, 1.2].forEach(x => {
+    fxTone(t + x, 880, 1.2, { vol: .3, a: .004, partials: [[1, 1, 1], [2, .25, .5]], rev: .7 });
+    fxTone(t + x + .38, 880, 1, { vol: .12, a: .004, rev: .7 }); fxTone(t + x + .76, 880, .9, { vol: .05, a: .004, rev: .7 });
+  }), d),
+  // Compte à rebours : marimba, une octave plus haut et plus long sur le « 1 »
+  countdown: (n, d) => fxPlay(t => n === 1 ? fxMarimba(t, 1760, .4, .9) : fxMarimba(t, 880, .3, .25), d),
+  // Nouveau niveau : un coup de gong profond, puis un scintillement de cloches qui monte
+  newLevel: d => fxPlay(t => { fxGong(t, 110, 3.5, .35); [1046.5, 1318.5, 1568, 2093].forEach((f, i) => fxBell(t + .35 + i * .12, f, 1.4, .16, .5)); }, d),
+  // Pause : cascade de harpe qui descend
+  pause: d => fxPlay(t => [880, 784, 659.3, 587.3, 523.3, 440, 392].forEach((f, i) => fxHarpe(t + i * .17, f, .26)), d),
+  // La bulle éclate : t = début de l'effet ; l'impact tombe 1 s après (montée de l'anneau)
+  burst: d => fxPlay(t => {
+    const I = t + 1, LET = [.12, .2, .36, .44];   // les lettres I, T, M, ! apparaissent juste après l'impact
+    [0, .25, .45, .6, .72, .82, .9, .96].forEach((x, i) => fxOsc('sine', 62, t + x, .3, .12 + i * .07, .004, 38));   // battements qui accélèrent
+    fxNoise(t, 1.03, .3, 'lowpass', 150, 3500, 1); fxOsc('sawtooth', 55, t, 1.03, .04, 1, 220);
+    fxBoom(I, [73.4, 110, 146.8, 220]);
+    [293.7, 370, 440, 587.3].forEach((f, i) => fxHit(I + LET[i], f, .3));
+    fxNoise(I + .5, .35, .3, 'bandpass', 6000); fxBell(I + .5, 1318.5, 1.2, .1);   // l'écusson se pose
+    fxPad(I + .3, [146.8, 220, 293.7, 370], 6.4, .035, 'sawtooth');
+    fxSweep(I + .4, 1.3, .12, 400, 5000, -.9, .9, 'lowpass'); fxSweep(I + 3, 1.3, .07, 400, 5000, -.9, .9, 'lowpass');   // les deux reflets
+    [0, 1, 2, 3, 4].forEach(i => fxOsc('square', 700 * (1 - i * .07), I + 6.02 + i * .08, .35, .06, .004));   // les chiffres reviennent
+    fxOsc('sine', 55, I + 6.2, 2.4, .3, .5);
+  }, d),
+  // Vainqueur du tournoi : t = arrivée de l'écran. 3e à 1 s, 2e à 1,8 s, le nom à 2,8 s, le lot à 3,3 s, le classement à 3,7 s
+  win: d => fxPlay(t => {
+    fxHit(t + 1, 293.7, .3); fxHit(t + 1.8, 370, .4);
+    fxNoise(t + 2.25, .58, .3, 'lowpass', 200, 4000, .55); fxOsc('sawtooth', 73.4, t + 2.25, .58, .04, .55, 293.7);   // le nom monte
+    fxBoom(t + 2.8, [73.4, 110, 146.8, 220, 293.7]);
+    fxBell(t + 3.3, 1318.5, 1.4, .1); fxBell(t + 3.38, 1760, 1.4, .08);
+    fxSweep(t + 3.3, 1, .08, 400, 5000, -.9, .9, 'lowpass');
+    fxPad(t + 2.9, [146.8, 220, 293.7, 370], 3.4, .035, 'sawtooth', .8);
+    fxBell(t + 4.2, 587.3, 2.4, .1);
+  }, d),
+  // Champion de la saison : t = arrivée de l'écran (8 s). Table qui grandit 0 à 1 s, 3e à 1,4 s, 2e à 2,5 s, néons de 3,7 à 6,4 s,
+  // projecteurs de 3,6 à 6,5 s, nom à 6,2 s (scintille, puis s'impose à 6,5 s), lot à 7,1 s
+  champ: d => fxPlay(t => {
+    fxNoise(t, 1, .3, 'lowpass', 120, 2500, 1); fxOsc('sawtooth', 55, t, 1, .04, 1, 220); fxOsc('sine', 70, t + 1, 1.6, .45, .01, 40);
+    fxBell(t + .85, 1318.5, 1.4, .08);
+    fxHit(t + 1.4, 293.7, .3); fxHit(t + 2.5, 370, .4);
+    fxOsc('triangle', 110, t + 3, 3.5, .07, 3.3, 440);   // un grondement monte pendant que les néons s'allument
+    for (let k = 0; k < 10; k++) {
+      const n = t + 3.7 + k * .22;   // chaque néon s'allume avec son petit scintillement
+      fxNoise(n + .06, .05, .14, 'bandpass', 4500, 0, .002); fxNoise(n + .2, .07, .18, 'bandpass', 4500, 0, .002); fxNoise(n + .26, .04, .08, 'bandpass', 4500, 0, .002);
+      fxOsc('sine', 1800 + k * 90, n + .2, .18, .05, .002);
+    }
+    fxSweep(t + 3.1, 3.4, .1, 300, 6000, -.9, .9, 'lowpass');
+    fxPad(t + 3.9, [146.8, 220, 293.7, 370], 2.4, .03, 'sawtooth', 2.2);
+    fxOsc('sine', 60, t + 6.1, .5, .4, .004, 40);
+    const N = t + 6.2;
+    fxNoise(N + .08, .06, .2, 'bandpass', 4500, 0, .002); fxNoise(N + .16, .05, .14, 'bandpass', 4500, 0, .002);
+    fxBoom(N + .28, [73.4, 110, 146.8, 220, 293.7]);
+    fxBell(t + 7.1, 1318.5, 1.6, .1); fxBell(t + 7.2, 1760, 1.6, .08); fxSweep(t + 7.1, .8, .06, 400, 5000, -.9, .9, 'lowpass');
+  }, d),
 };
 
 /* Programme à l'avance tous les sons de l'heure à venir, à l'horloge interne de la carte son.
@@ -1062,7 +1180,7 @@ function playBurst() {
   }, at);
   const reflet = delay => anim($(DISPLAY ? '#reflet i' : '#oReflet i'), [{ opacity: 1, transform: `translateX(${-400 * k}px) skewX(-18deg)` }, { opacity: 1, transform: `translateX(${1500 * k}px) skewX(-18deg)` }], { duration: 1300, delay, easing: 'ease-in-out' });
   ph.textContent = isFreeroll() ? T('Tous dans les lots', 'All in the prizes', 'Todos en los premios') : T('Tous dans l’argent', 'All in the money', 'Todos en dinero');
-  burstLock = true; renderClock();
+  burstLock = true; renderClock(); SFX.burst();   // le son démarre avec l'anneau
   p.classList.add('remplit');
   anim(fx, [{ opacity: 1 }, { opacity: 1 }], { duration: 10 });
   anim(fx.firstElementChild, [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: FORT, easing: 'cubic-bezier(.5,0,.5,1)' });
@@ -2292,6 +2410,7 @@ function renderEndScreen() {
     el.innerHTML = endHtml = html;
     // Onglet, nom corrigé, classement ou retour du classement au champion : pas de nouvelle arrivée
     if (view === endView || view === 'rank' || endView === 'rank') el.firstElementChild.classList.add('fixe');
+    else if (view === 'champ') SFX.champ(); else SFX.win();   // l'animation d'arrivée se joue : le son est calé dessus
     if (had) { const b = el.querySelector('[aria-pressed=true], .btn'); if (b) b.focus(); }
     endView = view;
     if (document.fonts) document.fonts.ready.then(fitEndScreen);
