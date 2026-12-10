@@ -2395,12 +2395,14 @@ function winnerLine(k, secs) {
   return [secs ? '' : tonightTxt(wr), pos].filter(Boolean).join(', ');
 }
 let endHtml = '', endView = '';
+/* id du tournoi vu en cours de jeu sur cet appareil : un tournoi déjà terminé qu'on ouvre ou qu'on reçoit par la synchro n'a pas de fanfare */
+let endLiveId = null;
 function renderEndScreen() {
   const el = $('#endScreen'); if (!el) return;
   if (!isFinished() && (S.endHidden || S.endChamp || S.endTab)) { S.endHidden = S.endChamp = false; S.endTab = ''; save(); }   // joueur réintégré : l'écran de fin se rouvrira à la prochaine fin
   const show = isFinished() && (DISPLAY || !S.endHidden);   // « Fermer » ne concerne que l'organisateur, la TV garde le résultat
   el.hidden = !show;
-  if (!show) { el.innerHTML = endHtml = endView = ''; return; }
+  if (!show) { el.innerHTML = endHtml = endView = ''; if (!isFinished()) endLiveId = S.id; return; }
   loadShareLogo();   // prêt avant le clic sur Partager
   const r = endResult(), k = r.rank;
   // Dernière manche : soirée, puis champion (S.endChamp vrai), puis classement final ('rank'). Toujours au clic de l'organisateur, la TV suit
@@ -2412,12 +2414,13 @@ function renderEndScreen() {
     // Onglet, nom corrigé, classement ou retour du classement au champion : pas de nouvelle arrivée
     if (view === endView || view === 'rank' || endView === 'rank') el.firstElementChild.classList.add('fixe');
     else if (view === 'champ') {
-      SFX.champ();   // l'animation d'arrivée se joue : le son est calé dessus
+      const live = !!endView || endLiveId === S.id;
+      if (live) SFX.champ();   // l'animation d'arrivée se joue : le son est calé dessus (pas pour un tournoi déjà terminé qu'on ouvre)
       // Voix 1,3 s après l'impact du nom (6,2 s, impact à 6,5 s ; réglé à l'oreille) ; plus posée et plus haute que les annonces ordinaires
       const names = k.rows.filter(p => p.pos === 1).map(p => shortName(p.name)), many = names.length > 1;
       const who = many ? names.slice(0, -1).join(', ') + T(' et ', ' and ', ' y ') + names[names.length - 1] : names[0];
-      setTimeout(() => { if (isFinished() && endView === 'champ' && !S.endHidden) speak(many ? T(`${who} remportent la saison !`, `${who} win the season!`, `¡${who} ganan la temporada!`) : T(`${who} remporte la saison !`, `${who} wins the season!`, `¡${who} gana la temporada!`), false, { rate: 0.9, pitch: 1.15 }); }, 7800);
-    } else SFX.win();
+      setTimeout(() => { if (live && isFinished() && endView === 'champ' && !S.endHidden) speak(many ? T(`${who} remportent la saison !`, `${who} win the season!`, `¡${who} ganan la temporada!`) : T(`${who} remporte la saison !`, `${who} wins the season!`, `¡${who} gana la temporada!`), false, { rate: 0.9, pitch: 1.15 }); }, 7800);
+    } else if (endView || endLiveId === S.id) SFX.win();
     if (had) { const b = el.querySelector('[aria-pressed=true], .btn'); if (b) b.focus(); }
     endView = view;
     if (document.fonts) document.fonts.ready.then(fitEndScreen);
